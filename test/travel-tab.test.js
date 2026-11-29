@@ -298,6 +298,10 @@ test('family plan shows the ongoing trip first and otherwise the soonest unarchi
   const archived = { ...reportTrip, id: 'archived', archivedAt: '2026-10-01', startDate: '2026-11-19', endDate: '2026-11-19' };
   const past = { ...reportTrip, id: 'past', startDate: '2026-10-03', endDate: '2026-10-05' };
   expect((await loadReport([later, archived, reportTrip, ongoing])).view.innerHTML).toContain('id="travelPlanTitle">진행 중인 가족 여행');
+  const empty = await loadReport([archived, past]);
+  expect(empty.view.innerHTML).toContain('예정된 여행이 없어요');
+  expect(empty.view.innerHTML).not.toContain('data-travel-open-itinerary');
+  expect(empty.api.getTrips({includeArchived:true})).toHaveLength(2);
 
   const app = await loadReport([later, archived, past, reportTrip]);
   expect(app.view.innerHTML).toContain('data-travel-page="plan" aria-pressed="true"');
@@ -314,8 +318,12 @@ test('family plan shows the ongoing trip first and otherwise the soonest unarchi
 
   await app.click('data-travel-page', { travelPage: 'manage' });
   expect(app.view.innerHTML).toContain('data-travel-open="later"');
-  expect(app.view.innerHTML).toContain('data-travel-filter="past"');
-  expect(app.view.innerHTML).toContain('data-travel-filter="archived"');
+  expect(app.view.innerHTML).not.toContain('data-travel-filter="past"');
+  expect(app.view.innerHTML).not.toContain('data-travel-filter="archived"');
+  await app.click('data-travel-open', { travelOpen: 'past' });
+  expect(app.view.innerHTML).toContain('data-travel-open="later"');
+  await app.click('data-travel-open-itinerary', { travelOpenItinerary: 'archived' });
+  expect(app.view.innerHTML).not.toContain('data-travel-tab="day-0"');
   await app.click('data-travel-open', { travelOpen: 'later' });
   expect(app.view.innerHTML).toContain('id="travelPlanTitle">다음 해 여행');
   expect(app.view.innerHTML).not.toContain('data-travel-tab="day-0"');
@@ -625,13 +633,14 @@ test('trip save shows a safe inline error and retries with the entered preset', 
 
 test('day-scoped forms and itinerary use the selected date or inbox', () => {
   const lines = travelSource.split('\n');
-  const activeItems = travelSource.match(/  const activeItems = item => \{[\s\S]*?\n  \};/)?.[0];
-  const functions = ['const itineraryOrder =', 'const defaultDayIndex =', 'const daySelect ='];
+  const activeItems = travelSource.match(/  const activeItems = [^\n]+=> \{[\s\S]*?\n  \};/)?.[0];
+  const functions = ['const clockTime =', 'const itineraryOrder =', 'const defaultDayIndex =', 'const dayOptions =', 'const daySelect ='];
   const extracted = [activeItems, ...functions.map(prefix => lines.find(line => line.trimStart().startsWith(prefix)))];
   expect(extracted.every(Boolean)).toBe(true);
   const context = {
-    current: { tab: 'day-1' },
-    days: () => ['2026-10-01', '2026-10-02'],
+    current: { tab: 'day-1', itineraryQuery: '' },
+    planDays: () => [{date:'2026-10-02',index:1}],
+    planItems: trip => trip.items.filter(item => item.dayIndex !== 0),
     dayLabel: (_trip, index) => `DAY ${index + 1}`,
     fmtDate: value => value,
     esc: value => String(value ?? ''),
@@ -642,7 +651,8 @@ test('day-scoped forms and itinerary use the selected date or inbox', () => {
   context.twoDayTrip = { startDate: '2026-10-01', endDate: '2026-10-02' };
   expect(vm.runInContext('daySelect(twoDayTrip, 1)', context)).toContain('<option value="1" selected>DAY 2');
   const inboxForm = vm.runInContext('daySelect(twoDayTrip, null)', context);
-  expect(inboxForm).toContain('<option value="" selected>보관함');
+  expect(inboxForm).toContain('<option value="" selected>날짜 미정');
+  expect(inboxForm).not.toContain('value="0"');
   expect(inboxForm).not.toContain('required');
   const trip = { startDate: '2026-10-01', endDate: '2026-10-02', items: [
     { id: 'a', type: 'place', title: 'A', dayIndex: 0, order: 1, place: { address: '주소 A' } },
@@ -655,7 +665,7 @@ test('day-scoped forms and itinerary use the selected date or inbox', () => {
   expect(vm.runInContext('defaultDayIndex()', context)).toBeNull();
   expect(vm.runInContext('activeItems(trip).map(item => item.id)', context)).toEqual(['inbox']);
   context.current.tab = 'all';
-  expect(vm.runInContext('activeItems(trip).map(item => item.id)', context)).toEqual(['a', 'b', 'inbox']);
+  expect(vm.runInContext('activeItems(trip).map(item => item.id)', context)).toEqual(['b', 'inbox']);
 });
 
 test('planner capture controls preserve day context, details clicks, and null inbox moves', async () => {
@@ -668,6 +678,8 @@ test('planner capture controls preserve day context, details clicks, and null in
     current,
     trip: () => trip,
     defaultDayIndex: () => null,
+    validPlanDay: (_trip, day) => day === '2' || day === '',
+    planItem: (_trip, id) => id === 'entry-1',
     placeForm: (_trip, day) => `place-day:${day}`,
     noteForm: (_trip, day) => `note-day:${day}`,
     showModal: (...args) => calls.show.push(args),

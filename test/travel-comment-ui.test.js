@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { expect, test } from 'vitest';
 
+const dataSource = readFileSync('travel-data.js', 'utf8');
 const travelSource = readFileSync('travel.js', 'utf8');
 const managementSource = readFileSync('travel-management.js', 'utf8');
 const trip = { id:'trip', startDate:'2027-02-01', endDate:'2027-02-02', destinationLabel:'예시', title:'합성 여행', items:[
@@ -12,7 +13,7 @@ const trip = { id:'trip', startDate:'2027-02-01', endDate:'2027-02-02', destinat
 ] };
 const baseline = (id, creator, body, revision = 0) => ({ id, created_by:creator, body, revision, created_at:'2027-02-01T00:00:00Z' });
 
-function device(api, { user = 'a', demo = false } = {}) {
+function device(api, { user = 'a', demo = false, now = '2027-01-30T00:00:00Z' } = {}) {
   let family = 'home-a';
   let uuid = 0;
   const listeners = {}, windowEvents = {};
@@ -50,8 +51,7 @@ function device(api, { user = 'a', demo = false } = {}) {
   };
   const data = {
     getTrips:() => [trip], getTrip:id => id === trip.id ? trip : null,
-    summarizeTrips:() => ({upcomingTrips:1}), isLocal:() => true,
-    dateList:() => [trip.startDate,trip.endDate],
+    isLocal:() => true,
   };
   const window = {
     FAMILY_APP_STATE:{activeView:'travel'}, FAMILY_TRAVEL_DATA:data, FAMILY_DEMO_MODE:demo,
@@ -61,7 +61,9 @@ function device(api, { user = 'a', demo = false } = {}) {
     alert:message => { throw new Error(message); },
   };
   const document = {querySelector:selector => selector === '#travelView' ? view : null, addEventListener() {}};
-  const context = vm.createContext({window,document,HTMLFormElement,FormData:class { entries() { return []; } }});
+  const context = vm.createContext({window,document,HTMLFormElement,FormData:class { entries() { return []; } }, Date:class extends Date { constructor(...args) { super(...(args.length ? args : [now])); } }});
+  vm.runInContext(dataSource,context);
+  window.FAMILY_TRAVEL_DATA = {...window.FAMILY_TRAVEL_DATA,...data};
   vm.runInContext(managementSource,context);
   vm.runInContext(travelSource,context);
   const click = async (attribute, key, value) => {
@@ -76,6 +78,7 @@ function device(api, { user = 'a', demo = false } = {}) {
     close:() => click('data-travel-close'),
     submit:value => { form.elements.body.value=value; return listeners.submit[0]({target:form,preventDefault() {}}); },
     switchFamily:() => { family='home-b'; windowEvents.familycontextchange(); },
+    setNow:value => { now=value; windowEvents['family:travel-change'](); },
   };
 }
 
@@ -196,4 +199,23 @@ test('a reopened dialog refreshes after a delayed save instead of retaining an o
   expect(ui.list.innerHTML).toContain(latest.body);
   expect(ui.list.innerHTML).not.toContain(initial.body);
   expect(ui.form().elements.body.value).toBe('');
+});
+
+test('when the trip date moves forward, the expired item and open opinion disappear while the stored opinion is preserved', async () => {
+  const row = baseline('existing','b','이 의견은 보존돼요.');
+  const calls = [];
+  const ui = device({
+    list:async (_trip,id) => { calls.push(id); return [row]; },
+  }, {now:'2027-02-01T14:59:00Z'});
+  await ui.openTrip(); await ui.open();
+  expect(ui.list.innerHTML).toContain(row.body);
+
+  ui.setNow('2027-02-01T15:00:00Z');
+  expect(ui.modal.open).toBe(false);
+  expect(ui.list.innerHTML).not.toContain(row.body);
+  expect(ui.view.innerHTML).not.toContain('data-travel-comments="early"');
+  expect(ui.view.innerHTML).toContain('data-travel-comments="day-two"');
+  await ui.open();
+  expect(calls).toEqual(['early']);
+  expect(row).toEqual(baseline('existing','b','이 의견은 보존돼요.'));
 });

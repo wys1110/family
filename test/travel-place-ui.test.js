@@ -12,7 +12,7 @@ const functionBlock = (name, end = '\n  };') => {
 };
 
 function saveHarness({ addPlace, items = [] } = {}) {
-  const fields = { title: '이름만 장소', address: '주소', time: '10:30', note: '메모', dayIndex: '1', visited: 'true' };
+  const fields = { title: '이름만 장소', address: '주소', time: '10:30', note: '메모', dayIndex: '1' };
   const controls = Object.values(fields).map(() => ({ disabled: false }));
   const error = { hidden: true, textContent: '' };
   const saved = { textContent: '' };
@@ -32,15 +32,17 @@ function saveHarness({ addPlace, items = [] } = {}) {
     FormData: class { entries() { return Object.entries(fields); } },
     form,
     trip: () => ({ id: 'trip-1', items }),
+    planItems: trip => trip.items.filter(item => !item.visited),
+    validPlanDay: (_trip, day) => day === '1',
     data: { addPlace: async (...args) => { calls.push(args); return addPlace?.(...args); } },
   };
   vm.createContext(context);
-  const placeAlreadyAdded = travelSource.split('\n').find(line => line.trimStart().startsWith('const placeAlreadyAdded ='));
+  const placeAlreadyAdded = functionBlock('placeAlreadyAdded');
   vm.runInContext(`${placeAlreadyAdded}\n${functionBlock('savePlace')}`, context);
   return { context, form, fields, controls, error, saved, calls, get focusCount() { return focusCount; }, get focusAfterEnable() { return focusAfterEnable; } };
 }
 
-test('place save errors stay inline with fields intact and a retry keeps date and visited state', async () => {
+test('place save errors stay inline with fields intact and a retry keeps the selected date and adds an upcoming place', async () => {
   let attempt = 0;
   const h = saveHarness({ addPlace: async () => { if (!attempt++) throw new Error('저장 실패'); } });
   await vm.runInContext('savePlace(form)', h.context);
@@ -55,9 +57,10 @@ test('place save errors stay inline with fields intact and a retry keeps date an
   await vm.runInContext('savePlace(form)', h.context);
   expect(h.calls).toHaveLength(2);
   expect(h.calls[1]).toEqual(['trip-1', expect.objectContaining({
-    title: '이름만 장소', dayIndex: 1, visited: true, time: '10:30', note: '메모',
+    title: '이름만 장소', dayIndex: 1, time: '10:30', note: '메모',
     place: expect.objectContaining({ provider: 'manual', providerId: null, name: '이름만 장소', lat: null, lng: null }),
   })]);
+  expect(h.calls[1][1]).not.toHaveProperty('visited');
   expect(h.saved.textContent).toContain('이름만 장소 추가했어요');
   expect(h.form.elements.title.value).toBe('');
   expect(h.focusCount).toBe(1);
@@ -71,7 +74,7 @@ test('one-click provider result retains its provider identity, coordinates, and 
   const button = { disabled: false, querySelector: () => addLabel };
   await vm.runInContext('savePlace(form, selected, button)', Object.assign(h.context, { selected: place, button }));
 
-  expect(h.calls[0][1]).toMatchObject({ title: '해변 카페', place, dayIndex: 1, visited: true, time: null, note: '' });
+  expect(h.calls[0][1]).toMatchObject({ title: '해변 카페', place, dayIndex: 1, time: null, note: '' });
   expect(addLabel.textContent).toBe('추가됨');
   expect(button.disabled).toBe(true);
   expect(h.form.isConnected).toBe(true);

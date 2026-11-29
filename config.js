@@ -201,13 +201,13 @@ window.FAMILY_CONFIG = {
     { name: "growth-swipe-delete", version: "20261031-all-record-lists-v2" },
     { name: "nova-family", version: "20261124-account-artwork-v1" },
     { name: "travel-sharing", version: "20261129-travel-comments-v1", style: false },
-    { name: "travel-data", version: "20261129-travel-comments-v1", style: false },
+    { name: "travel-data", version: "20261129-upcoming-plans-v1", style: false },
     { name: "travel-comments", version: "20261129-travel-comments-v1", style: false },
-    { name: "travel-management", version: "20261129-travel-comments-v1", style: false },
+    { name: "travel-management", version: "20261129-upcoming-plans-v1", style: false },
     { name: "parenting-context", version: "20261018-parenting-codex-v1", style: false },
     { name: "parenting-history", version: "20261117-account-isolation-v1", style: false },
     { name: "parenting-assistant", version: "20261117-account-isolation-v1" },
-    { name: "travel", version: "20261129-travel-comments-v1" },
+    { name: "travel", version: "20261129-upcoming-plans-v1" },
     { name: "simple-family", version: "20261129-travel-comments-v1" },
   ];
 
