@@ -2,8 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CareWidgetKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)com.wys1110.family.care</string>
 	<key>CFBundleDisplayName</key>
-	<string>수면 현황</string>
+	<string>우리 가족</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

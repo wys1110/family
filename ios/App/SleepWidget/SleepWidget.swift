@@ -4,6 +4,13 @@ import SwiftUI
 import WidgetKit
 
 @main
+struct FamilyWidgetBundle: WidgetBundle {
+    var body: some Widget {
+        SleepWidget()
+        CareWidget()
+    }
+}
+
 struct SleepWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: SleepAttributes.self) { context in

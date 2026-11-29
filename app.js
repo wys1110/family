@@ -272,7 +272,10 @@ async function init() {
         const userChanged = nextKey !== lastAuthSessionKey;
         lastAuthSessionKey = nextKey;
         if (userChanged) setAuthUser(session);
-        else state.session = session;
+        else {
+          state.session = session;
+          if (_event === 'TOKEN_REFRESHED') window.FAMILY_CARE_WIDGET?.sessionRefreshed();
+        }
         if (!session) state.onboardingPrompted = false;
         if (userChanged) {
           resetEventDraft();
@@ -432,6 +435,7 @@ async function bootstrapData(attempt = 0, displayReady = null) {
       householdRole: state.householdRole || null,
       activeBabyId: state.activeBabyId || null,
       remote: Boolean(state.supabase && state.session),
+      loaded,
     },
   }));
   if (loaded && state.session && !state.household && !state.onboardingPrompted) {
@@ -2973,6 +2977,7 @@ async function saveGrowthEntry(event) {
     const index = state.growthEntries.findIndex((item) => item.id === entry.id); if (index >= 0) state.growthEntries[index] = entry; else state.growthEntries.push(entry);
     if (!state.supabase) localStorage.setItem(GROWTH_STORAGE_KEY, JSON.stringify(state.growthEntries));
     if (isNewEntry) dispatchGrowthEntrySaved(entry);
+    else window.FAMILY_CARE_WIDGET?.recordsChanged();
     resetGrowthPhotoDraft();
     $("#growthDialog").close();
     renderGrowth();

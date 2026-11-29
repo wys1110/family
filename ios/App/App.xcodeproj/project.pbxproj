@@ -81,6 +81,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B8E35B1A6FD248E2A1E016E3,
+				D57556B8E4C642B2A365EC85,
+				B632E14F08894FDFB8F17250,
 				504EC3081FED79650016851F,
 				9582B6832FE993A70072D4E8,
 				17893E71108B45EDBD4A027F,
@@ -131,6 +134,7 @@
 				MARKETING_VERSION = 1.0;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_ENTITLEMENTS = Shared/CareWidget.entitlements;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -166,6 +170,7 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_ENTITLEMENTS = Shared/CareWidget.entitlements;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				SWIFT_VERSION = 5.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
@@ -323,6 +328,7 @@
 				INFOPLIST_FILE = App/Info.plist;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_ENTITLEMENTS = Shared/CareWidget.entitlements;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				SWIFT_VERSION = 5.0;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -449,6 +455,7 @@
 				MARKETING_VERSION = 1.0;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_ENTITLEMENTS = Shared/CareWidget.entitlements;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -483,6 +490,10 @@
 			isa = PBXGroup;
 			sourceTree = "<group>";
 			children = (
+				80BAE389611C48FEB91ACDD2,
+				9D809700859C4D619411F238,
+				74C0CB17D9B94E7AB98A78D1,
+				D1FF978253064898A740CD2E,
 				958DCC722DB07C7200EA8C5F,
 				504EC3061FED79650016851F,
 				504EC3051FED79650016851F,
@@ -508,6 +519,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2899DE32CCDF478B81093830,
+				853F171A6B6B4E338D4A872A,
+				3B7D4208982044A6AC9BE2B9,
 				95C19104F783421A9A6C358D,
 				A5E66B6B8CDC4AF1806A6DD2,
 			);
@@ -572,6 +586,7 @@
 			path = App;
 			isa = PBXGroup;
 			children = (
+				C75121A7C0A84B95A89C2BCA,
 				9582B6822FE993A50072D4E8,
 				50379B222058CBB4000EE86E,
 				504EC3071FED79650016851F,
@@ -604,6 +619,60 @@
 		17893E71108B45EDBD4A027F = {
 			isa = PBXBuildFile;
 			fileRef = 310B0C123E59461CA00CBBD2;
+		};
+		D1FF978253064898A740CD2E = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Shared/CareWidgetStore.swift;
+			sourceTree = "<group>";
+		};
+		B632E14F08894FDFB8F17250 = {
+			isa = PBXBuildFile;
+			fileRef = D1FF978253064898A740CD2E;
+		};
+		3B7D4208982044A6AC9BE2B9 = {
+			isa = PBXBuildFile;
+			fileRef = D1FF978253064898A740CD2E;
+		};
+		C75121A7C0A84B95A89C2BCA = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = CareWidgetPlugin.swift;
+			sourceTree = "<group>";
+		};
+		D57556B8E4C642B2A365EC85 = {
+			isa = PBXBuildFile;
+			fileRef = C75121A7C0A84B95A89C2BCA;
+		};
+		74C0CB17D9B94E7AB98A78D1 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = SleepWidget/CareWidget.swift;
+			sourceTree = "<group>";
+		};
+		853F171A6B6B4E338D4A872A = {
+			isa = PBXBuildFile;
+			fileRef = 74C0CB17D9B94E7AB98A78D1;
+		};
+		9D809700859C4D619411F238 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = Shared/CareWidget.entitlements;
+			sourceTree = "<group>";
+		};
+		80BAE389611C48FEB91ACDD2 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Shared/CareWidgetIntents.swift;
+			sourceTree = "<group>";
+		};
+		B8E35B1A6FD248E2A1E016E3 = {
+			isa = PBXBuildFile;
+			fileRef = 80BAE389611C48FEB91ACDD2;
+		};
+		2899DE32CCDF478B81093830 = {
+			isa = PBXBuildFile;
+			fileRef = 80BAE389611C48FEB91ACDD2;
 		};
 	};
 	rootObject = 504EC2FC1FED79650016851F;

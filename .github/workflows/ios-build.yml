@@ -1,7 +1,7 @@
-name: Validate iOS sleep activity
+name: Validate iOS widgets
 on:
   pull_request:
-    paths: ['ios/**', 'sleep-live-activity.js', 'native-bridge.js', 'package*.json', '.github/workflows/ios-build.yml']
+    paths: ['ios/**', 'sleep-live-activity.js', 'care-widget.js', 'native-bridge.js', 'test/native/**', 'package*.json', '.github/workflows/ios-build.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,6 +15,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Check widget recording and undo
+        run: |
+          swiftc -D CARE_WIDGET_TEST ios/App/Shared/CareWidgetStore.swift test/native/CareWidgetStoreTests.swift -o "$RUNNER_TEMP/care-widget-tests"
+          "$RUNNER_TEMP/care-widget-tests"
       - run: npm run ios:sync
       - run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/family-ios-build CODE_SIGNING_ALLOWED=NO build
       - name: Archive unsigned iPhone release
@@ -26,6 +30,7 @@ jobs:
           test -d "$app/PlugIns/SleepWidget.appex"
           cmp "$app/public/assets/buseureok-audio.bin" assets/buseureok-audio.bin
           cmp "$app/public/simple-family.js" simple-family.js
+          cmp "$app/public/care-widget.js" care-widget.js
           ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/family-ios-unsigned-device.zip"
           ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/Family.xcarchive" "$RUNNER_TEMP/family-ios-archive.zip"
       - uses: actions/upload-artifact@v4

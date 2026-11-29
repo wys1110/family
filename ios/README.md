@@ -1,4 +1,16 @@
-# iPhone 수면 실시간 현황
+# iPhone 위젯과 수면 실시간 현황
+
+## 홈 화면에서 수유·대변 기록하기
+
+위젯이 포함된 앱에서 로그인하고 성장 탭에서 아이를 선택합니다. 아이폰 홈 화면의 위젯 갤러리에서 **우리 가족 → 수유·대변 기록**을 추가합니다. 이 위젯은 중간 크기이며 iOS 17 이상에서 홈 화면 버튼으로 기록할 수 있습니다.
+
+- **수유**는 버튼에 표시된 양을 현재 시각의 젖병 수유로 저장합니다. 최근 젖병 수유량을 사용하며 첫 기록은 120mL입니다. **다른 양**을 누르면 앱의 수유 입력 화면을 엽니다.
+- **대변 기록**은 현재 시각의 기저귀 기록을 추가합니다. 마지막 위젯 기록은 5분 동안 **되돌리기**로 취소할 수 있습니다.
+- 전송이 지연되면 위젯에 대기 상태가 표시됩니다. 로그인을 갱신해야 할 때는 가족 앱을 열면 같은 아이의 대기 기록을 다시 보냅니다. 다른 가족 구성원이 입력한 최신 시간은 앱에서 기록을 다시 불러온 뒤 위젯에 반영됩니다.
+
+기기 빌드를 서명할 때 App과 SleepWidget 타깃에 같은 Signing Team을 지정하고, 두 App ID에 App Groups의 `group.com.wys1110.family`와 Keychain Sharing의 `$(AppIdentifierPrefix)com.wys1110.family.care`를 설정합니다. 확장은 기기 전용 키체인에 보관한 사용자 접근 토큰으로 기존 성장 기록 API에 요청합니다.
+
+## 수면 실시간 현황
 
 수면 타이머의 시작·종료와 가족 문맥 변경을 ActivityKit에 연결합니다. 잠금화면과 다이내믹 아일랜드에 아이 이름과 경과 시간을 표시합니다. 웹에서 기존 수면 타이머가 렌더링될 때 최신 상태를 전달하고 중복 시작을 억제합니다.
 
@@ -31,7 +43,7 @@ Google 로그인은 기존 Capacitor Browser로 열고 App 플러그인의 warm/
 
 ## CI 실기용 빌드 산출물
 
-`Validate iOS sleep activity` 워크플로는 기존 iOS Simulator 검증 후 `iphoneos` SDK로 App 및 SleepWidget을 포함하는 Release 아카이브를 서명 없이 빌드합니다. `family-ios-release-archive` 산출물에는 전체 `Family.xcarchive`가 들어 있습니다. `family-ios-unsigned-device` artifact의 `family-ios-unsigned-device.zip`에는 실행 권한을 보존해 압축한 `App.app`과 내부 확장이 들어갑니다. 이 산출물은 Simulator 빌드와 구분됩니다.
+iOS 빌드 워크플로는 iOS Simulator 검증 후 `iphoneos` SDK로 App 및 SleepWidget을 포함하는 Release 아카이브를 서명 없이 빌드합니다. `family-ios-release-archive` 산출물에는 전체 `Family.xcarchive`가 들어 있습니다. `family-ios-unsigned-device` artifact의 `family-ios-unsigned-device.zip`에는 실행 권한을 보존해 압축한 `App.app`과 내부 확장이 들어갑니다.
 
 **서명과 기기 프로비저닝이 없으므로 현재 산출물 그대로는 iPhone에 설치하거나 실행할 수 없습니다.** 다운로드·압축 해제는 설치가 아닙니다. 실제 설치에는 기존 Apple Account와 Xcode로 App 및 SleepWidget의 서명·프로비저닝을 준비해야 합니다. 실기용 컴파일 성공도 서명·설치·잠금화면 알림 검증을 대신하지 않습니다.
 

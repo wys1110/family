@@ -204,7 +204,10 @@ test.each([null, { user: { id: 'user-b' } }])('auth change clears the open draft
 
 test('token refresh for the same user preserves an unsaved draft', () => {
   const h = harness(); h.open(); h.context.session = { user: { id: 'user-a' } };
+  h.context._event = 'TOKEN_REFRESHED';
+  h.context.window.FAMILY_CARE_WIDGET = { sessionRefreshed: vi.fn() };
   vm.runInContext(section('        const nextKey = authSessionKey(session);', '\n      });'), h.context);
+  expect(h.context.window.FAMILY_CARE_WIDGET.sessionRefreshed).toHaveBeenCalledOnce();
   expect(h.$('#eventDialog').open).toBe(true);
   expect(h.$('#eventNote').value).toBe('private A note');
   expect(h.context.window.dispatchEvent).not.toHaveBeenCalled();

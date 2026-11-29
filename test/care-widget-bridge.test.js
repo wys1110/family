@@ -1,0 +1,152 @@
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { expect, test, vi } from 'vitest';
+
+const source = readFileSync(new URL('../care-widget.js', import.meta.url), 'utf8');
+const scopeA = '11111111-1111-4111-8111-111111111111';
+const scopeB = '22222222-2222-4222-8222-222222222222';
+const link = scope => 'com.wys1110.family://care-widget/feed?scope=' + scope;
+const frame = () => new Promise(resolve => setImmediate(resolve));
+function boot({ records = [], launch, demo = false, cold = false } = {}) {
+  const events = new Map(), controls = new Map();
+  const control = id => {
+    if (!controls.has(id)) {
+      const node = Object.assign(new EventTarget(), { open: false, value: '', options: [{ value: '분유' }], focus: vi.fn(), select: vi.fn(),
+        close() { this.open = false; this.dispatchEvent(new Event('close')); } });
+      controls.set(id, node);
+    }
+    return controls.get(id);
+  };
+  const app = { addListener: (n, fn) => events.set(n, fn), getLaunchUrl: vi.fn(async () => launch ? { url: launch } : {}) };
+  let profile = { userId: 'u', householdId: 'h', babyId: 'b', scope: scopeA };
+  const plugin = { publish: vi.fn(async ({userId, householdId, babyId}) => {
+    if (profile?.userId !== userId || profile?.householdId !== householdId || profile?.babyId !== babyId) {
+      profile = { userId, householdId, babyId, scope: scopeB };
+    }
+    return { scope: profile.scope };
+  }), restrictUser: vi.fn(async ({userId}) => { if (userId !== profile?.userId) profile = null; }),
+    clear: vi.fn(async () => { profile = null; }), sync: vi.fn(async () => ({ changed: false })) };
+  const session = { user: { id: 'u' }, access_token: 'sample-access', refresh_token: 'never-bridge' };
+  const state = { authReady: !cold, session: cold ? null : session,
+    supabase: {}, household: { id: 'h' }, activeBabyId: 'b', babies: [{ id: 'b', name: '한별' }, { id: 'b2', name: '하늘' }], growthEntries: records };
+  const window = { FAMILY_APP_STATE: state, FAMILY_DEMO_MODE: demo, FAMILY_CONFIG: { supabaseUrl: 'https://example.test', supabaseAnonKey: 'anon' },
+    Capacitor: { getPlatform: () => 'ios', registerPlugin: () => plugin, Plugins: { App: app } }, addEventListener: (n, f) => events.set(n, f),
+    FAMILY_DATA: { readAll: vi.fn(async () => ({ data: [] })) } };
+  const document = { querySelector: id => id === 'dialog[open]' ? (control('#growthDialog').open ? control('#growthDialog') : null) : control(id) };
+  const js = { window, document, URL, Date, withAuthRecovery: op => op(), fromGrowthRemote: row => ({ ...row, photoPaths: [] }),
+    growthCareType: entry => entry.feedingType || 'formula', switchView: vi.fn(),
+    openGrowthDialog: vi.fn(() => { control('#growthDialog').open = true; }), renderGrowth: vi.fn(), hydrateGrowthPhotoUrls: vi.fn(), toast: vi.fn() };
+  vm.runInNewContext(source, js);
+  return { state, window, plugin, events, js, control, session,
+    loaded: () => events.get('familycontextchange')({ detail: { loaded: true } }), tap: url => events.get('appUrlOpen')({ url }) };
+}
+const feed = (day, time, ml, extra) => ({ babyId: 'b', category: '수유·이유식', date: '2026-01-' + day, time, feedingMl: ml, ...extra });
+
+test('latest feeding, stool and bottle volume are scoped to the selected baby, including mixed diapers', async () => {
+  const r = boot({ records: [feed('01','09:00',140), feed('02','11:00',null,{ feedingType:'breast' }),
+    feed('03','11:00',180,{ feedingType:'solid' }), feed('04','11:00',200,{ babyId:'b2' }),
+    { babyId:'b', category:'기저귀', diaperKind:'소변·대변', date:'2026-01-01', time:'12:00' },
+    { babyId:'b', category:'기저귀', diaperKind:'소변', date:'2026-01-02', time:'12:00' }] });
+  await frame();
+  expect(r.plugin.publish).not.toHaveBeenCalled();
+  r.loaded(); await frame();
+  const payload = r.plugin.publish.mock.calls[0][0];
+  expect(payload).toMatchObject({ userId:'u', householdId:'h', babyId:'b', feedingMl:140, lastFeedAt:Date.parse('2026-01-02T11:00'), lastStoolAt:Date.parse('2026-01-01T12:00') });
+  expect(JSON.stringify(payload)).not.toContain('never-bridge');
+  r.state.session.access_token = 'rotation';
+  await r.window.FAMILY_CARE_WIDGET.sessionRefreshed();
+  expect(r.plugin.publish.mock.lastCall[0].accessToken).toBe('rotation');
+});
+
+test('a matching cold and warm widget link opens the existing editable bottle form only once and never saves automatically', async () => {
+  const r = boot({ cold:true, launch: link(scopeA), records:[feed('01','12:30',175)] });
+  await frame(); r.tap(link(scopeA)); await frame();
+  expect(r.js.openGrowthDialog).not.toHaveBeenCalled();
+  expect(r.plugin.restrictUser).not.toHaveBeenCalled();
+  r.state.session = r.session;
+  r.state.authReady = true;
+  r.events.get('family:core-ready')();
+  r.loaded(); await frame();
+  expect(r.plugin.restrictUser).toHaveBeenCalledExactlyOnceWith({userId:'u'});
+  expect(r.js.openGrowthDialog).toHaveBeenCalledTimes(1);
+  expect(r.js.openGrowthDialog).toHaveBeenCalledWith(null, '수유·이유식');
+  expect(r.control('#growthFeedingMl').value).toBe(175);
+  expect(r.control('#growthFeedingType').value).toBe('분유');
+  expect(r.control('#growthFeedingMl').focus).toHaveBeenCalledOnce();
+  expect(r.control('#growthFeedingMinutes').value).toBe('');
+  r.tap(link(scopeA));
+  expect(r.js.openGrowthDialog).toHaveBeenCalledTimes(1);
+  r.state.activeBabyId = 'b2'; r.events.get('familybabychange')(); await frame();
+  expect(r.control('#growthDialog').open).toBe(false);
+  r.tap(link(scopeA));
+  expect(r.js.openGrowthDialog).toHaveBeenCalledTimes(1);
+  expect(r.js.toast).toHaveBeenCalled();
+});
+
+test('a cold URL for the last user cannot open after a different or signed-out session is restored', async () => {
+  for (const session of [null, {user:{id:'different'},access_token:'test'}]) {
+    const r = boot({ cold:true, launch:link(scopeA) }); await frame();
+    r.state.session = session;
+    r.state.authReady = true;
+    r.events.get('family:core-ready')();
+    r.loaded(); await frame();
+    expect(r.plugin.restrictUser).toHaveBeenCalledExactlyOnceWith({userId:session?.user.id || null});
+    expect(r.js.openGrowthDialog).not.toHaveBeenCalled();
+  }
+});
+
+test('other route shapes, cross-scope links and demo sessions cannot open the widget form', async () => {
+  const r = boot(); r.loaded(); await frame();
+  for (const bad of [link(scopeA) + '&scope=' + scopeA, link(scopeA) + '#extra', link(scopeA).replace('//care-widget','//user@care-widget'),
+    link(scopeA).replace('/feed?', '/feed/other?'), link(scopeA).replace('com.wys1110.family:', 'https:'), link(scopeB)]) r.tap(bad);
+  expect(r.js.openGrowthDialog).not.toHaveBeenCalled();
+  const demo = boot({ demo:true, launch:link(scopeA) }); demo.loaded(); await frame();
+  expect(demo.plugin.publish).not.toHaveBeenCalled();
+  expect(demo.plugin.clear).toHaveBeenCalledOnce();
+  expect(demo.js.openGrowthDialog).not.toHaveBeenCalled();
+});
+
+test('a session change during publication invalidates the old form and native credential', async () => {
+  let finish;
+  const r = boot();
+  r.plugin.publish.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  r.loaded(); await frame(); r.tap(link(scopeA));
+  r.state.session = null;
+  r.events.get('family:auth-user-changed')();
+  finish({scope:scopeA}); await frame();
+  expect(r.plugin.restrictUser).toHaveBeenLastCalledWith({ userId:null });
+  expect(r.js.openGrowthDialog).not.toHaveBeenCalled();
+  expect(r.plugin.sync).not.toHaveBeenCalled();
+});
+
+test('a widget mutation refreshes growth without resurrecting a concurrently deleted entry or replacing a local edit', async () => {
+  const base = (id, ml) => feed('01','09:00',ml,{id,photoPaths:[]});
+  const r = boot({ records:[base('edit',100),base('delete',80),base('remoteUndo',90)] });
+  r.plugin.sync.mockResolvedValueOnce({ changed:true });
+  let resolveRead;
+  r.window.FAMILY_DATA.readAll.mockImplementationOnce(() => new Promise(resolve => { resolveRead = resolve; }));
+  r.loaded(); await frame();
+  r.state.growthEntries = [base('edit',150), r.state.growthEntries[2]];
+  resolveRead({data:[base('edit',100),base('delete',80),base('widget',180)]}); await frame();
+  expect(r.state.growthEntries.map(e=>[e.id,e.feedingMl])).toEqual([['edit',150],['widget',180]]);
+  expect(r.js.renderGrowth).toHaveBeenCalled();
+});
+
+test('foreground reads co-parent records for this household and baby even without a local widget action', async () => {
+  const r = boot();
+  const query = {};
+  for (const method of ['select','eq','in','order','setHeader']) query[method] = vi.fn(() => query);
+  r.state.supabase.from = vi.fn(() => query);
+  r.window.FAMILY_DATA.readAll.mockImplementation(async build => {
+    build();
+    return { data:[feed('02','12:30',190,{id:'family-1'})] };
+  });
+  r.loaded(); await frame();
+  expect(r.state.supabase.from).not.toHaveBeenCalled();
+  r.events.get('appStateChange')({isActive:true}); await frame();
+  expect(r.state.supabase.from).toHaveBeenCalledWith('growth_entries');
+  expect(query.eq.mock.calls).toEqual([['household_id','h'],['baby_id','b']]);
+  expect(query.in).toHaveBeenCalledWith('category',['수유·이유식','기저귀']);
+  expect(query.setHeader).toHaveBeenCalledWith('Authorization','Bearer sample-access');
+  expect(r.plugin.publish.mock.lastCall[0].feedingMl).toBe(190);
+});
