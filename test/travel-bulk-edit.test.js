@@ -11,12 +11,12 @@ const sample={id:tripId,title:'가상 제주',destinationLabel:'제주',startDat
  {id:'existing',type:'place',title:'카페',dayIndex:2,order:0,place:{name:'카페',lat:33.6,lng:126.7}},
  {id:'inbox',type:'place',title:'날짜 미정',dayIndex:null,order:0,place:{name:'미정',lat:null,lng:null}},
 ]};
-function load({shared=false,rejectSave=false}={}){
- const store=new Map([['family-travel-v1:test-family',JSON.stringify([sample])]]);
+function load({shared=false,rejectSave=false,savedTrip=sample}={}){
+ const store=new Map([['family-travel-v1:test-family',JSON.stringify([savedTrip])]]);
  const saves=[];
  const localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
  const window={FAMILY_APP_STATE:{household:{id:'test-family'},session:{user:{id:'test-user'}}},localStorage,addEventListener:()=>{},dispatchEvent:()=>{},
-  FAMILY_TRAVEL_SHARING:shared?{enabled:()=>true,load:async()=>[sample],save:async(values,options)=>{saves.push({values,options});if(rejectSave)throw new Error('저장 충돌');}}:undefined};
+  FAMILY_TRAVEL_SHARING:shared?{enabled:()=>true,load:async()=>[savedTrip],save:async(values,options)=>{saves.push({values,options});if(rejectSave)throw new Error('저장 충돌');}}:undefined};
  vm.runInNewContext(source,{window,localStorage,CustomEvent:class{},crypto:{randomUUID:()=>tripId}});
  return {api:window.FAMILY_TRAVEL_DATA,store,saves};
 }
@@ -90,4 +90,24 @@ test('chronological reorder moves matching legacy and current clock times past e
  const current=api.getTrip(tripId).items.find(item=>item.title==='same minute');
  await api.reorderItem(tripId,current.id,'up',{sameTime:true});
  expect(api.getTrip(tripId).items.filter(item=>item.dayIndex===0).sort((a,b)=>a.order-b.order).map(item=>item.id)).toEqual([current.id,'n1','p1']);
+});
+
+test('plan reorder swaps only the verified visible same-time neighbors', async () => {
+ const items = [
+  {...sample.items[0], time:'10:30:00'},
+  {...sample.items[2], dayIndex:0, order:1, time:'10:30'},
+  {...sample.items[1], order:2, time:'10:30'},
+  {...sample.items[3], dayIndex:0, order:3, time:'09:30'},
+ ];
+ const {api,saves} = load({shared:true,savedTrip:{...sample,items}});
+ await api.refresh();
+ for (const neighborId of ['p2','existing','inbox','missing']) {
+  await expect(api.reorderItem(tripId,'n1','up',{sameTime:true,neighborId})).rejects.toThrow('일정 순서');
+ }
+ expect(saves).toHaveLength(0);
+ await api.reorderItem(tripId,'n1','up',{sameTime:true,neighborId:'p1'});
+ expect(saves).toHaveLength(1);
+ expect(saves[0].options.expectedRevision).toBe(4);
+ expect(api.getTrip(tripId).items.sort((a,b)=>a.order-b.order).map(item=>item.id)).toEqual(['n1','p2','p1','existing']);
+ expect(api.getTrip(tripId).items.find(item=>item.id==='p2')).toMatchObject({order:1,visited:true});
 });

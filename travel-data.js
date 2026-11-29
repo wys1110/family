@@ -200,14 +200,20 @@
     const date = new Date(utc);
     return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? utc : null;
   };
-  const todayInTimezone = (now, timezone) => {
-    const date = now instanceof Date ? new Date(now.getTime()) : new Date(now);
+  const timezoneFormatters = new Map();
+  const todayInTimezone = (now, timezone = 'Asia/Seoul') => {
+    const date = new Date(now);
     if (Number.isNaN(date.getTime())) return null;
-    const formatter = zone => new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' });
-    const toKey = values => `${values.year}-${values.month}-${values.day}`;
-    const parts = format => Object.fromEntries(format.formatToParts(date).filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
-    try { return toKey(parts(formatter(timezone || 'Asia/Seoul'))); }
-    catch { return toKey(parts(formatter('Asia/Seoul'))); }
+    try {
+      if (!timezoneFormatters.has(timezone)) {
+        timezoneFormatters.set(timezone, new Intl.DateTimeFormat('en-US', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }));
+      }
+      const parts = timezoneFormatters.get(timezone).formatToParts(date);
+      const values = Object.fromEntries(parts.filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
+      return `${values.year.padStart(4, '0')}-${values.month}-${values.day}`;
+    } catch {
+      return null;
+    }
   };
   const summarizeTrips = (input, now = new Date()) => {
     const summary = { pastTrips: 0, totalNights: 0, destinations: 0, ongoingTrips: 0, upcomingTrips: 0, invalidTrips: 0, topDestinations: [], historyDestinations: [] };
@@ -218,7 +224,7 @@
       if (id) ids.add(id);
       const start = summaryDate(trip?.startDate); const end = summaryDate(trip?.endDate);
       if (start == null || end == null || end < start) { summary.invalidTrips++; continue; }
-      const today = todayInTimezone(now, trip?.timezone);
+      const today = todayInTimezone(now, trip?.timezone || undefined) ?? todayInTimezone(now);
       if (!today) { summary.invalidTrips++; continue; }
       if (trip.endDate < today) {
         const nights = (end - start) / 86400000;
@@ -273,16 +279,21 @@
     if (typeof visited !== 'boolean') throw new Error('방문 상태를 확인해 주세요.');
     return {...trip,items:trip.items.map(item => selected.has(item.id) ? {...item,visited} : item)};
   });
-  const reorderItem = async (tripId, itemId, direction, { sameTime = false } = {}) => updateLocal(tripId, trip => {
+  const reorderItem = async (tripId, itemId, direction, { sameTime = false, neighborId } = {}) => updateLocal(tripId, trip => {
     const item = trip.items.find(entry => entry.id === itemId);
+    const visibleOnly = neighborId !== undefined;
+    const changed = () => new Error('일정 순서가 바뀌었어요. 최신 목록에서 다시 시도해 주세요.');
+    if (visibleOnly && (trip.archivedAt || !item || item.visited || !['up','down'].includes(direction))) throw changed();
     if (!item) return trip;
     const timeKey = entry => String(entry.time || '').slice(0, 5);
     const siblings = trip.items.filter(entry => entry.dayIndex === item.dayIndex &&
+      (!visibleOnly || !entry.visited) &&
       (!sameTime || timeKey(entry) === timeKey(item))).sort((a, b) => a.order - b.order);
     const index = siblings.findIndex(entry => entry.id === itemId);
-    const target = index + (direction === 'up' ? -1 : 1);
-    if (target < 0 || target >= siblings.length) return trip;
-    [siblings[index].order, siblings[target].order] = [siblings[target].order, siblings[index].order];
+    const neighbor = siblings[index + (direction === 'up' ? -1 : 1)];
+    if (visibleOnly && neighbor?.id !== neighborId) throw changed();
+    if (!neighbor) return trip;
+    [item.order, neighbor.order] = [neighbor.order, item.order];
     return trip;
   });
   const toggleVisited = (tripId, itemId) => { const item = getTrip(tripId)?.items.find(entry => entry.id === itemId); return updateItem(tripId, itemId, { visited: !item?.visited }); };
@@ -328,5 +339,5 @@
   const reset = () => { generation++; refreshing = null; trips = readVisibleTrips(); tripsScope = scope(); emit(); };
   window.addEventListener('family:auth-user-changed', reset);
   window.addEventListener('familycontextchange', reset);
-  window.FAMILY_TRAVEL_DATA = Object.freeze({ VERSION, dateList, getTrips, summarizeTrips, getTrip, getArchivedTrips, createTrip, updateTrip, moveOutOfRangeToInbox, addItem, addPlace, addNote, updateItem, deleteItem, moveItem, movePlaces, setPlacesVisited, reorderItem, toggleVisited, archiveTrip, restoreTrip, addMemory, toggleTask, addExpense, addCandidate, updateCandidate, addBooking, removeTrip, searchPlaces, refresh, importLocalTrip, getLocalTrips, contextKey, isLocal: () => !shared() });
+  window.FAMILY_TRAVEL_DATA = Object.freeze({ VERSION, dateValue, dateList, localDateFor, todayInTimezone, getTrips, summarizeTrips, getTrip, getArchivedTrips, createTrip, updateTrip, moveOutOfRangeToInbox, addItem, addPlace, addNote, updateItem, deleteItem, moveItem, movePlaces, setPlacesVisited, reorderItem, toggleVisited, archiveTrip, restoreTrip, addMemory, toggleTask, addExpense, addCandidate, updateCandidate, addBooking, removeTrip, searchPlaces, refresh, importLocalTrip, getLocalTrips, contextKey, isLocal: () => !shared() });
 })();
