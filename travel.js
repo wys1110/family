@@ -9,11 +9,15 @@
   const fmtDate = value => { const date = new Date(`${value}T12:00:00`); return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('ko-KR', { month:'short', day:'numeric', weekday:'short' }).format(date); };
   const days = trip => data.dateList(trip.startDate, trip.endDate);
   const dayLabel = (trip, index) => `DAY ${index + 1}`;
-  const current = { page:'plan', query:'', filter:'all', itineraryQuery:'', itineraryStatus:'all', selecting:false, selectedIds:new Set(), bulkDay:'choose', bulkBusy:false, bulkMessage:'', bulkError:false, tripId:null, tab:'all', editingId:null, modalMode:null, placeSaving:false, searchRequest:0 };
+  const current = { page:'manage', query:'', filter:'all', itineraryQuery:'', itineraryStatus:'all', selecting:false, selectedIds:new Set(), bulkDay:'choose', bulkBusy:false, bulkMessage:'', bulkError:false, tripId:null, tab:'all', editingId:null, modalMode:null, placeSaving:false, searchRequest:0 };
   let bulkRequest=0;
   let view;
   let refreshPromise = null;
   let travelViewportListener = null;
+  let commentDialog = null;
+  let commentScope = null;
+  let itineraryNeedsRender = false;
+  const commentCreates = new Map();
   const clearTravelViewport = node => {
     if(travelViewportListener && window.visualViewport){window.visualViewport.removeEventListener('resize',travelViewportListener);window.visualViewport.removeEventListener('scroll',travelViewportListener);}
     travelViewportListener=null;
@@ -49,7 +53,8 @@
     }catch(error){if(request!==bulkRequest)return;current.bulkError=true;current.bulkMessage=error.message||'저장하지 못했어요. 선택한 장소를 확인한 뒤 다시 시도해 주세요.';}
     finally{if(request===bulkRequest){current.bulkBusy=false;render();view.querySelector(`[data-travel-bulk-action="${action}"]`)?.focus();}}
   };
-  const itineraryOrder = (a,b) => (a.dayIndex ?? 9999)-(b.dayIndex ?? 9999) || a.order-b.order;
+  const clockTime = entry => String(entry.time || '').slice(0, 5) || '99:99';
+  const itineraryOrder = (a,b) => (a.dayIndex ?? 9999)-(b.dayIndex ?? 9999) || clockTime(a).localeCompare(clockTime(b)) || a.order-b.order;
   const activeItems = item => {
     const items = current.tab === 'inbox' ? item.items.filter(entry => entry.dayIndex == null)
       : current.tab === 'all' ? item.items.slice()
@@ -65,12 +70,162 @@
   const reconcileDestinationInputs = target => { const form=target.closest?.('#travelTripForm'); if(!form||target!==form.elements.destination)return; const custom=form.elements.destinationCustom,show=target.value==='__custom'; custom.parentElement.hidden=!show; custom.disabled=!show; custom.required=show; };
   document.addEventListener('change', event => reconcileDestinationInputs(event.target));
   const modalShell = () => `<dialog class="travel-modal" id="travelModal" aria-labelledby="travelModalTitle" hidden><div class="travel-modal-backdrop" data-travel-close></div><section class="travel-modal-panel" tabindex="-1" autofocus><header><div><h2 id="travelModalTitle">기록 추가</h2></div><button type="button" class="travel-modal-close" data-travel-close aria-label="닫기">×</button></header><div id="travelModalContent"></div></section></dialog>`;
-  const showModal = (title, markup) => { const node=$('#travelModal',view); if(!node)return; node.querySelector('#travelModalTitle').textContent=title; node.querySelector('#travelModalContent').innerHTML=markup; if(!node.dataset.lifecycleBound){node.dataset.lifecycleBound='true';node.addEventListener('cancel',event=>{event.preventDefault();closeModal();render();});node.addEventListener('close',()=>{if(node.open||$('#travelModal',view)!==node)return;node.hidden=true;clearTravelViewport(node);current.modalMode=null;});} if(window.visualViewport){clearTravelViewport(node);travelViewportListener=()=>{node.style.setProperty('--travel-viewport-height',`${window.visualViewport.height}px`);node.style.setProperty('--travel-viewport-top',`${window.visualViewport.offsetTop}px`);};window.visualViewport.addEventListener('resize',travelViewportListener);window.visualViewport.addEventListener('scroll',travelViewportListener);travelViewportListener();} node.hidden=false; node.showModal(); node.querySelector('.travel-modal-panel')?.focus(); };
-  const closeModal = () => { current.searchRequest++; const node=$('#travelModal',view); if(node){ if(node.open)node.close(); node.hidden=true; clearTravelViewport(node); } current.modalMode=null;  };
+  const showModal = (title, markup) => { const node=$('#travelModal',view); if(!node)return; node.querySelector('#travelModalTitle').textContent=title; node.querySelector('#travelModalContent').innerHTML=markup; if(!node.dataset.lifecycleBound){node.dataset.lifecycleBound='true';node.addEventListener('cancel',event=>{event.preventDefault();dismissModal();});node.addEventListener('close',()=>{if(node.open||$('#travelModal',view)!==node)return;closeModal();});} if(window.visualViewport){clearTravelViewport(node);travelViewportListener=()=>{node.style.setProperty('--travel-viewport-height',`${window.visualViewport.height}px`);node.style.setProperty('--travel-viewport-top',`${window.visualViewport.offsetTop}px`);};window.visualViewport.addEventListener('resize',travelViewportListener);window.visualViewport.addEventListener('scroll',travelViewportListener);travelViewportListener();} node.hidden=false; node.showModal(); node.querySelector('.travel-modal-panel')?.focus(); };
+  const closeModal = () => { current.searchRequest++; const node=$('#travelModal',view); if(node){ if(node.open)node.close(); node.hidden=true; clearTravelViewport(node); if(commentDialog)$('#travelModalContent',node).replaceChildren(); } commentDialog=null; current.modalMode=null; };
+  const dismissModal = () => {
+    const trigger = commentDialog?.trigger;
+    closeModal();
+    if (!trigger || itineraryNeedsRender) render();
+    if (trigger) {
+      const nextTrigger = trigger.isConnected ? trigger : [...view.querySelectorAll('[data-travel-comments]')].find(button => button.dataset.travelComments === trigger.dataset.travelComments);
+      (nextTrigger || $('.travel-back',view))?.focus({ preventScroll:true });
+    }
+  };
+  const commentApi = () => window.FAMILY_TRAVEL_COMMENTS;
+  const canViewComments = () => Boolean(commentApi()?.userId() || window.FAMILY_DEMO_MODE === true && commentApi());
+  const sameCommentScope = state => commentScope === state.scope && commentApi()?.scope() === state.scope;
+  const activeCommentDialog = state => state && commentDialog === state && sameCommentScope(state);
+  const commentTimestamp = value => {
+    const date = new Date(value);
+    return value && Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('ko-KR', { month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit' }).format(date) : '';
+  };
+  const paintComments = state => {
+    if (!activeCommentDialog(state)) return;
+    const own = commentApi().userId();
+    const pending = commentCreates.get(state.key);
+    const list = $('[data-travel-comment-list]',view);
+    list.innerHTML = state.rows.map(row => {
+      const mine = own && row.created_by === own;
+      const edited = row.updated_at && row.updated_at !== row.created_at;
+      const date = edited ? row.updated_at : row.created_at;
+      return `<li><div class="travel-comment-meta"><strong>${mine ? '나' : '가족 구성원'}</strong><time datetime="${esc(date)}">${esc(commentTimestamp(date))}${edited ? ' 수정' : ''}</time></div><p>${esc(row.body)}</p>${mine ? `<button type="button" class="travel-secondary-button small" data-travel-comment-edit="${esc(row.id)}" ${state.busy || pending || state.conflict && state.loadError ? 'disabled' : ''}>의견 수정</button>` : ''}</li>`;
+    }).join('');
+    $('[data-travel-comment-status]',view).textContent = state.busy ? '의견을 불러오거나 저장하고 있어요…' : state.message || (state.ready && !state.rows.length ? '아직 가족 의견이 없어요.' : '');
+    $('[data-travel-comment-reload]',view).hidden = !state.loadError;
+    const form = $('#travelCommentForm',view);
+    if (!form) return;
+    form.elements.body.readOnly = state.busy || Boolean(pending);
+    form.querySelector('button[type="submit"]').disabled = state.busy || !state.ready || Boolean(pending?.saving) || Boolean(state.conflict);
+    form.querySelector('button[type="submit"]').textContent = pending ? '저장 재시도' : state.editing ? '수정 저장' : '의견 남기기';
+    $('[data-travel-comment-editor-label]',form).textContent = state.editing ? '내 의견 수정' : '가족에게 남길 의견';
+    $('[data-travel-comment-cancel]',form).hidden = !state.editing;
+    $('[data-travel-comment-cancel]',form).disabled = state.busy;
+  };
+  const loadComments = async state => {
+    if (!activeCommentDialog(state) || state.busy) return;
+    state.busy = true;
+    state.loadError = false;
+    paintComments(state);
+    try {
+      const rows = await commentApi().list(state.tripId,state.itemId);
+      if (!activeCommentDialog(state)) return;
+      state.rows = rows;
+      state.ready = true;
+      const pending = commentCreates.get(state.key);
+      if (pending && !pending.saving && rows.some(row => row.id === pending.id)) {
+        commentCreates.delete(state.key);
+        $('#travelCommentForm',view).elements.body.value = '';
+        state.message = '저장된 의견을 확인했어요.';
+      }
+      const latest = state.conflict && rows.find(row => row.id === state.editing.id);
+      if (latest && latest.revision > state.editing.revision && latest.body === state.submittedBody) {
+        state.conflict = false;
+        state.editing = null;
+        $('#travelCommentForm',view).elements.body.value = '';
+        state.message = '저장된 의견을 확인했어요.';
+      }
+    } catch {
+      if (!activeCommentDialog(state)) return;
+      state.loadError = true;
+      state.message = '가족 의견을 불러오지 못했어요. 다시 불러와 주세요.';
+    } finally {
+      state.busy = false;
+      paintComments(state);
+      if (state.reload) { state.reload = false; return loadComments(state); }
+    }
+  };
+  const openComments = (item, entry, trigger) => {
+    const api = commentApi(), scope = api?.scope();
+    if (!scope || !canViewComments()) return;
+    if (scope !== commentScope) { commentCreates.clear(); commentScope = scope; }
+    const key = JSON.stringify([item.id,entry.id]);
+    const pending = commentCreates.get(key);
+    const date = entry.dayIndex == null ? '날짜 미정' : fmtDate(days(item)[entry.dayIndex]);
+    const time = entry.time ? String(entry.time).slice(0, 5) : '시간 미정';
+    const form = api.userId()
+      ? `<form id="travelCommentForm"><label><span data-travel-comment-editor-label>가족에게 남길 의견</span><textarea name="body" rows="3" maxlength="2000" required>${esc(pending?.body)}</textarea></label><div class="travel-comment-form-actions"><button type="submit" class="travel-primary-button" disabled>의견 남기기</button><button type="button" class="travel-secondary-button" data-travel-comment-cancel hidden>수정 취소</button></div></form>`
+      : '<p class="travel-muted-copy">예시 여행의 의견을 볼 수 있어요.</p>';
+    const state = { scope,key,tripId:item.id,itemId:entry.id,trigger,rows:[],busy:false,ready:false,loadError:false,reload:false,editing:null,conflict:false,message:pending && !pending.saving ? '아직 저장 여부를 확인하지 못한 의견이 있어요.' : '' };
+    commentDialog = state;
+    showModal('가족 의견',`<div class="travel-comment-item"><p>${esc(date)} · ${esc(time)}</p><h3>${esc(entry.title)}</h3></div><ul class="travel-comment-list" data-travel-comment-list aria-label="가족 의견 목록"></ul><p class="travel-comment-status" data-travel-comment-status role="status"></p><button type="button" class="travel-secondary-button" data-travel-comment-reload hidden>의견 다시 불러오기</button>${form}`);
+    return loadComments(state);
+  };
+  const editComment = id => {
+    const state = commentDialog, form = $('#travelCommentForm',view);
+    if (!state || !activeCommentDialog(state) || state.busy || !form || commentCreates.has(state.key)) return;
+    const row = state.rows.find(row => row.id === id && row.created_by === commentApi().userId());
+    if (id && (!row || state.conflict && state.loadError)) return;
+    if (!state.conflict || row?.id !== state.editing?.id) form.elements.body.value = row?.body || '';
+    state.editing = row || null;
+    state.conflict = false;
+    state.message = '';
+    paintComments(state);
+    form.elements.body.focus({ preventScroll:true });
+  };
+  const saveComment = async form => {
+    const state = commentDialog;
+    if (!state || !activeCommentDialog(state) || form !== $('#travelCommentForm',view) || !state.ready || state.busy || state.conflict || !commentApi().userId()) return;
+    const body = form.elements.body.value.trim();
+    if (!body) { state.message = '의견을 입력해 주세요.'; return paintComments(state); }
+    const editing = state.editing;
+    state.submittedBody = body;
+    let pending = commentCreates.get(state.key);
+    if (pending?.saving) return;
+    if (!editing) {
+      pending ||= { id:window.crypto.randomUUID(), body };
+      pending.saving = true;
+      commentCreates.set(state.key,pending);
+    }
+    state.busy = true;
+    paintComments(state);
+    try {
+      const row = editing ? await commentApi().update(state.tripId,state.itemId,editing.id,body,editing.revision)
+        : await commentApi().create(state.tripId,state.itemId,pending.body,pending.id);
+      if (!sameCommentScope(state)) return;
+      if (pending) commentCreates.delete(state.key);
+      if (!activeCommentDialog(state)) {
+        if (commentDialog?.key === state.key && pending) {
+          $('#travelCommentForm',view).elements.body.value = '';
+          commentDialog.message = '의견을 저장했어요.';
+          if (commentDialog.busy) commentDialog.reload = true;
+          else void loadComments(commentDialog);
+        }
+        return;
+      }
+      state.rows = editing ? state.rows.map(entry => entry.id === row.id ? row : entry) : [...state.rows, row];
+      state.editing = null;
+      state.message = '의견을 저장했어요.';
+      form.elements.body.value = '';
+    } catch (error) {
+      if (!sameCommentScope(state)) return;
+      const definitive = ['INVALID_INPUT','SIGN_IN_REQUIRED','DEMO_READ_ONLY','ITEM_UNAVAILABLE','42501'].includes(error.code);
+      if (pending && definitive) commentCreates.delete(state.key);
+      if (!activeCommentDialog(state)) return;
+      state.conflict = Boolean(editing && error.code === 'CONFLICT');
+      state.message = state.conflict
+        ? '같은 의견이 다른 기기에서 바뀌었어요. 최신 내용을 확인한 뒤 의견 수정을 다시 선택하면 입력한 내용으로 이어서 편집할 수 있어요.'
+        : definitive ? error.message : '저장을 확인하지 못했어요. 입력한 의견을 다시 저장해 주세요.';
+    } finally {
+      if (pending) pending.saving = false;
+      state.busy = false;
+      if (activeCommentDialog(state) && (state.conflict || !form.elements.body.value)) await loadComments(state);
+      else if (commentDialog?.key === state.key) paintComments(commentDialog);
+    }
+  };
   const tripForm = item => {
     const destination=item?.destinationLabel || item?.destination || '';
     const custom=destination && !destinationGroups.some(([,items])=>items.includes(destination));
-    return `<form id="travelTripForm"><label>여행 이름<input name="title" maxlength="60" required placeholder="예: 도윤이와 첫 오키나와" value="${esc(item?.title || '')}"></label><label>여행지<select name="destination" required>${destinationOptions(destination)}</select></label><label ${custom?'':'hidden'}>여행지 직접 입력<input name="destinationCustom" maxlength="120" ${custom?'required':'disabled'} placeholder="예: 보성 · 여수 · 남원" value="${esc(custom?destination:'')}"></label><div class="travel-form-grid travel-trip-dates"><label>출발일<input type="date" name="startDate" required value="${esc(item?.startDate || '')}"></label><label>마지막 날<input type="date" name="endDate" required value="${esc(item?.endDate || '')}"></label></div><label>여행 한 줄 소개 (선택)<textarea name="intro" maxlength="240" rows="2" placeholder="기억하고 싶은 여행 이야기를 적어 주세요">${esc(item?.intro || '')}</textarea></label><p class="travel-trip-error" role="alert" hidden></p><button type="submit" class="travel-primary-button">${item?'저장하기':'여행 만들기'}</button></form>`;
+    return `<form id="travelTripForm"><label>여행 이름<input name="title" maxlength="60" required placeholder="예: 주말 기차 여행" value="${esc(item?.title || '')}"></label><label>여행지<select name="destination" required>${destinationOptions(destination)}</select></label><label ${custom?'':'hidden'}>여행지 직접 입력<input name="destinationCustom" maxlength="120" ${custom?'required':'disabled'} placeholder="여행지 이름 입력" value="${esc(custom?destination:'')}"></label><div class="travel-form-grid travel-trip-dates"><label>출발일<input type="date" name="startDate" required value="${esc(item?.startDate || '')}"></label><label>마지막 날<input type="date" name="endDate" required value="${esc(item?.endDate || '')}"></label></div><label>여행 한 줄 소개 (선택)<textarea name="intro" maxlength="240" rows="2" placeholder="기억하고 싶은 여행 이야기를 적어 주세요">${esc(item?.intro || '')}</textarea></label><p class="travel-trip-error" role="alert" hidden></p><button type="submit" class="travel-primary-button">${item?'저장하기':'여행 만들기'}</button></form>`;
   };
   const defaultDayIndex = () => current.tab.startsWith('day-') ? Number(current.tab.slice(4)) : null;
   const daySelect = (item, selectedDay = defaultDayIndex()) => `<label>날짜<select name="dayIndex"><option value="" ${selectedDay == null ? 'selected' : ''}>보관함 (날짜 미정)</option>${days(item).map((date,index)=>`<option value="${index}" ${selectedDay===index?'selected':''}>${dayLabel(item,index)} · ${esc(fmtDate(date))}</option>`).join('')}</select></label>`;
@@ -78,16 +233,16 @@
     <div class="travel-form-grid">${daySelect(item,selectedDay)}<label>방문 여부<select name="visited"><option value="true" ${data.summarizeTrips([item]).pastTrips?'selected':''}>다녀왔어요</option><option value="false" ${data.summarizeTrips([item]).pastTrips?'':'selected'}>갈 예정이에요</option></select></label></div>
     <p class="travel-place-status" role="status">장소 검색을 확인하고 있어요…</p>
     <section class="travel-place-discovery" aria-label="지역에서 장소 찾기" hidden>
-      <label>찾을 지역<input name="region" maxlength="60" value="${esc(item.destinationLabel)}" placeholder="예: 여수"></label>
+      <label>찾을 지역<input name="region" maxlength="60" value="${esc(item.destinationLabel)}" placeholder="시 또는 지역 이름"></label>
       <div class="travel-place-categories" role="group" aria-label="장소 종류">${['관광지','음식점','카페','숙소'].map(category=>`<button type="button" class="travel-secondary-button small" data-travel-category="${category}" aria-pressed="false">${category}</button>`).join('')}</div>
       <div class="travel-search-row"><input name="query" aria-label="장소 이름 검색" maxlength="120" placeholder="장소 이름으로 찾기" autocomplete="off" enterkeyhint="search"><button type="button" class="travel-secondary-button" data-travel-search>검색</button></div>
       <div id="travelPlaceResults" class="travel-place-results" aria-live="polite"></div>
     </section>
-    <details class="travel-manual-place"><summary>이름으로 직접 추가</summary><label>장소 이름<input name="title" maxlength="120" placeholder="예: 여수 해상케이블카"></label><details class="travel-place-details"><summary>주소 · 시간 · 메모 (선택)</summary><label>주소<input name="address" maxlength="240"></label><label>시간<input name="time" type="time"></label><label>메모<textarea name="note" maxlength="2000" rows="2"></textarea></label></details><p class="travel-form-hint">이름만으로 저장할 수 있어요. 검색 결과를 선택하면 주소가 함께 저장돼요.</p><button type="submit" class="travel-primary-button">추가하고 계속</button></details>
+    <details class="travel-manual-place"><summary>이름으로 직접 추가</summary><label>장소 이름<input name="title" maxlength="120" placeholder="예: 역 앞 카페"></label><details class="travel-place-details"><summary>주소 · 시간 · 메모 (선택)</summary><label>주소<input name="address" maxlength="240"></label><label>시간<input name="time" type="time"></label><label>메모<textarea name="note" maxlength="2000" rows="2"></textarea></label></details><p class="travel-form-hint">이름만으로 저장할 수 있어요. 검색 결과를 선택하면 주소가 함께 저장돼요.</p><button type="submit" class="travel-primary-button">추가하고 계속</button></details>
     <p class="travel-trip-error" role="alert" hidden></p><p class="travel-place-saved" role="status"></p><button type="button" class="travel-secondary-button" data-travel-close>완료</button>
   </form>`;
   const noteForm = (item, selectedDay = defaultDayIndex()) => `<form id="travelNoteForm"><label>메모 제목<input name="title" maxlength="120" required placeholder="예: 수유·낮잠 시간"></label>${daySelect(item,selectedDay)}<label>시간 (선택)<input name="time" type="time"></label><label>내용<textarea name="note" maxlength="2000" placeholder="항공 시간, 낮잠, 준비할 일을 적어 주세요"></textarea></label><button type="submit" class="travel-primary-button">메모 추가</button></form>`;
-  const itemForm = (item, entry) => `<form id="travelItemForm" data-item-id="${esc(entry.id)}"><label>${entry.type==='place'?'장소':'메모'} 제목<input name="title" maxlength="120" required value="${esc(entry.title)}"></label>${daySelect(item,entry.dayIndex)}<label>시간 (선택)<input name="time" type="time" value="${esc(entry.time || '')}"></label><label>메모<textarea name="note" maxlength="2000">${esc(entry.note || '')}</textarea></label><button type="submit" class="travel-primary-button">변경 저장</button></form>`;
+  const itemForm = (item, entry) => `<form id="travelItemForm" data-item-id="${esc(entry.id)}"><label>${entry.type==='place'?'장소':'메모'} 제목<input name="title" maxlength="120" required value="${esc(entry.title)}"></label>${daySelect(item,entry.dayIndex)}<label>시간 (선택)<input name="time" type="time" value="${entry.time ? esc(clockTime(entry)) : ''}"></label><label>메모<textarea name="note" maxlength="2000">${esc(entry.note || '')}</textarea></label><button type="submit" class="travel-primary-button">변경 저장</button></form>`;
   const statusBadge = () => data.isLocal() ? '<span class="travel-save-state">이 기기에 저장됨</span>' : '<span class="travel-save-state">가족과 공유됨</span>';
   const itemCount = item => item.items.length;
   const budgetSection = { key:'budget', title:'예상 예산', hint:'가족 합계와 포함·별도 항목을 적어 보세요.' };
@@ -178,7 +333,7 @@
       <header class="travel-plan-hero">
         <div class="travel-plan-head">
           <h2 id="travelPlanTitle">${esc(item.title)}</h2>
-          <button class="travel-secondary-button" type="button" data-travel-open-itinerary="${esc(item.id)}">일정 기록</button>
+          <button class="travel-secondary-button" type="button" data-travel-open-itinerary="${esc(item.id)}">날짜별 일정</button>
         </div>
         <div class="travel-plan-meta"><span>${esc(year)}년 ${esc(fmtDate(item.startDate))}${end} · <span class="travel-plan-duration">${length}</span></span>${statusBadge()}</div>
         ${item.intro ? `<p class="travel-plan-intro">${esc(item.intro)}</p>` : ''}
@@ -193,16 +348,21 @@
     </section>`;
   };
   const dateTabs = item => `<nav class="travel-day-tabs" aria-label="여행 날짜"><button type="button" class="${current.tab==='inbox'?'active':''}" aria-pressed="${current.tab==='inbox'}" data-travel-tab="inbox"><small>미정</small><strong>보관함</strong><span>${item.items.filter(entry=>entry.dayIndex==null).length}</span></button><button type="button" class="${current.tab==='all'?'active':''}" aria-pressed="${current.tab==='all'}" data-travel-tab="all"><small>전체</small><strong>모든 기록</strong><span>${item.items.length}</span></button>${days(item).map((date,index)=>`<button type="button" class="${current.tab===`day-${index}`?'active':''}" aria-pressed="${current.tab===`day-${index}`}" data-travel-tab="day-${index}"><small>${dayLabel(item,index)}</small><strong>${esc(fmtDate(date))}</strong><span>${item.items.filter(entry=>entry.dayIndex===index).length}</span></button>`).join('')}</nav>`;
-  const itemCard = (item, entry, index, count) => {
+  const itemCard = (item, entry, index, entries) => {
+    const groupTime = clockTime(entry);
+    const previous = index > 0 && clockTime(entries[index - 1]) === groupTime;
+    const next = index + 1 < entries.length && clockTime(entries[index + 1]) === groupTime;
+    const opinions = canViewComments() ? `<button type="button" class="travel-item-comment" data-travel-comments="${esc(entry.id)}" aria-label="${esc(entry.title)} 가족 의견" aria-haspopup="dialog">의견</button>` : '';
     const number = entry.type === 'place' ? dayPlaces(item, entry.dayIndex).findIndex(place => place.id === entry.id) + 1 : null;
     const moveOptions = `<option value="" ${entry.dayIndex == null ? 'selected' : ''}>보관함 (날짜 미정)</option>${days(item).map((date,day)=>`<option value="${day}" ${entry.dayIndex===day?'selected':''}>${dayLabel(item,day)} · ${esc(fmtDate(date))}</option>`).join('')}`;
-    return `<article class="travel-itinerary-item${current.selectedIds.has(entry.id)?' selected':''}" data-travel-item="${esc(entry.id)}"><div class="travel-item-leading">${current.selecting&&entry.type==='place'?`<label class="travel-place-selection"><input type="checkbox" data-travel-select-place="${esc(entry.id)}" aria-label="${esc(entry.title)} 선택" ${current.selectedIds.has(entry.id)?'checked':''} ${current.bulkBusy?'disabled':''}></label>`:''}${number == null ? '' : `<span class="travel-item-number" aria-hidden="true">${number}</span>`}</div><button class="travel-item-main" type="button" data-travel-edit-item="${esc(entry.id)}" aria-label="${esc(entry.title)} 기록 편집"><span class="travel-item-meta">${entry.type==='place'?'장소':'메모'}${entry.time?` · ${esc(entry.time)}`:''}</span><strong>${esc(entry.title)}</strong><small>${entry.type==='place' ? esc(entry.place?.address || entry.address || '위치 미지정') : esc(entry.note || '내용을 추가해 주세요')}</small>${entry.type==='place'&&entry.visited?'<em class="travel-visited">방문함</em>':''}</button><div class="travel-item-actions">${entry.type==='place'?`<button type="button" class="travel-visited-toggle" data-travel-visited="${esc(entry.id)}" aria-pressed="${Boolean(entry.visited)}" aria-label="${esc(entry.title)} 방문 ${entry.visited?'완료':'전'}">${entry.visited?'방문함':'방문 체크'}</button>`:''}<details class="travel-item-more"><summary aria-label="${esc(entry.title)} 더보기">더보기</summary><div class="travel-item-menu"><div class="travel-item-order"><button type="button" data-travel-reorder="up" data-travel-reorder-id="${esc(entry.id)}" aria-label="${esc(entry.title)} 위로 이동" ${index===0?'disabled':''}>위로</button><button type="button" data-travel-reorder="down" data-travel-reorder-id="${esc(entry.id)}" aria-label="${esc(entry.title)} 아래로 이동" ${index===count-1?'disabled':''}>아래로</button></div><label>날짜 이동<select data-travel-move-select="${esc(entry.id)}">${moveOptions}</select></label><button type="button" data-travel-move="${esc(entry.id)}">이동</button><button type="button" class="travel-delete-action" data-travel-delete="${esc(entry.id)}">삭제</button></div></details></div></article>`;
+    return `<article class="travel-itinerary-item${current.selectedIds.has(entry.id)?' selected':''}" data-travel-item="${esc(entry.id)}"><div class="travel-item-leading">${current.selecting&&entry.type==='place'?`<label class="travel-place-selection"><input type="checkbox" data-travel-select-place="${esc(entry.id)}" aria-label="${esc(entry.title)} 선택" ${current.selectedIds.has(entry.id)?'checked':''} ${current.bulkBusy?'disabled':''}></label>`:''}${number == null ? '' : `<span class="travel-item-number" aria-hidden="true">${number}</span>`}</div><button class="travel-item-main" type="button" data-travel-edit-item="${esc(entry.id)}" aria-label="${esc(entry.title)} 기록 편집"><span class="travel-item-meta">${entry.type==='place'?'장소':'메모'}${entry.time?` · ${esc(groupTime)}`:''}</span><strong>${esc(entry.title)}</strong><small>${entry.type==='place' ? esc(entry.place?.address || entry.address || '위치 미지정') : esc(entry.note || '내용을 추가해 주세요')}</small>${entry.type==='place'&&entry.visited?'<em class="travel-visited">방문함</em>':''}</button><div class="travel-item-actions">${entry.type==='place'?`<button type="button" class="travel-visited-toggle" data-travel-visited="${esc(entry.id)}" aria-pressed="${Boolean(entry.visited)}" aria-label="${esc(entry.title)} 방문 ${entry.visited?'완료':'전'}">${entry.visited?'방문함':'방문 체크'}</button>`:''}${opinions}<details class="travel-item-more"><summary aria-label="${esc(entry.title)} 더보기">더보기</summary><div class="travel-item-menu"><div class="travel-item-order"><button type="button" data-travel-reorder="up" data-travel-reorder-id="${esc(entry.id)}" aria-label="${esc(entry.title)} 위로 이동" ${previous?'':'disabled'}>위로</button><button type="button" data-travel-reorder="down" data-travel-reorder-id="${esc(entry.id)}" aria-label="${esc(entry.title)} 아래로 이동" ${next?'':'disabled'}>아래로</button></div><label>날짜 이동<select data-travel-move-select="${esc(entry.id)}">${moveOptions}</select></label><button type="button" data-travel-move="${esc(entry.id)}">이동</button><button type="button" class="travel-delete-action" data-travel-delete="${esc(entry.id)}">삭제</button></div></details></div></article>`;
   };
   const groupMarkup = (item, index, shownItems) => {
     const entries=item.items.filter(entry=>index==null?entry.dayIndex==null:entry.dayIndex===index).sort(itineraryOrder);
-    const visible=entries.map((entry,entryIndex)=>shownItems.has(entry)?itemCard(item,entry,entryIndex,entries.length):'').join('');
+    const visible=entries.map((entry,entryIndex)=>shownItems.has(entry)?itemCard(item,entry,entryIndex,entries):'').join('');
     if(!visible&&(current.itineraryQuery.trim()||current.itineraryStatus!=='all'))return '';
-    return `<section class="travel-day-group${index==null?' travel-inbox-group':''}"><header><div><p class="eyebrow">${index==null?'INBOX':dayLabel(item,index)}</p><h3>${index==null?'날짜 미정 보관함':esc(fmtDate(days(item)[index]))}</h3></div><button type="button" class="travel-secondary-button small" data-travel-add-place ${index==null?'data-travel-inbox':'data-travel-day-index="'+index+'"'}>＋ 장소</button></header>${visible?visible:'<p class="travel-inline-empty">아직 기록이 없어요. 장소나 메모를 추가해 보세요.</p>'}</section>`;
+    const dayAttribute = index == null ? 'data-travel-inbox' : `data-travel-day-index="${index}"`;
+    return `<section class="travel-day-group${index==null?' travel-inbox-group':''}"><header><div><p class="eyebrow">${index==null?'INBOX':dayLabel(item,index)}</p><h3>${index==null?'날짜 미정 보관함':esc(fmtDate(days(item)[index]))}</h3></div><div class="travel-list-actions"><button type="button" class="travel-secondary-button small" data-travel-add-place ${dayAttribute}>＋ 장소</button><button type="button" class="travel-secondary-button small" data-travel-add-note ${dayAttribute}>＋ 메모</button></div></header>${visible?visible:'<p class="travel-inline-empty">아직 기록이 없어요. 장소나 메모를 추가해 보세요.</p>'}</section>`;
   };
   const listMarkup = item => {
     const shownItems=new Set(activeItems(item));
@@ -224,6 +384,7 @@
   };
   const render = () => {
     if(!view)return;
+    itineraryNeedsRender=false;
     const scrollY=window.scrollY||0, previousTab=view.dataset.renderedTab;
     const openedReports = new Set([...view.querySelectorAll('[data-travel-report-section][open]')].map(node => `${node.dataset.tripId}/${node.dataset.travelReportSection}`));
     const previousFilters=$('.travel-itinerary-filters',view),previousFocus=document.activeElement;
@@ -312,9 +473,9 @@
     }catch(reason){if(form.isConnected){error.textContent=reason.message||'저장하지 못했어요. 다시 시도해 주세요.';error.hidden=false;}}
     finally{current.placeSaving=false;form.removeAttribute('aria-busy');controls.forEach(control=>control.disabled=false);if(success&&button)button.disabled=true;if(success&&!button&&form.isConnected)form.elements.title.focus();if(!form.isConnected)render();}
   };
-  const submit = async event => { const form=event.target; if(!(form instanceof HTMLFormElement))return; event.preventDefault(); const values=Object.fromEntries(new FormData(form).entries()); if(form.id==='travelBulkForm')return applyBulk(event.submitter?.dataset.travelBulkAction); if(current.bulkBusy)return; const errorNotice=form.querySelector('.travel-trip-error'); if(errorNotice)errorNotice.hidden=true; if(form.id==='travelTripForm'){values.destinationCustom=resolveDestination(values);values.destination='';} const active=trip(); try{
+  const submit = async event => { const form=event.target; if(!(form instanceof HTMLFormElement))return; event.preventDefault(); const values=Object.fromEntries(new FormData(form).entries()); if(form.id==='travelCommentForm')return saveComment(form); if(form.id==='travelBulkForm')return applyBulk(event.submitter?.dataset.travelBulkAction); if(current.bulkBusy)return; const errorNotice=form.querySelector('.travel-trip-error'); if(errorNotice)errorNotice.hidden=true; if(form.id==='travelTripForm'){values.destinationCustom=resolveDestination(values);values.destination='';} const active=trip(); try{
     if(form.id==='travelReportForm') return await saveReport(form, values.note);
-    if(form.id==='travelTripForm'){ const destination=String(values.destinationCustom||values.destination||'').trim(); if(!destination)throw new Error('여행지를 선택하거나 직접 입력해 주세요.'); if(current.editingId&&active){ try{ await data.updateTrip(active.id,{title:values.title,destinationLabel:destination,destination,startDate:values.startDate,endDate:values.endDate,intro:values.intro}); }catch(error){ if(error.code==='OUT_OF_RANGE'&&window.confirm('기간 밖에 있는 기록을 보관함으로 옮기고 날짜를 줄일까요?')) await data.moveOutOfRangeToInbox(active.id,{title:values.title,destinationLabel:destination,destination,startDate:values.startDate,endDate:values.endDate,intro:values.intro}); else throw error; } } else { const created=await data.createTrip({title:values.title,destinationLabel:destination,destination,startDate:values.startDate,endDate:values.endDate,intro:values.intro}); clearSelection(); clearItineraryFilters(); current.page='plan'; current.tripId=created.id; current.tab='all'; } current.editingId=null; closeModal(); render(); return; }
+    if(form.id==='travelTripForm'){ const destination=String(values.destinationCustom||values.destination||'').trim(); if(!destination)throw new Error('여행지를 선택하거나 직접 입력해 주세요.'); if(current.editingId&&active){ try{ await data.updateTrip(active.id,{title:values.title,destinationLabel:destination,destination,startDate:values.startDate,endDate:values.endDate,intro:values.intro}); }catch(error){ if(error.code==='OUT_OF_RANGE'&&window.confirm('기간 밖에 있는 기록을 보관함으로 옮기고 날짜를 줄일까요?')) await data.moveOutOfRangeToInbox(active.id,{title:values.title,destinationLabel:destination,destination,startDate:values.startDate,endDate:values.endDate,intro:values.intro}); else throw error; } } else { const created=await data.createTrip({title:values.title,destinationLabel:destination,destination,startDate:values.startDate,endDate:values.endDate,intro:values.intro}); clearSelection(); clearItineraryFilters(); current.page='manage'; current.tripId=created.id; current.tab='all'; } current.editingId=null; closeModal(); render(); return; }
     if(!active)return;
     if(form.id==='travelPlaceForm')return savePlace(form);
     if(form.id==='travelNoteForm'){ await data.addNote(active.id,{title:values.title,dayIndex:values.dayIndex===''?null:Number(values.dayIndex),time:values.time||null,note:values.note}); closeModal(); render(); return; }
@@ -354,7 +515,10 @@
     if(target.matches('[data-travel-bulk-clear]')){current.selectedIds.clear();current.bulkMessage='';return updateBulkView();}
     if(target.matches('[data-travel-bulk-visible]')){activeItems(active).filter(entry=>entry.type==='place').forEach(entry=>current.selectedIds.add(entry.id));current.bulkMessage='';return updateBulkView();}
     if(target.matches('[data-travel-itinerary-clear]')){clearItineraryFilters();render();$('[data-travel-itinerary-query]',view)?.focus();return;}
-    if(target.matches('[data-travel-close]')){closeModal();render();return;}
+    if(target.matches('[data-travel-close]'))return dismissModal();
+    if(target.matches('[data-travel-comment-reload]'))return loadComments(commentDialog);
+    if(target.matches('[data-travel-comment-edit]'))return editComment(target.dataset.travelCommentEdit);
+    if(target.matches('[data-travel-comment-cancel]'))return editComment(null);
     if(target.matches('[data-travel-new]')){clearItineraryFilters();render();current.editingId=null;current.modalMode='trip';return showModal('새 여행',tripForm());}
     if(target.matches('[data-travel-page]')){clearSelection();clearItineraryFilters();current.page=target.dataset.travelPage;current.tripId=null;return render();}
     if(target.matches('[data-travel-back]')){clearSelection();clearItineraryFilters();current.tripId=null;return render();}
@@ -380,8 +544,9 @@
     if(target.matches('[data-travel-add-place]')){const day=target.hasAttribute('data-travel-inbox')?null:target.hasAttribute('data-travel-day-index')?Number(target.dataset.travelDayIndex):defaultDayIndex();current.modalMode='place';showModal('장소 추가',placeForm(active,day));return preparePlaceSearch();}
     if(target.matches('[data-travel-add-note]')){const day=target.hasAttribute('data-travel-inbox')?null:target.hasAttribute('data-travel-day-index')?Number(target.dataset.travelDayIndex):defaultDayIndex();current.modalMode='note';return showModal('메모 추가',noteForm(active,day));}
     if(target.matches('[data-travel-archive]')){if(window.confirm('이 여행을 보관함으로 옮길까요?')){await data.archiveTrip(active.id);clearSelection();clearItineraryFilters();current.tripId=null;current.tab='all';render();}return;}
+    if(target.matches('[data-travel-comments]')){const entry=active.items.find(item=>item.id===target.dataset.travelComments);if(entry)return openComments(active,entry,target);}
     if(target.matches('[data-travel-edit-item]')){const entry=active.items.find(item=>item.id===target.dataset.travelEditItem);if(entry)return showModal(entry.type==='place'?'장소 편집':'메모 편집',itemForm(active,entry));}
-    if(target.matches('[data-travel-reorder]')){await data.reorderItem(active.id,target.dataset.travelReorderId,target.dataset.travelReorder);render();return;}
+    if(target.matches('[data-travel-reorder]')){await data.reorderItem(active.id,target.dataset.travelReorderId,target.dataset.travelReorder,{sameTime:true});render();return;}
     if(target.matches('[data-travel-visited]')){await data.toggleVisited(active.id,target.dataset.travelVisited);render();return;}
     if(target.matches('[data-travel-delete]')){if(window.confirm('이 기록을 삭제할까요?')){await data.deleteItem(active.id,target.dataset.travelDelete);render();}return;}
   };
@@ -415,7 +580,7 @@
       view.dataset.bound='true';
       view.addEventListener('click',event=>handlePlannerControls(event).catch(error=>window.alert(error.message||'변경하지 못했어요.')),true);
       view.addEventListener('click',event=>click(event).catch(error=>window.alert(error.message||'변경하지 못했어요.')));
-      view.addEventListener('click',event=>{if(event.target.matches('.travel-modal-backdrop')){closeModal();render();}});
+      view.addEventListener('click',event=>{if(event.target.matches('.travel-modal-backdrop'))dismissModal();});
       view.addEventListener('submit',submit);
       view.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing&&event.target.matches('#travelPlaceForm input[name="query"]')){event.preventDefault();search();}});
       view.addEventListener('change',event=>{
@@ -428,11 +593,32 @@
       view.addEventListener('input',event=>{if(event.target.matches('[data-travel-itinerary-query]')){if(current.bulkBusy||event.isComposing)return;current.itineraryQuery=event.target.value;render();return;}if(!event.target.matches('[data-travel-query]'))return;current.query=event.target.value;const results=$('[data-travel-results]',view);if(results)results.innerHTML=management.renderResults(data.getTrips({includeArchived:true}),current);});
     }
     render();
-    if(!data.isLocal()&&!refreshPromise){refreshPromise=data.refresh().then(()=>{render();}).catch(error=>{if(view&&window.FAMILY_APP_STATE?.activeView==='travel')window.alert(error.message||'가족 여행을 불러오지 못했어요.');}).finally(()=>{refreshPromise=null;});}
+    if(!data.isLocal()&&!refreshPromise){
+      const request=data.refresh().then(()=>{if(refreshPromise===request)renderTravelChange();}).catch(error=>{if(refreshPromise===request&&view&&window.FAMILY_APP_STATE?.activeView==='travel')window.alert(error.message||'가족 여행을 불러오지 못했어요.');}).finally(()=>{if(refreshPromise===request)refreshPromise=null;});
+      refreshPromise=request;
+    }
+  };
+  const renderTravelChange = () => {
+    if (commentDialog) itineraryNeedsRender = true;
+    else render();
   };
   const baseSwitch=window.switchView;
   window.switchView=function travelSwitch(next){if(next!=='travel'){clearSelection();if($('#travelModal',view)?.open)closeModal();view?.setAttribute('hidden','');return baseSwitch(next);}ensure();if(window.FAMILY_APP_STATE)window.FAMILY_APP_STATE.activeView='travel';document.querySelectorAll('.view-tab[data-view]').forEach(tab=>{const selected=tab.dataset.view==='travel';tab.classList.toggle('active',selected);tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;});document.querySelector('main')?.querySelectorAll(':scope > [id$="View"]').forEach(other=>{if(other!==view)other.hidden=true;});$('#addEventButton')?.setAttribute('hidden','');view.hidden=false;};
   window.switchView.__familyTravelInstalled=true; window.FAMILY_TRAVEL_READY=true;
-  window.addEventListener('family:travel-change',()=>{if(!current.placeSaving&&view&&window.FAMILY_APP_STATE?.activeView==='travel')render();}); window.addEventListener('familycontextchange',()=>{clearSelection();clearItineraryFilters();current.page='plan';current.query='';current.filter='all';current.tripId=null;current.tab='all';render();refreshPromise=null;if(view&&window.FAMILY_APP_STATE?.activeView==='travel')ensure();}); ensure();
-  window.addEventListener('family:travel-remote-change',()=>{ if(!view||window.FAMILY_APP_STATE?.activeView!=='travel'||!$('#travelModal',view)?.hidden)return; data.refresh().then(()=>render()).catch(()=>{}); });
+  window.addEventListener('family:travel-change',()=>{if(!current.placeSaving&&view&&window.FAMILY_APP_STATE?.activeView==='travel')renderTravelChange();});
+  window.addEventListener('familycontextchange',()=>{
+    closeModal();
+    commentCreates.clear();
+    commentScope=null;
+    clearSelection();clearItineraryFilters();current.page='manage';current.query='';current.filter='all';current.tripId=null;current.tab='all';
+    refreshPromise=null;
+    if(view&&window.FAMILY_APP_STATE?.activeView==='travel')ensure();
+    else render();
+  });
+  ensure();
+  window.addEventListener('family:travel-remote-change',()=>{
+    if(!view||window.FAMILY_APP_STATE?.activeView!=='travel'||!commentDialog&&!$('#travelModal',view)?.hidden)return;
+    const familyKey=data.contextKey?.();
+    data.refresh().then(()=>{if(data.contextKey?.()===familyKey)renderTravelChange();}).catch(()=>{});
+  });
 })();

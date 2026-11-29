@@ -6,8 +6,8 @@
     const shell = $('#appShell'), originalNav = $('.view-tabs');
     if (!shell || !originalNav || $('#simpleNavigation')) return;
     root.dataset.simpleFamily = 'true';
-    const labels = {calendar: '오늘', growth: '성장', assistant: '육아', english: '동화', travel: '여행 기록', settings: '설정', admin: '관리'};
-    const mainViews = ['calendar', 'growth', 'english', 'settings', 'admin'];
+    const labels = {calendar: '오늘', growth: '성장', assistant: '육아', english: '동화', travel: '여행', settings: '설정', admin: '관리'};
+    const mainViews = ['calendar', 'growth', 'english', 'travel', 'settings', 'admin'];
     const icons = {calendar: 'calendar', growth: 'growth', assistant: 'chat', english: 'book', travel: 'map', settings: 'settings', admin: 'crown'};
     const text = (node, value) => { if (node && node.textContent !== value) node.textContent = value; };
     const icon = name => { const span = document.createElement('span'); span.className = 'simple-icon'; span.dataset.icon = name; span.setAttribute('aria-hidden', 'true'); return span; };
@@ -107,7 +107,7 @@
     dock.append(quick, navigation); shell.append(dock);
 
     // Original tabs own lazy loading, restoration and permission checks.
-    const travelLink = button(labels.travel, icons.travel);
+    const travelLink = button('여행 기록', icons.travel);
     travelLink.dataset.settingsView = 'travel';
     travelLink.addEventListener('click', () => navigate('travel'));
     $('#simpleSettingsLinks')?.append(travelLink);

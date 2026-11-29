@@ -63,17 +63,19 @@ test('navigation delegates to original tabs and hides privileged entries',()=>{
   const navigation=f.document.querySelector('#simpleNavigation');
   const settings=navigation.querySelector('[data-simple-view="settings"]');
   const visibleTabs=()=>navigation.children.filter(b=>!b.hidden).map(b=>b.textContent);
-  expect(visibleTabs()).toEqual(['오늘','성장','동화','설정']);
+  expect(visibleTabs()).toEqual(['오늘','성장','동화','여행','설정']);
   expect(f.document.querySelector('#simpleSettings')).toBeNull();
   navigation.querySelector('[data-simple-view="english"]').click();
   expect(f.tabs.english.listeners.click[0]).toHaveBeenCalledOnce();
+  navigation.querySelector('[data-simple-view="travel"]').click();
+  expect(f.tabs.travel.listeners.click[0]).toHaveBeenCalledOnce();
   settings.click();
   expect(f.tabs.settings.listeners.click[0]).toHaveBeenCalledOnce();
   const links=f.document.querySelector('#settingsView #simpleSettingsLinks');
   const visible=()=>links.children.filter(button=>!button.hidden).map(button=>button.textContent);
   expect(visible()).toEqual(['여행 기록']);
   links.querySelector('[data-settings-view="travel"]').click();
-  expect(f.tabs.travel.listeners.click[0]).toHaveBeenCalledOnce();
+  expect(f.tabs.travel.listeners.click[0]).toHaveBeenCalledTimes(2);
   expect(f.document.querySelector('#simpleMore')).toBeNull();
 
   const syncNavigation=f.observers.find(o=>o.target.className==='view-tabs').fn;
@@ -84,7 +86,7 @@ test('navigation delegates to original tabs and hides privileged entries',()=>{
 
   f.tabs.admin.hidden=false;
   syncNavigation();
-  expect(visibleTabs()).toEqual(['오늘','성장','동화','설정','관리']);
+  expect(visibleTabs()).toEqual(['오늘','성장','동화','여행','설정','관리']);
   expect(visible()).toEqual(['여행 기록']);
   const admin=navigation.querySelector('[data-simple-view="admin"]');
   admin.click();
@@ -97,7 +99,7 @@ test('navigation delegates to original tabs and hides privileged entries',()=>{
   admin.click();
   expect(f.tabs.admin.listeners.click[0]).toHaveBeenCalledOnce();
   f.events.familycontextchange();
-  expect(visibleTabs()).toEqual(['오늘','성장','동화','설정']);
+  expect(visibleTabs()).toEqual(['오늘','성장','동화','여행','설정']);
   expect(admin.attrs['aria-current']).toBeUndefined();
 });
 test('the bottom Today button reveals the calendar when the to-do list is selected',()=>{

@@ -265,7 +265,7 @@
         <div class="account-card">
           <strong>새 가족 공간 만들기</strong>
           <form class="account-form" id="createHouseholdForm">
-            <input id="householdName" placeholder="예: 도윤이네" required />
+            <input id="householdName" placeholder="예: 하늘이네" required />
             <button>만들기</button>
           </form>
         </div>

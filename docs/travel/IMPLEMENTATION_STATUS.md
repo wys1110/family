@@ -1,5 +1,19 @@
 # 여행 탭 구현 상태
 
+## 2026-11-29 가족 여행 일정과 의견
+
+하단 **동화 → 여행**에서 여행을 선택하고 **날짜별 일정**을 엽니다. 각 장소·메모의 **의견**에서 가족의 글을 읽거나 의견을 남길 수 있습니다. 작성자는 자기 글을 수정할 수 있습니다. **준비 보고서**, **여행 목록**의 보관 기록, 기존 **설정 → 여행 기록**에서도 같은 가족의 여행을 사용합니다.
+
+| 저장 위치 | 용도와 필드 |
+| --- | --- |
+| `public.family_trips` | 가족별 여행 한 건. `id`는 UUID이며 `household_id`, `title`, `destination_label`, `start_date`, `end_date`, `timezone`을 사용합니다. 공유 일정을 수정할 때는 현재 `revision`을 조건으로 사용합니다. |
+| `family_trips.document.items[]` | `schemaVersion: 2` 문서의 일정 항목. 고유한 문자열 `id`, `type` (`place` 또는 `note`), `title`, `dayIndex` (시작일은 0, 미정은 null), `time` (여행지 현지 시각 HH:mm), `order`, `note`를 사용합니다. 장소 정보는 `place`에 저장합니다. 일정을 옮겨도 항목 ID를 유지해야 의견이 따라갑니다. |
+| `public.family_trip_item_comments` | 의견 한 건당 UUID `id`, 부모 `trip_id`, 일정의 문자열 `item_id`, 본문 `body`(1~2,000자). 서버가 `created_by`, `created_at`, `updated_at`, `revision`을 설정합니다. 수정은 기존 `revision`을 조건으로 `body`만 전송합니다. |
+
+두 테이블에 가족 소속을 확인하는 RLS가 적용됩니다. 의견은 가족 구성원이 읽고 추가하며 작성자가 수정합니다. 보관한 여행과 삭제된 항목에는 새 의견이나 수정을 받지 않습니다. 공개 데모는 합성 예시를 사용합니다.
+
+## 이전 구현 기록
+
 2026-09-23 기준으로 확정 설계의 여행 기록 플래너 V1을 vanilla JS/PWA 구조에 반영했다.
 
 ## 반영된 범위

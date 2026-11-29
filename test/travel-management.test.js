@@ -41,7 +41,7 @@ test('archiving and restoring a saved trip preserves its records and history acr
  const store=new Map();
  const load=()=>{
   const localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
-  const isolated={FAMILY_APP_STATE:{household:{id:'test-family'}},localStorage,addEventListener:()=>{},dispatchEvent:()=>{}};
+  const isolated={FAMILY_APP_STATE:{household:{id:'test-family'},session:{user:{id:'test-user'}}},localStorage,addEventListener:()=>{},dispatchEvent:()=>{}};
   vm.runInNewContext(readFileSync('travel-data.js','utf8'),{window:isolated,localStorage,CustomEvent:class{},crypto:{randomUUID:()=> 'test-id'}});
   vm.runInNewContext(readFileSync('travel-management.js','utf8'),{window:isolated});
   return {data:isolated.FAMILY_TRAVEL_DATA,management:isolated.FAMILY_TRAVEL_MANAGEMENT};

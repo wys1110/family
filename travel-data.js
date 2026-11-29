@@ -9,6 +9,14 @@
   const MAX_TITLE = 120;
   const MAX_NOTE = 2000;
   const makeId = prefix => `${prefix}-${crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`}`;
+  const makeTripId = () => {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = [...bytes].map(value => value.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  };
   const clone = value => JSON.parse(JSON.stringify(value));
   const todayKey = () => new Intl.DateTimeFormat('sv-SE').format(new Date());
   const dateValue = value => {
@@ -42,15 +50,18 @@
     return start <= end ? start.toISOString().slice(0, 10) : null;
   };
   const validCoordinate = (lat, lng) => lat != null && lat !== '' && lng != null && lng !== '' && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)) && Math.abs(Number(lat)) <= 90 && Math.abs(Number(lng)) <= 180;
-  const isUuid = value => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ''));
-  const contextKey = () => {
-    const householdId = window.FAMILY_APP_STATE?.household?.id;
-    if (householdId) return `family-travel-v1:${householdId}`;
-    return window.FAMILY_DEMO?.storageKey?.('family-travel-v1') || 'family-travel-v1';
-  };
+  const isUuid = value => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
   const sharing = () => window.FAMILY_TRAVEL_SHARING;
   const shared = () => sharing()?.enabled() === true;
   const demoMode = () => window.FAMILY_DEMO_MODE === true;
+  const appState = () => window.FAMILY_APP_STATE;
+  const hasFamily = () => !appState()?.authTransitionPending && Boolean(appState()?.session?.user?.id && appState()?.household?.id);
+  const contextKey = () => {
+    if (demoMode()) return 'family-demo-travel-v1';
+    if (hasFamily()) return `${LOCAL_KEY}:${appState().household.id}`;
+    return null;
+  };
+  const scope = () => sharing()?.scope?.() ?? `${contextKey()}:${appState()?.session?.user?.id || ''}:${appState()?.authGeneration || 0}`;
 
   const normalizeItem = (raw, trip, fallbackIndex = 0) => {
     const source = raw && typeof raw === 'object' ? raw : {};
@@ -101,7 +112,7 @@
       centerLat: validCoordinate(source.centerLat, source.centerLng) ? Number(source.centerLat) : null, centerLng: validCoordinate(source.centerLat, source.centerLng) ? Number(source.centerLng) : null,
       timezone: String(source.timezone || 'Asia/Seoul'), startDate, endDate, intro: String(source.intro ?? source.document?.intro ?? '').slice(0, 240), archivedAt: source.archivedAt || source.archived_at || null,
       revision: Number.isFinite(Number(source.revision)) ? Number(source.revision) : 0, updatedAt: source.updatedAt || source.updated_at || new Date().toISOString(), createdAt: source.createdAt || source.created_at || new Date().toISOString(),
-      updatedBy: source.updatedBy || null, householdId: source.householdId || source.household_id || null, legacy: preservedLegacy, memories: Array.isArray(source.memories) ? clone(source.memories) : [],
+      createdBy: source.createdBy || null, updatedBy: source.updatedBy || null, householdId: source.householdId || source.household_id || null, legacy: preservedLegacy, memories: Array.isArray(source.memories) ? clone(source.memories) : [],
       travelers: Array.isArray(source.travelers) ? clone(source.travelers) : [], tasks: Array.isArray(source.tasks) ? clone(source.tasks) : [], expenses: Array.isArray(source.expenses) ? clone(source.expenses) : [], candidates: Array.isArray(source.candidates) ? clone(source.candidates) : [], bookings: Array.isArray(source.bookings) ? clone(source.bookings) : [],
     };
     const rawItems = Array.isArray(source.items) ? source.items : Array.isArray(source.document?.items) ? source.document.items : [];
@@ -127,36 +138,60 @@
     });
     return trip;
   };
-  const demoTrip = () => normalizeTrip({ id: 'demo-trip-family-map', title: '도윤이와 첫 오키나와', destinationLabel: '오키나와', startDate: '2026-12-11', endDate: '2026-12-15', timezone: 'Asia/Tokyo', intro: '예정 여행 예시 · 실제 예약 완료 내역이 아닌 계획 샘플', items: [
-    { id: 'demo-place-1', type: 'place', dayIndex: 1, order: 0, title: '국제거리 산책', note: '도윤이 컨디션에 따라 짧게', place: { provider: 'demo', providerId: 'kokusai', name: '국제거리', address: '오키나와 나하시 국제거리', lat: 26.2144, lng: 127.6792 } },
-    { id: 'demo-note-1', type: 'note', dayIndex: 1, order: 1, title: '점심·수유 시간', time: '12:30', note: '수유 공간을 먼저 확인해요.' },
-    { id: 'demo-place-2', type: 'place', dayIndex: 2, order: 0, title: '추라우미 수족관', note: '주차·기저귀 교환대 확인', place: { provider: 'demo', providerId: 'churaumi', name: '해양박공원', address: '424 Ishikawa, Motobu, Okinawa', lat: 26.6942, lng: 127.8777 } },
+  const demoTrip = () => normalizeTrip({ id: 'demo-trip-family-map', title: '별빛섬 주말 여행', destinationLabel: '별빛섬', startDate: '2027-06-11', endDate: '2027-06-13', timezone: 'Asia/Seoul', intro: '가상의 장소에서 여행 일정과 의견을 살펴보세요.', items: [
+    { id: 'demo-place-1', type: 'place', dayIndex: 1, order: 0, title: '별빛 정원 산책', time: '10:00', note: '정원 입구에서 모여요.', place: { provider: 'demo', providerId: 'garden', name: '별빛 정원', address: '예시 장소', lat: 0.08, lng: -0.09 } },
+    { id: 'demo-note-1', type: 'note', dayIndex: 1, order: 1, title: '점심과 휴식', time: '12:15', note: '점심을 먹고 잠깐 쉬어요.' },
+    { id: 'demo-place-2', type: 'place', dayIndex: 2, order: 0, title: '모래 전망대', time: '09:30', note: '전망대에서 단체 사진을 찍어요.', place: { provider: 'demo', providerId: 'lookout', name: '모래 전망대', address: '예시 장소', lat: 0.1, lng: -0.08 } },
   ], memories: [], legacy: {} });
   // Keep public demo mode generic. Signed-in families load their private trips
   // from the household archive after authentication, so personal history never
   // ships inside the public JavaScript bundle.
   const demoTrips = () => [demoTrip()];
-  const isUntouchedDemoTrip = trip => {
-    if (trip?.id !== 'demo-trip-family-map') return false;
-    const original = demoTrip();
-    return trip.title === original.title && trip.destinationLabel === original.destinationLabel && trip.startDate === original.startDate && trip.endDate === original.endDate && trip.intro === original.intro && JSON.stringify(trip.document.items) === JSON.stringify(original.document.items);
+  const storedTrips = () => {
+    const key = contextKey();
+    if (!key) return null;
+    try {
+      // Older demo edits used the demo household's key. Keep those records
+      // available only in explicit demo mode without modifying the old key.
+      const raw = localStorage.getItem(key) ?? (demoMode() ? localStorage.getItem(`${LOCAL_KEY}:demo-qa-household`) : null);
+      const value = JSON.parse(raw || 'null');
+      return Array.isArray(value) ? value : Array.isArray(value?.trips) ? value.trips : null;
+    } catch { return null; }
   };
-  const readRaw = () => { try { return JSON.parse(localStorage.getItem(contextKey()) || 'null'); } catch { return null; } };
   const read = () => {
-    const value = readRaw();
-    const localDemoSample = demoMode() && !shared();
-    if (value == null) return localDemoSample ? demoTrips() : [];
-    const saved = Array.isArray(value) ? value : Array.isArray(value.trips) ? value.trips : null;
-    if (!saved) return [];
-    const normalized = saved.map(normalizeTrip);
-    if (localDemoSample && normalized.length === 1 && isUntouchedDemoTrip(normalized[0])) return demoTrips();
-    return normalized;
+    const saved = storedTrips();
+    if (!saved) return demoMode() && !shared() ? demoTrips() : [];
+    return saved.map(normalizeTrip).map(trip => demoMode() &&
+      trip.id === 'demo-trip-family-map' && trip.revision === 0 && trip.timezone === 'Asia/Tokyo' ? demoTrip() : trip);
   };
-  const write = values => { try { localStorage.setItem(contextKey(), JSON.stringify(values.map(normalizeTrip))); return true; } catch { return false; } };
-  let trips = shared() ? [] : read(); let generation = 0; let refreshing = null;
+  const write = (key, values) => { try { localStorage.setItem(key, JSON.stringify(values.map(normalizeTrip))); return true; } catch { return false; } };
+  const readVisibleTrips = () => shared() ? [] : read();
+  let trips = readVisibleTrips(); let generation = 0; let refreshing = null; let tripsScope = scope();
+  const currentTrips = () => tripsScope === scope() && contextKey() ? trips : [];
   const emit = detail => window.dispatchEvent(new CustomEvent('family:travel-change', { detail: detail || { count: trips.length } }));
-  const commit = async (next, options = {}) => { const epoch = generation; let normalized = next.map(value => validateTrip(normalizeTrip(value))); if (shared()) { normalized = normalized.map(value => { if (isUuid(value.id)) return value; const originalId = value.id; return normalizeTrip({ ...value, id: crypto.randomUUID?.() || makeId('trip'), legacy: { ...value.legacy, originalLocalId: originalId } }); }); await sharing().save(normalized.filter(trip => trip.id === options.tripId || trip.legacy?.originalLocalId === options.tripId), { expectedRevision: options.expectedRevision, mutationId: options.mutationId || makeId('mutation') }); } else if (!write(normalized)) throw new Error('저장 공간이 부족하거나 저장이 차단되어 있어요. 입력 내용을 보관한 뒤 다시 시도해 주세요.'); if (epoch !== generation) throw new Error('가족 계정이 변경되었어요. 여행 탭을 다시 열어 주세요.'); trips = normalized; emit(); return { data: clone(trips), saved: true }; };
-  const getTrips = (options = {}) => clone(options.includeArchived ? trips : trips.filter(trip => !trip.archivedAt));
+  const commit = async (next, options = {}) => {
+    const key = contextKey();
+    if (!key) throw new Error('가족 계정으로 로그인해 주세요.');
+    const epoch = generation;
+    const requestScope = scope();
+    let normalized = next.map(value => validateTrip(normalizeTrip(value)));
+    if (shared()) {
+      normalized = normalized.map(value => isUuid(value.id) ? value : normalizeTrip({
+        ...value, id: makeTripId(), legacy: { ...value.legacy, originalLocalId: value.id },
+      }));
+      await sharing().save(normalized.filter(trip => trip.id === options.tripId || trip.legacy?.originalLocalId === options.tripId), {
+        expectedRevision: options.expectedRevision, mutationId: options.mutationId || makeId('mutation'),
+      });
+    } else if (!write(key, normalized)) {
+      throw new Error('저장 공간이 부족하거나 저장이 차단되어 있어요. 입력 내용을 보관한 뒤 다시 시도해 주세요.');
+    }
+    if (epoch !== generation || requestScope !== scope()) throw new Error('가족 계정이 변경되었어요. 여행 탭을 다시 열어 주세요.');
+    trips = normalized;
+    tripsScope = requestScope;
+    emit();
+    return { data: clone(trips), saved: true };
+  };
+  const getTrips = (options = {}) => clone(options.includeArchived ? currentTrips() : currentTrips().filter(trip => !trip.archivedAt));
   const summaryDate = value => {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value ?? ''));
     if (!match) return null;
@@ -209,10 +244,10 @@
     summary.historyDestinations = ranked.map(item => ({ id: item.name, title: item.name, visits: item.trips, nights: item.nights, place: item.place, records: item.records }));
     return summary;
   };
-  const getTrip = id => clone(trips.find(trip => trip.id === id && !trip.archivedAt) || null);
-  const getArchivedTrips = () => clone(trips.filter(trip => trip.archivedAt));
-  const updateLocal = async (id, updater, options = {}) => { const index = trips.findIndex(trip => trip.id === id); if (index < 0) throw new Error('여행을 찾을 수 없어요.'); const before = normalizeTrip(trips[index]); const next = normalizeOrder(normalizeTrip(updater(clone(before)))); next.id = before.id; next.revision = before.revision + 1; next.updatedAt = new Date().toISOString(); validateTrip(next); await commit(trips.map((trip, tripIndex) => tripIndex === index ? next : trip), { ...options, tripId: id, expectedRevision: before.revision }); return clone(next); };
-  const createTrip = async input => { const destinationLabel = String(input.destinationLabel || input.destination || '').trim(); const startDate = String(input.startDate || ''); const endDate = String(input.endDate || startDate); const trip = normalizeTrip({ id: makeId('trip'), title: String(input.title || `${destinationLabel} 가족여행`).trim(), destinationLabel, destination: destinationLabel, startDate, endDate, timezone: input.timezone || 'Asia/Seoul', centerLat: input.centerLat, centerLng: input.centerLng, intro: input.intro, legacy: {}, items: [], memories: [] }); validateTrip(trip); const originalId = trip.id; await commit([...trips, trip], { tripId: originalId }); return clone(trips.find(item => item.id === originalId || item.legacy?.originalLocalId === originalId) || trip); };
+  const getTrip = id => clone(currentTrips().find(trip => trip.id === id && !trip.archivedAt) || null);
+  const getArchivedTrips = () => clone(currentTrips().filter(trip => trip.archivedAt));
+  const updateLocal = async (id, updater, options = {}) => { const visible = currentTrips(); const index = visible.findIndex(trip => trip.id === id); if (index < 0) throw new Error('여행을 찾을 수 없어요.'); const before = normalizeTrip(visible[index]); const next = normalizeOrder(normalizeTrip(updater(clone(before)))); next.id = before.id; next.revision = before.revision + 1; next.updatedAt = new Date().toISOString(); validateTrip(next); await commit(visible.map((trip, tripIndex) => tripIndex === index ? next : trip), { ...options, tripId: id, expectedRevision: before.revision }); return clone(next); };
+  const createTrip = async input => { const destinationLabel = String(input.destinationLabel || input.destination || '').trim(); const startDate = String(input.startDate || ''); const endDate = String(input.endDate || startDate); const trip = normalizeTrip({ id: shared() ? makeTripId() : makeId('trip'), title: String(input.title || `${destinationLabel} 가족여행`).trim(), destinationLabel, destination: destinationLabel, startDate, endDate, timezone: input.timezone || 'Asia/Seoul', centerLat: input.centerLat, centerLng: input.centerLng, intro: input.intro, legacy: {}, items: [], memories: [] }); validateTrip(trip); await commit([...currentTrips(), trip], { tripId: trip.id }); return getTrip(trip.id); };
   const updateTrip = async (id, patch = {}) => updateLocal(id, trip => { const next = { ...trip, ...patch }; if (patch.destination != null && patch.destinationLabel == null) next.destinationLabel = patch.destination; if (patch.destinationLabel != null) next.destination = patch.destinationLabel; if (patch.startDate && patch.startDate !== trip.startDate) { const oldDates = dateList(trip.startDate, trip.endDate); const newDates = dateList(patch.startDate, patch.endDate || trip.endDate); next.items = trip.items.map(item => ({ ...item, localDate: null })); next.items.forEach(item => { item.localDate = localDateFor(next, item.dayIndex); }); next.legacy = { ...trip.legacy, dateShiftedAt: new Date().toISOString(), previousDates: oldDates, nextDates: newDates }; } return next; });
   const moveOutOfRangeToInbox = async (id, patch = {}) => updateLocal(id, trip => { const next = { ...trip, ...patch }; const max = dateList(next.startDate, next.endDate).length - 1; next.items = trip.items.map(item => item.dayIndex != null && item.dayIndex > max ? { ...item, dayIndex: null } : item); return next; });
   const addItem = async (id, input = {}) => updateLocal(id, trip => { if (trip.items.length >= MAX_ITEMS) throw new Error('한 여행에는 최대 500개까지 기록할 수 있어요.'); const type = input.type || (input.kind === 'note' ? 'note' : 'place'); const localDate = input.localDate || null; const dayIndex = input.dayIndex == null ? dayIndexFor(localDate, trip.startDate) : Number(input.dayIndex); const place = input.place && typeof input.place === 'object' ? input.place : (type === 'place' && (input.place || input.address || validCoordinate(input.latitude, input.longitude)) ? { provider: input.provider || 'manual', providerId: input.providerId || null, name: String(input.place || input.title || '').trim(), address: String(input.address || '').trim(), lat: validCoordinate(input.latitude, input.longitude) ? Number(input.latitude) : null, lng: validCoordinate(input.latitude, input.longitude) ? Number(input.longitude) : null, attribution: input.attribution || null } : null); if (type === 'place' && !place) throw new Error('검색 결과를 선택하거나 위치가 있는 장소를 추가해 주세요. 위치가 없으면 메모로 남길 수 있어요.'); return { ...trip, items: [...trip.items, normalizeItem({ ...input, id: makeId('item'), type, dayIndex: Number.isInteger(dayIndex) && dayIndex >= 0 ? dayIndex : null, order: trip.items.filter(item => item.dayIndex === dayIndex).length, place }, trip, trip.items.length)] }; });
@@ -238,7 +273,18 @@
     if (typeof visited !== 'boolean') throw new Error('방문 상태를 확인해 주세요.');
     return {...trip,items:trip.items.map(item => selected.has(item.id) ? {...item,visited} : item)};
   });
-  const reorderItem = async (tripId, itemId, direction) => updateLocal(tripId, trip => { const item = trip.items.find(entry => entry.id === itemId); if (!item) return trip; const siblings = trip.items.filter(entry => entry.dayIndex === item.dayIndex).sort((a, b) => a.order - b.order); const index = siblings.findIndex(entry => entry.id === itemId); const target = index + (direction === 'up' ? -1 : 1); if (target < 0 || target >= siblings.length) return trip; [siblings[index].order, siblings[target].order] = [siblings[target].order, siblings[index].order]; return { ...trip, items: trip.items.map(entry => entry.id === siblings[index].id ? siblings[index] : entry.id === siblings[target].id ? siblings[target] : entry) }; });
+  const reorderItem = async (tripId, itemId, direction, { sameTime = false } = {}) => updateLocal(tripId, trip => {
+    const item = trip.items.find(entry => entry.id === itemId);
+    if (!item) return trip;
+    const timeKey = entry => String(entry.time || '').slice(0, 5);
+    const siblings = trip.items.filter(entry => entry.dayIndex === item.dayIndex &&
+      (!sameTime || timeKey(entry) === timeKey(item))).sort((a, b) => a.order - b.order);
+    const index = siblings.findIndex(entry => entry.id === itemId);
+    const target = index + (direction === 'up' ? -1 : 1);
+    if (target < 0 || target >= siblings.length) return trip;
+    [siblings[index].order, siblings[target].order] = [siblings[target].order, siblings[index].order];
+    return trip;
+  });
   const toggleVisited = (tripId, itemId) => { const item = getTrip(tripId)?.items.find(entry => entry.id === itemId); return updateItem(tripId, itemId, { visited: !item?.visited }); };
   const archiveTrip = async id => updateLocal(id, trip => ({ ...trip, archivedAt: new Date().toISOString() })); const restoreTrip = async id => updateLocal(id, trip => ({ ...trip, archivedAt: null }));
   const addMemory = async (id, input) => updateLocal(id, trip => ({ ...trip, memories: [...trip.memories, { ...input, id: makeId('memory'), createdAt: new Date().toISOString() }] }));
@@ -249,14 +295,38 @@
     const text = String(query || '').trim(); if (!text && options.action !== 'status') return { items: [], status: 'empty' };
     if (typeof window.FAMILY_TRAVEL_GEOCODER === 'function') return window.FAMILY_TRAVEL_GEOCODER(text, options);
     const client = window.FAMILY_APP_STATE?.supabase;
-    if (!client || !window.FAMILY_APP_STATE?.session?.user?.id || !window.FAMILY_APP_STATE?.household?.id) return { items: [], status: 'unavailable', message: '가족 계정에서 장소 검색을 사용할 수 있어요. 지금은 장소 이름만으로 추가할 수 있어요.' };
+    if (!client || !hasFamily() || demoMode()) return { items: [], status: 'unavailable', message: '가족 계정에서 장소 검색을 사용할 수 있어요. 지금은 장소 이름만으로 추가할 수 있어요.' };
+    const requestScope = scope();
     const { data: payload, error } = await client.functions.invoke('travel-place-search', { body: { action: options.action, query: text, limit: Math.min(10, options.limit || 10) }, headers: { 'x-family-household': window.FAMILY_APP_STATE.household.id } });
+    if (requestScope !== scope()) return { items: [], status: 'unavailable' };
     if (error) return { items: [], status: 'error', message: '장소 검색에 실패했어요. 잠시 후 다시 시도해 주세요.' };
     return payload || { items: [], status: 'ok' };
   };
-  const refresh = async () => { if (!shared()) { trips = read(); emit(); return getTrips(); } if (refreshing) return refreshing; const epoch = generation; refreshing = sharing().load().then(next => { if (epoch !== generation) return []; trips = (next || []).map(normalizeTrip); emit(); return getTrips(); }).finally(() => { refreshing = null; }); return refreshing; };
-  const importLocalTrip = async id => { const local = readRaw(); const candidate = (Array.isArray(local) ? local : []).find(item => item.id === id); if (!candidate) throw new Error('기존 여행을 찾을 수 없어요.'); const created = normalizeTrip(candidate); const originalId = created.id; await commit([...trips, created], { tripId: originalId, expectedRevision: created.revision }); return clone(trips.find(item => item.id === originalId || item.legacy?.originalLocalId === originalId) || created); };
-  const getLocalTrips = () => shared() ? read().filter(local => !trips.some(remote => remote.id === local.id)) : [];
-  window.addEventListener('familycontextchange', () => { generation++; refreshing = null; trips = shared() ? [] : read(); emit(); });
+  const refresh = async () => {
+    const requestScope = scope();
+    if (!shared()) {
+      trips = readVisibleTrips();
+      tripsScope = requestScope;
+      emit();
+      return getTrips();
+    }
+    if (refreshing?.scope === requestScope) return refreshing.promise;
+    const epoch = generation;
+    const current = { scope: requestScope };
+    current.promise = sharing().load().then(next => {
+      if (epoch !== generation || requestScope !== scope()) return [];
+      trips = (next || []).map(normalizeTrip);
+      tripsScope = requestScope;
+      emit();
+      return getTrips();
+    }).finally(() => { if (refreshing === current) refreshing = null; });
+    refreshing = current;
+    return current.promise;
+  };
+  const importLocalTrip = async id => { const candidate = storedTrips()?.find(item => item.id === id); if (!candidate) throw new Error('기존 여행을 찾을 수 없어요.'); const created = normalizeTrip(candidate); const originalId = created.id; await commit([...currentTrips(), created], { tripId: originalId, expectedRevision: created.revision }); return clone(currentTrips().find(item => item.id === originalId || item.legacy?.originalLocalId === originalId) || created); };
+  const getLocalTrips = () => shared() ? read().filter(local => !currentTrips().some(remote => remote.id === local.id || remote.legacy?.originalLocalId === local.id)) : [];
+  const reset = () => { generation++; refreshing = null; trips = readVisibleTrips(); tripsScope = scope(); emit(); };
+  window.addEventListener('family:auth-user-changed', reset);
+  window.addEventListener('familycontextchange', reset);
   window.FAMILY_TRAVEL_DATA = Object.freeze({ VERSION, dateList, getTrips, summarizeTrips, getTrip, getArchivedTrips, createTrip, updateTrip, moveOutOfRangeToInbox, addItem, addPlace, addNote, updateItem, deleteItem, moveItem, movePlaces, setPlacesVisited, reorderItem, toggleVisited, archiveTrip, restoreTrip, addMemory, toggleTask, addExpense, addCandidate, updateCandidate, addBooking, removeTrip, searchPlaces, refresh, importLocalTrip, getLocalTrips, contextKey, isLocal: () => !shared() });
 })();

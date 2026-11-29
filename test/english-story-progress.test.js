@@ -3,8 +3,9 @@ import vm from 'node:vm';
 import { expect, test } from 'vitest';
 
 const source = readFileSync('english-stories.js', 'utf8');
-const storyId = 'doyun-tiny-star';
+const storyId = 'tiny-star';
 const settingsKey = user => `family-english-story-settings-v1:${user}`;
+const historyKey = user => `family-english-story-history-v1:${user}`;
 
 function setup({ user = 'a', store = new Map(), demo = false, today = '2026-10-23T12:00:00' } = {}) {
   const nodes = new Map(), events = {}, spoken = [], notices = [];
@@ -66,6 +67,61 @@ test.each(Array.from({ length: 7 }, (_, i) => `2026-10-${23+i}T12:00:00`))('toda
 
 function interrupted(h) { h.choose(storyId); h.play(); h.end(); h.end(); h.leave(); }
 
+test('the renamed story restores legacy selection, progress and history by its story suffix', () => {
+  const legacyStoryId = 'fixture-child-tiny-star';
+  const store = new Map([
+    [settingsKey('a'), JSON.stringify({ selectedId: legacyStoryId, progress: {
+      [legacyStoryId]: 2, 'moon-soft-blanket': 1,
+    } })],
+    [historyKey('a'), JSON.stringify({ '2026-10-23': { storyId: legacyStoryId } })],
+  ]);
+  const h = setup({ store });
+  expect(h.node('englishStoryTitle').textContent).toBe('Nuri and the Tiny Star');
+  expect(h.node('englishCoverImage').src).toBe('assets/stories/tiny-star.webp');
+  expect(h.node('englishMarkRead').textContent).toContain('완료');
+  h.play();
+  expect(h.spoken.at(-1).text).toBe('Are you alone up there? Nuri asked.');
+  expect(JSON.parse(store.get(settingsKey('a')))).toMatchObject({
+    selectedId: storyId, progress: { [storyId]: 2, 'moon-soft-blanket': 1 },
+  });
+  expect(JSON.parse(store.get(settingsKey('a'))).progress).not.toHaveProperty(legacyStoryId);
+  h.node('englishMarkRead').click();
+  expect(JSON.parse(store.get(historyKey('a')))['2026-10-23'].storyId).toBe(storyId);
+});
+
+test('the story name editor personalizes the public template only from the signed-in profile', () => {
+  const nodes = new Map();
+  const node = key => {
+    if (!nodes.has(key)) nodes.set(key, {
+      dataset: {}, appendChild() {}, addEventListener() {}, setAttribute() {},
+      querySelector: selector => node(`${key}/${selector}`),
+    });
+    return nodes.get(key);
+  };
+  node('dialog/form').elements = { koreanName: node('koreanName'), englishName: node('englishName') };
+  const events = {};
+  const state = { session: { user: { id: 'a' } }, activeBabyId: 'b', babies: [{ id: 'b', name: '하늘' }] };
+  const window = {
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
+    addEventListener: (event, callback) => { events[event] = callback; },
+    setTimeout() {},
+  };
+  vm.runInNewContext(readFileSync('english-story-name.js', 'utf8'), {
+    window, state, localStorage: { getItem: () => null },
+    Text: class {}, Element: class {}, MutationObserver: class { observe() {} },
+    document: {
+      documentElement: node('html'), body: node('body'), head: node('head'),
+      querySelector: node, createElement: node,
+    },
+  });
+  const preview = node('dialog/.english-name-preview strong');
+  expect(preview.textContent).toBe('Haneul and the Tiny Star · 하늘이와 작은 별');
+  expect(new window.SpeechSynthesisUtterance('Hello, Nuri.').text).toBe('Hello, Haneul.');
+  state.session = null;
+  events.familycontextchange();
+  expect(preview.textContent).toBe('Nuri and the Tiny Star · 누리와 작은 별');
+});
+
 test('interrupt and reload keep the current sentence until explicit continuation or restart', () => {
   const h = setup(); interrupted(h);
   const sentence = h.spoken.at(-1).text;
@@ -75,7 +131,7 @@ test('interrupt and reload keep the current sentence until explicit continuation
   reloaded.play(); expect(reloaded.spoken.at(-1).text).toBe(sentence);
   expect(reloaded.node('englishRestartButton')).toBeDefined();
   reloaded.node('englishRestartButton').click();
-  expect(reloaded.spoken.at(-1).text).toBe('Doyun looked up at the quiet night sky.');
+  expect(reloaded.spoken.at(-1).text).toBe('Nuri looked up at the quiet night sky.');
   const progress = reloaded.node('englishProgress');
   expect(progress.attributes['aria-valuemax']).toBe('7');
   expect(reloaded.node('englishProgressStatus').textContent).toContain('1 / 7');
@@ -102,7 +158,7 @@ test('completed stories show full progress, restart explicitly, and do not mark 
   h.choose('moon-soft-blanket');
   expect(h.node('englishMarkRead').textContent).not.toContain('완료');
   h.choose(storyId); expect(h.node('englishMarkRead').textContent).toContain('완료');
-  h.play(); expect(h.spoken.at(-1).text).toBe('Doyun looked up at the quiet night sky.');
+  h.play(); expect(h.spoken.at(-1).text).toBe('Nuri looked up at the quiet night sky.');
 });
 
 test('account changes and demo/device stores isolate progress and history without stale callback writes', () => {
@@ -112,9 +168,9 @@ test('account changes and demo/device stores isolate progress and history withou
   cancelled.onend(); cancelled.onerror({ error: 'canceled' });
   expect(h.store.get(settingsKey('a'))).toBe(savedA); expect(h.store.has(settingsKey('b'))).toBe(false);
   expect(h.node('englishPlayButton').querySelector('strong').textContent).toBe('동화 듣기');
-  h.choose(storyId); h.play(); expect(h.spoken.at(-1).text).toBe('Doyun looked up at the quiet night sky.');
+  h.choose(storyId); h.play(); expect(h.spoken.at(-1).text).toBe('Nuri looked up at the quiet night sky.');
   h.state.session = { user: { id: 'a' } }; h.events.familycontextchange(); h.play();
-  expect(h.spoken.at(-1).text).toBe('Are you alone up there? Doyun asked.');
+  expect(h.spoken.at(-1).text).toBe('Are you alone up there? Nuri asked.');
   const demo = setup({ store: h.store, user: 'a', demo: true }); interrupted(demo); demo.node('englishMarkRead').click();
   expect(h.store.get(settingsKey('a'))).toBe(savedA);
   expect([...h.store.keys()].some(key => key.startsWith('family-demo-english-story-history-v1:'))).toBe(true);
@@ -139,7 +195,7 @@ test('interrupting the first sentence still offers continuation and tab entry ne
   const reloaded = setup({ store: h.store }); reloaded.context.switchView('english');
   expect(reloaded.spoken).toHaveLength(0);
   expect(reloaded.node('englishPlayButton').querySelector('strong').textContent).toBe('이어 듣기');
-  reloaded.play(); expect(reloaded.spoken.at(-1).text).toBe('Doyun looked up at the quiet night sky.');
+  reloaded.play(); expect(reloaded.spoken.at(-1).text).toBe('Nuri looked up at the quiet night sky.');
 });
 
 test('manual completion stops speech and late callbacks cannot undo completed progress', () => {
@@ -185,8 +241,8 @@ test('paging shows the same English and Korean sentence without starting speech 
   expect(h.node('englishPrevLine').disabled).toBe(true);
   h.next();
   expect(h.node('englishLinePosition').textContent).toBe('2 / 7');
-  expect(h.node('englishLineEnglish').textContent).toBe('A tiny star blinked and said, Hello, Doyun.');
-  expect(h.node('englishLineKorean').textContent).toBe('작은 별이 반짝이며 말했어요. 안녕, 도윤아.');
+  expect(h.node('englishLineEnglish').textContent).toBe('A tiny star blinked and said, Hello, Nuri.');
+  expect(h.node('englishLineKorean').textContent).toBe('작은 별이 반짝이며 말했어요. 안녕, 누리야.');
   h.previous();
   expect(h.node('englishLinePosition').textContent).toBe('1 / 7');
   for (let line = 1; line < 7; line++) h.next();
@@ -204,7 +260,7 @@ test('continuous reading starts on the chosen page, advances the visible sentenc
   h.next();
   expect(h.node('englishPlayButton').querySelector('strong').textContent).toBe('여기서 듣기');
   h.play();
-  expect(h.spoken.at(-1).text).toBe('Are you alone up there? Doyun asked.');
+  expect(h.spoken.at(-1).text).toBe('Are you alone up there? Nuri asked.');
   h.end();
   const interrupted = h.spoken.at(-1);
   expect(h.node('englishLineEnglish').textContent).toBe(interrupted.text);

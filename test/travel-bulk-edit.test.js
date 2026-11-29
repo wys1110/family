@@ -15,7 +15,7 @@ function load({shared=false,rejectSave=false}={}){
  const store=new Map([['family-travel-v1:test-family',JSON.stringify([sample])]]);
  const saves=[];
  const localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
- const window={FAMILY_APP_STATE:{household:{id:'test-family'}},localStorage,addEventListener:()=>{},dispatchEvent:()=>{},
+ const window={FAMILY_APP_STATE:{household:{id:'test-family'},session:{user:{id:'test-user'}}},localStorage,addEventListener:()=>{},dispatchEvent:()=>{},
   FAMILY_TRAVEL_SHARING:shared?{enabled:()=>true,load:async()=>[sample],save:async(values,options)=>{saves.push({values,options});if(rejectSave)throw new Error('저장 충돌');}}:undefined};
  vm.runInNewContext(source,{window,localStorage,CustomEvent:class{},crypto:{randomUUID:()=>tripId}});
  return {api:window.FAMILY_TRAVEL_DATA,store,saves};
@@ -80,4 +80,14 @@ test('shared bulk edit saves once with the original revision and rolls back on a
  await expect(rejected.api.setPlacesVisited(tripId,['p1','p2'],true)).rejects.toThrow('저장 충돌');
  expect(rejected.saves).toHaveLength(1);
  expect(rejected.api.getTrip(tripId)).toEqual(before);
+});
+
+test('chronological reorder moves matching legacy and current clock times past each other', async () => {
+ const {api}=load();
+ await api.updateItem(tripId,'p1',{time:'10:30:00'});
+ await api.updateItem(tripId,'n1',{time:'09:30'});
+ await api.addNote(tripId,{title:'same minute',dayIndex:0,time:'10:30'});
+ const current=api.getTrip(tripId).items.find(item=>item.title==='same minute');
+ await api.reorderItem(tripId,current.id,'up',{sameTime:true});
+ expect(api.getTrip(tripId).items.filter(item=>item.dayIndex===0).sort((a,b)=>a.order-b.order).map(item=>item.id)).toEqual([current.id,'n1','p1']);
 });

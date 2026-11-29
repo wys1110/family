@@ -13,8 +13,8 @@
     if (nav.querySelector(`[data-view="${view}"]`)) return;
     const tab = document.createElement('button');
     tab.className = 'view-tab'; tab.type = 'button'; tab.dataset.view = view; tab.textContent = text;
-    if (view === 'assistant') nav.insertBefore(tab, nav.querySelector('[data-view="travel"]'));
-    else if (view === 'english' || view === 'travel') nav.insertBefore(tab, nav.querySelector('[data-view="english"]') || nav.querySelector('[data-view="settings"]'));
+    if (view === 'assistant') nav.insertBefore(tab, nav.querySelector('[data-view="english"]'));
+    else if (view === 'english' || view === 'travel') nav.insertBefore(tab, nav.querySelector('[data-view="settings"]'));
     else nav.appendChild(tab);
   };
   createTab('english', '📖 동화');

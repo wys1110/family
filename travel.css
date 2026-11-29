@@ -20,7 +20,8 @@ html[data-family-design="nova"][data-family-theme-choice] #travelView[hidden] { 
 #travelView .travel-catalog-card h3 { margin:14px 0 5px; font-size:18px; letter-spacing:-.03em; }
 #travelView .travel-catalog-card p { margin:0 0 6px; color:var(--nova-muted); font-size:15px; }
 #travelView .travel-catalog-card .travel-catalog-dates { margin-bottom:18px; font-size:13px; }
-#travelView .travel-catalog-card .travel-secondary-button { width:100%; margin-top:auto; gap:12px; }
+#travelView .travel-catalog-actions { display:flex; flex-wrap:wrap; gap:8px; width:100%; margin-top:auto; }
+#travelView .travel-catalog-actions > button { flex:1 1 auto; }
 #travelView .travel-catalog-empty { grid-column:1 / -1; padding:32px 18px; border:1px dashed var(--nova-line); border-radius:20px; background:var(--nova-card); color:var(--nova-muted); text-align:center; font-size:14px; }
 #travelView .travel-itinerary-filters { display:flex; flex-wrap:wrap; gap:12px; margin-block:16px 8px; }
 #travelView .travel-itinerary-filters label { display:grid; flex:1 1 220px; gap:6px; min-width:0; color:var(--nova-muted); font-size:14px; }
@@ -461,6 +462,21 @@ html[data-family-design="nova"][data-family-theme-choice] #travelView .travel-la
 html[data-family-design="nova"][data-family-theme-choice] #travelView :is(.travel-primary-button,.travel-primary-button.small,.travel-secondary-button,.travel-secondary-button.small,.travel-card-link,.travel-day-tabs button,.travel-item-main,.travel-item-actions button,.travel-item-actions summary,.travel-modal-close) { min-height:44px; }
 html[data-family-design="nova"][data-family-theme-choice] #travelView .travel-item-actions { grid-column:2 / -1; width:100%; max-width:none; min-width:0; justify-content:flex-start; }
 html[data-family-design="nova"][data-family-theme-choice] #travelView .travel-item-actions :is(button,summary) { width:auto; height:auto; min-width:44px; min-height:44px; }
+html[data-family-design="nova"][data-family-theme-choice] #travelView .travel-item-actions .travel-item-comment { color:var(--nova-accent); background:var(--nova-lilac); }
+html[data-family-design="nova"][data-family-theme-choice] #travelView .travel-day-group > header { flex-wrap:wrap; }
+html[data-family-design="nova"][data-family-theme-choice] #travelView .travel-comment-item { padding-bottom:12px; border-bottom:1px solid var(--nova-line); }
+html[data-family-design="nova"][data-family-theme-choice] #travelView .travel-comment-item :is(h3,p) { margin:0; overflow-wrap:anywhere; }
+html[data-family-design="nova"][data-family-theme-choice] #travelView .travel-comment-item p { margin-bottom:4px; color:var(--nova-muted); font-size:13px; }
+html[data-family-design="nova"][data-family-theme-choice] #travelView .travel-comment-list { margin:0; padding:0; list-style:none; }
+html[data-family-design="nova"][data-family-theme-choice] #travelView .travel-comment-list li { padding:12px 0; border-bottom:1px solid var(--nova-line); }
+html[data-family-design="nova"][data-family-theme-choice] #travelView .travel-comment-list p { margin:6px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+html[data-family-design="nova"][data-family-theme-choice] #travelView .travel-comment-meta { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:baseline; color:var(--nova-muted); font-size:13px; }
+html[data-family-design="nova"][data-family-theme-choice] #travelView .travel-comment-status { margin:10px 0; color:var(--nova-muted); font-size:14px; }
+html[data-family-design="nova"][data-family-theme-choice] #travelView .travel-comment-status:empty { display:none; }
+html[data-family-design="nova"][data-family-theme-choice] #travelView #travelCommentForm { padding:12px 0 0; }
+html[data-family-design="nova"][data-family-theme-choice] #travelView .travel-comment-form-actions { display:flex; flex-wrap:wrap; gap:8px; }
+html[data-family-design="nova"][data-family-theme-choice] #travelView [data-travel-comment-cancel][hidden],
+html[data-family-design="nova"][data-family-theme-choice] #travelView [data-travel-comment-reload][hidden] { display:none; }
 html[data-family-design="nova"][data-family-theme-choice] #travelView .travel-item-menu { width:min(100%,280px); min-width:0; }
 html[data-family-design="nova"][data-family-theme-choice] #travelView .travel-modal-panel :is(form > label,.travel-manual-place label,.travel-form-grid label) { font-size:14px; }
 html[data-family-design="nova"][data-family-theme-choice] #travelView .travel-modal-close { width:44px; height:44px; min-width:44px; }
