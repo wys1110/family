@@ -119,6 +119,22 @@ describe("isolated demo login", () => {
     expect(localStore.getItem(accountKey)).toBe(accountValue);
   });
 
+  test("resetting demo clears both demo trip storage versions and preserves family trips", () => {
+    const original = 'synthetic-stored-trips';
+    const localStore = storage({
+      "family-travel-v1": original,
+      "family-travel-v1:actual-household": original,
+      "family-travel-v1:demo-qa-household": "previous-demo-trips",
+      "family-demo-travel-v1": "current-demo-trips",
+    });
+    const { demo } = runDemoMode("https://example.com/family/?demo=1", {}, localStore);
+    demo.reset();
+    expect([...localStore.values]).toEqual([
+      ["family-travel-v1", original],
+      ["family-travel-v1:actual-household", original],
+    ]);
+  });
+
   test("exit removes only the demo session and query parameter", () => {
     const { demo, sessionStore, navigation } = runDemoMode(
       "https://example.com/family/?demo=1&keep=yes",
@@ -148,6 +164,6 @@ describe("isolated demo login", () => {
     expect(html).toContain("가상 데이터만 사용 · 실제 가족 DB와 완전 분리");
     expect(html).toContain('id="demoModeBanner"');
     expect(html).toContain('id="exitDemoModeButton"');
-    expect(html).toContain('<script src="demo-mode.js?v=20260727-isolated-v1"></script>');
+    expect(html).toContain('<script src="demo-mode.js?v=20261129-isolated-travel-v1"></script>');
   });
 });

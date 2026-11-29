@@ -9,7 +9,7 @@
     <link rel="icon" type="image/png" sizes="192x192" href="assets/family-icon-apricot-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="assets/family-icon-apricot-180.png" />
     <script src="theme-bootstrap.js?v=20260804-theme-bootstrap-v1"></script>
-    <link rel="stylesheet" href="styles.css?v=20261027-private-cashflow-v1" />
+    <link rel="stylesheet" href="styles.css?v=20261129-family-labels" />
     <style data-theme-critical-inline>
       #appShell[aria-busy="true"] { visibility: hidden; }
       body:has(#appShell[aria-busy="true"]) > #addEventButton { visibility: hidden; }
@@ -332,7 +332,7 @@
           <section class="photo-album-view" id="photoAlbumView" hidden aria-labelledby="photoAlbumTitle">
             <header class="photo-album-header">
               <button class="photo-album-back" id="photoAlbumBackButton" type="button" aria-label="성장일기로 돌아가기">‹</button>
-              <div><p class="eyebrow">PRIVATE BABY ALBUM</p><h2 id="photoAlbumTitle">도윤이 사진첩</h2><span>소중한 순간을 날짜순으로 모았어요</span></div>
+              <div><p class="eyebrow">PRIVATE BABY ALBUM</p><h2 id="photoAlbumTitle">아기 사진첩</h2><span>소중한 순간을 날짜순으로 모았어요</span></div>
               <strong id="photoAlbumCount"></strong>
             </header>
             <div class="photo-album-content" id="photoAlbumContent"></div>
@@ -354,7 +354,7 @@
             </div>
           </div>
           <input type="hidden" id="eventId" />
-          <label class="title-field">일정 이름<input id="eventTitle" maxlength="60" placeholder="예: 도윤이 예방접종" autocomplete="off" required /></label>
+          <label class="title-field">일정 이름<input id="eventTitle" maxlength="60" placeholder="예: 정기 검진" autocomplete="off" required /></label>
           <div class="date-shortcuts" role="group" aria-label="빠른 날짜 선택">
             <button type="button" data-date-shortcut="selected">선택한 날</button>
             <button type="button" data-date-shortcut="today">오늘</button>
@@ -398,7 +398,7 @@
           <label>기본 구성원<select id="bulkDefaultMember"></select></label>
         </div>
         <label class="bulk-text-label">일정 목록
-          <textarea id="bulkEventText" rows="9" placeholder="장보기&#10;7/18 13:30 예방접종 | 도윤&#10;7/20~7/22 가족여행 | 가족" required></textarea>
+          <textarea id="bulkEventText" rows="9" placeholder="장보기&#10;7/18 13:30 예방접종 | 아기&#10;7/20~7/22 가족여행 | 가족" required></textarea>
         </label>
         <div class="bulk-format-help">
           <strong>입력 예시</strong>
@@ -507,7 +507,7 @@
           <button type="button" class="close-button" data-close="babyDialog" aria-label="닫기">×</button>
         </div>
         <input type="hidden" id="babyId" />
-        <label class="title-field">이름<input id="babyName" maxlength="30" placeholder="예: 도윤" autocomplete="off" required /></label>
+        <label class="title-field">이름<input id="babyName" maxlength="30" placeholder="예: 하늘" autocomplete="off" required /></label>
         <div class="form-row">
           <label>태어난 날<input id="babyBirthDate" type="date" required /></label>
           <label>태어난 시간<input id="babyBirthTime" type="time" /></label>
@@ -552,7 +552,7 @@
         <span class="completion-check" aria-hidden="true">✓</span>
         <p class="eyebrow">GROWTH LOG SAVED</p>
         <h2 id="growthCompleteTitle">기록 완료</h2>
-        <p id="growthCompleteMessage">도윤이의 성장 기록을 안전하게 저장했어요.</p>
+        <p id="growthCompleteMessage">성장 기록을 안전하게 저장했어요.</p>
         <button type="button" data-close="growthCompleteDialog">확인</button>
       </div>
     </dialog>
@@ -620,12 +620,12 @@
 
     <div class="drag-ghost" id="dragGhost" aria-hidden="true"></div>
     <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMessage"></span><button id="toastAction" type="button" hidden></button></div>
-    <script src="demo-mode.js?v=20260727-isolated-v1"></script>
+    <script src="demo-mode.js?v=20261129-isolated-travel-v1"></script>
     <script src="native-bridge.js?v=20261106-ios-auth-v2"></script>
     <script src="config.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="family-auth.js?v=20261013-code-reliability-v1" data-module="family-auth"></script>
     <script src="family-data.js?v=20261018-review-performance-v1"></script>
-    <script src="app.js?v=20261129-care-widget"></script>
+    <script src="app.js?v=20261129-family-labels"></script>
   </body>
 </html>

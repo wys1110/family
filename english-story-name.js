@@ -10,6 +10,7 @@
     view.dataset.storyNameEditor = 'ready';
 
     const STORAGE_PREFIX = 'family-english-story-baby-name-v2';
+    const PREVIEW_TEXT = 'Nuri and the Tiny Star · 누리와 작은 별';
     const textTemplates = new WeakMap();
     const renderedText = new WeakMap();
     const trackedTextNodes = new Set();
@@ -36,8 +37,9 @@
 
     const activeBabyName = () => {
       const appState = safeState();
+      if (!appState?.session?.user?.id) return '누리';
       const activeBaby = appState?.babies?.find((baby) => baby.id === appState.activeBabyId);
-      return cleanName(activeBaby?.name || appState?.babies?.[0]?.name, '도윤');
+      return cleanName(activeBaby?.name || appState?.babies?.[0]?.name, '누리');
     };
 
     const romanizeHangul = (value) => {
@@ -95,18 +97,15 @@
       const korean = names.korean;
       const english = names.english;
       const consonantEnding = hasBatchim(korean);
-      return String(value)
-        .replace(/\bDoyun\b/g, english)
-        .replaceAll('도윤이에게', consonantEnding ? `${korean}이에게` : `${korean}에게`)
-        .replaceAll('도윤이와', consonantEnding ? `${korean}이와` : `${korean}와`)
-        .replaceAll('도윤이는', consonantEnding ? `${korean}이는` : `${korean}는`)
-        .replaceAll('도윤이가', consonantEnding ? `${korean}이가` : `${korean}가`)
-        .replaceAll('도윤아', consonantEnding ? `${korean}아` : `${korean}야`)
-        .replaceAll('도윤이', consonantEnding ? `${korean}이` : korean)
-        .replaceAll('도윤', korean);
+      return String(value).replace(/\bNuri\b|누리(에게|와|는|가|야|를)?/g, (template, particle) => {
+        if (template === 'Nuri') return english;
+        if (!particle) return korean;
+        if (!consonantEnding) return korean + particle;
+        return korean + (particle === '야' ? '아' : '이' + particle);
+      });
     };
 
-    const containsStoryNameTemplate = (value) => /\bDoyun\b|도윤/.test(String(value));
+    const containsStoryNameTemplate = (value) => /\bNuri\b|누리/.test(String(value));
 
     const processTextNode = (node) => {
       if (!(node instanceof Text) || node.parentElement?.closest('[data-story-name-ui]')) return;
@@ -203,7 +202,7 @@
     const updateNameUi = () => {
       editorName.textContent = `${names.korean} · ${names.english}`;
       editor.setAttribute('aria-label', `동화 속 이름 ${names.korean}, 수정`);
-      preview.textContent = personalizeText('Doyun and the Tiny Star · 도윤이와 작은 별');
+      preview.textContent = personalizeText(PREVIEW_TEXT);
     };
 
     const openDialog = () => {
@@ -235,7 +234,7 @@
       const english = cleanName(englishInput.value, romanizeHangul(korean));
       const previousNames = names;
       names = { korean, english };
-      preview.textContent = personalizeText('Doyun and the Tiny Star · 도윤이와 작은 별');
+      preview.textContent = personalizeText(PREVIEW_TEXT);
       names = previousNames;
     };
 

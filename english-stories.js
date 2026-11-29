@@ -1,28 +1,31 @@
 (() => {
+  const tinyStarStoryId = "tiny-star";
+  // Only the older ID of this story used a name-prefixed slug.
+  const storyIdFromStorage = id => typeof id === "string" && id.endsWith(`-${tinyStarStoryId}`) ? tinyStarStoryId : id;
   const e = "english",
     n = "family-english-story-settings-v1",
     i = [
       {
-        id: "doyun-tiny-star",
+        id: tinyStarStoryId,
         emoji: "⭐",
-        title: "Doyun and the Tiny Star",
-        koreanTitle: "도윤이와 작은 별",
+        title: "Nuri and the Tiny Star",
+        koreanTitle: "누리와 작은 별",
         theme: "사랑",
         age: "0–3세",
         summary:
-          "작은 별이 도윤이에게 사랑은 언제나 곁에 있다고 말해주는 잠자리 이야기예요.",
+          "작은 별이 누리에게 사랑은 언제나 곁에 있다고 말해주는 잠자리 이야기예요.",
         lines: [
           [
-            "Doyun looked up at the quiet night sky.",
-            "도윤이는 고요한 밤하늘을 올려다보았어요.",
+            "Nuri looked up at the quiet night sky.",
+            "누리는 고요한 밤하늘을 올려다보았어요.",
           ],
           [
-            "A tiny star blinked and said, Hello, Doyun.",
-            "작은 별이 반짝이며 말했어요. 안녕, 도윤아.",
+            "A tiny star blinked and said, Hello, Nuri.",
+            "작은 별이 반짝이며 말했어요. 안녕, 누리야.",
           ],
           [
-            "Are you alone up there? Doyun asked.",
-            "거기 혼자 있니? 도윤이가 물었어요.",
+            "Are you alone up there? Nuri asked.",
+            "거기 혼자 있니? 누리가 물었어요.",
           ],
           [
             "No, said the star. Love is always near me.",
@@ -33,12 +36,12 @@
             "너의 곁에도 가족의 사랑이 있단다.",
           ],
           [
-            "Doyun smiled and closed his sleepy eyes.",
-            "도윤이는 미소 지으며 졸린 눈을 감았어요.",
+            "Nuri smiled and closed his sleepy eyes.",
+            "누리는 미소 지으며 졸린 눈을 감았어요.",
           ],
           [
-            "Good night, little star. Good night, Doyun.",
-            "잘 자, 작은 별아. 잘 자, 도윤아.",
+            "Good night, little star. Good night, Nuri.",
+            "잘 자, 작은 별아. 잘 자, 누리야.",
           ],
         ],
       },
@@ -256,12 +259,12 @@
           ["Good morning, tiny birds.", "좋은 아침, 작은 새들아."],
           ["Good morning, warm little home.", "좋은 아침, 따뜻한 우리 집아."],
           [
-            "Doyun stretched his arms up high.",
-            "도윤이는 두 팔을 높이 쭉 뻗었어요.",
+            "Nuri stretched his arms up high.",
+            "누리는 두 팔을 높이 쭉 뻗었어요.",
           ],
           [
             "Mama and Daddy smiled at him.",
-            "엄마와 아빠는 도윤이를 보며 미소 지었어요.",
+            "엄마와 아빠는 누리를 보며 미소 지었어요.",
           ],
           ["Good morning, beautiful day.", "좋은 아침, 아름다운 오늘아."],
         ],
@@ -420,7 +423,11 @@
   }
   function y() {
     try {
-      return JSON.parse(localStorage.getItem(h()) || "{}");
+      const history = JSON.parse(localStorage.getItem(h()) || "{}") || {};
+      for (const entry of Object.values(history)) {
+        if (entry && typeof entry === "object") entry.storyId = storyIdFromStorage(entry.storyId);
+      }
+      return history;
     } catch {
       return {};
     }
@@ -859,15 +866,20 @@
     o.progress = {};
     try {
       const e = JSON.parse(localStorage.getItem(j()) || "{}");
+      const storedProgress = e?.progress || {};
+      const legacyTinyStarId = Object.keys(storedProgress)
+        .find(id => id !== tinyStarStoryId && storyIdFromStorage(id) === tinyStarStoryId);
       for (const story of i) {
-        const line = e?.progress?.[story.id];
+        const legacyLine = story.id === tinyStarStoryId ? storedProgress[legacyTinyStarId] : undefined;
+        const line = storedProgress[story.id] ?? legacyLine;
         if (Number.isInteger(line) && line >= 0 && line <= story.lines.length)
           o.progress[story.id] = line;
       }
+      const selectedId = storyIdFromStorage(e.selectedId);
       ((o.showKorean = !1 !== e.showKorean),
         (o.rate = 0.95 === e.rate ? 0.95 : 0.78),
-        (o.selectedId = i.some((t) => t.id === e.selectedId)
-          ? e.selectedId
+        (o.selectedId = i.some((t) => t.id === selectedId)
+          ? selectedId
           : l().id));
     } catch {
       o.selectedId = l().id;

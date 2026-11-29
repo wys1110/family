@@ -124,12 +124,12 @@ Google Client Secret은 Supabase에만 입력하고 저장소에는 커밋하지
 - 월간 달력 및 오늘 일정
 - 일정 추가·수정·삭제, 시작일–종료일 범위 지정 및 최대 50개 일괄 입력
 - 캘린더 안 가족 할 일(오늘·예정·완료, 담당자, 마감일, 반복, 날짜별 표시)
-- 아빠·엄마·도윤 구성원별 표시
+- 아빠·엄마·아기 구성원별 표시
 - 브라우저 로컬 저장
 - Supabase 이메일 로그인 및 가족 초대 코드
 - Google 소셜 로그인
 - 가족 단위 RLS 데이터 보호
-- 도윤이 성장일기(첫 순간, 성장, 수유, 수면, 기저귀, 건강·병원, 놀이)
+- 아기 성장일기(첫 순간, 성장, 수유, 수면, 기저귀, 건강·병원, 놀이)
 - 시간과 유형별 수치 기록(키, 몸무게, 머리둘레, 수유량, 수면시간, 체온)
 - 기록당 사진 최대 4장 업로드(비공개 Supabase Storage, 가족 구성원 전용)
 - 여러 아기 프로필과 태어난 날 기준 D-day·생후 일수
@@ -156,7 +156,7 @@ Google Client Secret은 Supabase에만 입력하고 저장소에는 커밋하지
 
 기존 일정에 날짜 범위를 추가하려면 SQL Editor에서 [`supabase/migrations/20260715_event_date_ranges.sql`](supabase/migrations/20260715_event_date_ranges.sql)을 한 번 실행합니다. 기존 일정의 종료일은 시작일과 동일하게 자동 설정됩니다.
 
-가족 구성원 추가와 구성원별 일정 색상을 사용하려면 [`supabase/migrations/20260715_family_calendar_members.sql`](supabase/migrations/20260715_family_calendar_members.sql)을 SQL Editor에서 한 번 실행합니다. 기존 가족 공간에는 가족·아빠·엄마·도윤이 자동 등록되며, 이후 추가한 구성원은 가족 모두에게 공유됩니다.
+가족 구성원 추가와 구성원별 일정 색상을 사용하려면 [`supabase/migrations/20260715_family_calendar_members.sql`](supabase/migrations/20260715_family_calendar_members.sql)을 SQL Editor에서 한 번 실행합니다. 기존 가족 공간에는 가족·아빠·엄마·아기이 자동 등록되며, 이후 추가한 구성원은 가족 모두에게 공유됩니다.
 
 개인 전용 `나만의 공간`을 사용하려면 SQL Editor에서 [`supabase/migrations/20260716_private_space.sql`](supabase/migrations/20260716_private_space.sql)을 한 번 실행합니다. 이 테이블은 `auth.uid() = owner_id` RLS 정책으로 로그인한 본인에게만 읽기·쓰기·수정·삭제를 허용합니다.
 

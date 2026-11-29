@@ -1,6 +1,7 @@
 (() => {
   const SESSION_KEY = "family-demo-mode-v1";
   const STORAGE_PREFIX = "family-demo-";
+  const LEGACY_DEMO_TRAVEL_KEY = "family-travel-v1:demo-qa-household";
 
   function requestedByUrl() {
     try {
@@ -52,7 +53,7 @@
       const keys = [];
       for (let index = 0; index < localStorage.length; index += 1) {
         const key = localStorage.key(index);
-        if (key?.startsWith(STORAGE_PREFIX)) keys.push(key);
+        if (key?.startsWith(STORAGE_PREFIX) || key === LEGACY_DEMO_TRAVEL_KEY) keys.push(key);
       }
       keys.forEach((key) => localStorage.removeItem(key));
     } catch { /* 초기화가 막히면 현재 메모리 데이터는 유지 */ }

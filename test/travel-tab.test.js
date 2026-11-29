@@ -10,13 +10,13 @@ const deferredSource = readFileSync('deferred-tabs.js', 'utf8');
 const appSource = readFileSync('app.js', 'utf8');
 const travelCssSource = readFileSync('travel.css', 'utf8');
 
-function loadData({ demoMode = false, savedTrips, shared = false, supabase, uuid = () => 'id-1' } = {}) {
+function loadData({ demoMode = false, savedTrips, shared = false, supabase, uuid = () => 'id-1', legacyDemo = false } = {}) {
   const store = new Map();
-  const key = 'family-travel-v1:household-a';
+  const key = legacyDemo ? 'family-travel-v1:demo-qa-household' : demoMode ? 'family-demo-travel-v1' : 'family-travel-v1:household-a';
   if (savedTrips !== undefined) store.set(key, JSON.stringify(savedTrips));
   const window = {
     FAMILY_DEMO_MODE: demoMode,
-    FAMILY_APP_STATE: { household: { id: 'household-a' }, session: supabase ? { user: { id: 'user-a' } } : undefined, supabase },
+    FAMILY_APP_STATE: { household: { id: 'household-a' }, session: { user: { id: 'user-a' } }, supabase },
     FAMILY_TRAVEL_SHARING: shared ? { enabled: () => true, load: async () => [] } : undefined,
     localStorage: { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) },
     addEventListener: () => {}, dispatchEvent: () => {},
@@ -32,10 +32,10 @@ test('demo travel mode seeds only a generic local sample and never shared record
   const trips = api.getTrips();
   expect(trips).toHaveLength(1);
   expect(trips.map(({ title, startDate, endDate }) => [title, startDate, endDate])).toEqual([
-    ['도윤이와 첫 오키나와', '2026-12-11', '2026-12-15'],
+    ['별빛섬 주말 여행', '2027-06-11', '2027-06-13'],
   ]);
   expect(trips[0].items.some(item => item.type === 'place' && Number.isFinite(item.place?.lat) && Number.isFinite(item.place?.lng))).toBe(true);
-  expect(trips[0].intro).toContain('예정 여행 예시');
+  expect(trips[0].intro).toContain('가상의 장소');
   expect(store.size).toBe(0);
 });
 
@@ -43,10 +43,12 @@ test('demo history replaces only an untouched default sample and preserves custo
   const original = loadData({ demoMode: true }).api.getTrips().at(-1);
   expect(loadData({ demoMode: true, savedTrips: [original] }).api.getTrips()).toHaveLength(1);
 
-  const editedDefault = { ...original, title: '우리의 편집한 오키나와 계획' };
-  const editedResult = loadData({ demoMode: true, savedTrips: [editedDefault] }).api.getTrips();
+  const previousDefault = { ...original, title: '이전 기본 예시', timezone: 'Asia/Tokyo' };
+  expect(loadData({ demoMode: true, savedTrips: [previousDefault], legacyDemo: true }).api.getTrips()[0].title).toBe(original.title);
+  const editedDefault = { ...previousDefault, title: '우리의 편집한 예시 여행', revision: 1 };
+  const editedResult = loadData({ demoMode: true, savedTrips: [editedDefault], legacyDemo: true }).api.getTrips();
   expect(editedResult).toHaveLength(1);
-  expect(editedResult[0].title).toBe('우리의 편집한 오키나와 계획');
+  expect(editedResult[0].title).toBe(editedDefault.title);
 
   const custom = { id: 'my-demo-trip', title: '내가 만든 제주 여행', destination: '제주', startDate: '2026-10-01', endDate: '2026-10-02', items: [] };
   const customResult = loadData({ demoMode: true, savedTrips: [custom] }).api.getTrips();
@@ -197,7 +199,7 @@ test('history map groups all past destinations, retains archived dates and uses 
 });
 
 test('travel tab loads its report and record modules without mounting a map or booking-search workspace', () => {
-  expect(configSource).toMatch(/travel:\s*\[\s*['"]travel-data['"],\s*['"]travel-management['"],\s*['"]travel['"]\s*\]/);
+  expect(configSource).toMatch(/travel:\s*\[\s*['"]travel-data['"],\s*['"]travel-comments['"],\s*['"]travel-management['"],\s*['"]travel['"]\s*\]/);
   expect(configSource).not.toMatch(/name:\s*['"]travel-map['"]/);
   expect(deferredSource).toContain("createTab('travel', '✈️ 여행')");
   expect(travelSource).not.toMatch(/FAMILY_TRAVEL_MAP|travel-history-map|map\.kakao\.com|data-travel-page="summary"/);
@@ -212,7 +214,7 @@ test('travel report prose keeps Korean words together and wraps long text', () =
   expect(configSource).toMatch(/name: "travel", version: "(?!20261018-travel-summary-v1|20261117-travel-report-v1)[^"]+"/);
 });
 
-function loadReport(savedTrips) {
+async function loadReport(savedTrips) {
   const { api, context, store } = loadData({ savedTrips });
   const windowListeners = {};
   const viewListeners = {};
@@ -281,6 +283,7 @@ function loadReport(savedTrips) {
     await viewListeners.submit[0]({ target, preventDefault() {} });
     return error;
   };
+  await click('data-travel-page', { travelPage: 'plan' });
   return { api, store, view, modal, modalContent, modalTitle, click, submitReport, cards: () => cards };
 }
 
@@ -294,9 +297,9 @@ test('family plan shows the ongoing trip first and otherwise the soonest unarchi
   const later = { ...reportTrip, id: 'later', title: '다음 해 여행', startDate: '2027-01-01', endDate: '2027-01-03' };
   const archived = { ...reportTrip, id: 'archived', archivedAt: '2026-10-01', startDate: '2026-11-19', endDate: '2026-11-19' };
   const past = { ...reportTrip, id: 'past', startDate: '2026-10-03', endDate: '2026-10-05' };
-  expect(loadReport([later, archived, reportTrip, ongoing]).view.innerHTML).toContain('id="travelPlanTitle">진행 중인 가족 여행');
+  expect((await loadReport([later, archived, reportTrip, ongoing])).view.innerHTML).toContain('id="travelPlanTitle">진행 중인 가족 여행');
 
-  const app = loadReport([later, archived, past, reportTrip]);
+  const app = await loadReport([later, archived, past, reportTrip]);
   expect(app.view.innerHTML).toContain('data-travel-page="plan" aria-pressed="true"');
   expect(app.view.innerHTML).toContain('준비 보고서');
   expect(app.view.innerHTML).toContain('id="travelPlanTitle">겨울 가족 여행');
@@ -332,7 +335,7 @@ test('report reuses only undated notes with no clock time and matching report ti
     { id: 'other', kind: 'note', title: '항공편 확인', note: '다른 제목의 메모' },
     { id: 'place', type: 'place', title: '항공편', place: { name: '공항' }, note: '장소 메모' },
   ];
-  const app = loadReport([{ ...reportTrip, items }]);
+  const app = await loadReport([{ ...reportTrip, items }]);
   const flight = app.view.innerHTML.match(/<details[^>]*data-travel-report-section="flight"[\s\S]*?<\/details>/)?.[0];
   expect(flight).toContain('class="travel-report-highlight">이전 항공편 메모</span>');
   expect(flight).toContain('class="travel-report-copy">상세 항공편 비교</p>');
@@ -347,7 +350,7 @@ test('report reuses only undated notes with no clock time and matching report ti
   expect(app.view.innerHTML).toContain('data-travel-item="place"');
 });
 
-test('report escapes text and makes only credential-free HTTPS URLs clickable', () => {
+test('report escapes text and makes only credential-free HTTPS URLs clickable', async () => {
   const intro = '<img src=x onerror=alert(1)>';
   const note = [
     '<script>alert(1)</script>',
@@ -356,7 +359,7 @@ test('report escapes text and makes only credential-free HTTPS URLs clickable', 
     'http://example.test/insecure',
     'https://user:password@example.test/credentials',
   ].join('\n');
-  const { view } = loadReport([{ ...reportTrip, title: '<여행>', intro, items: [{ id: 'flight', type: 'note', title: '항공편', note }] }]);
+  const { view } = await loadReport([{ ...reportTrip, title: '<여행>', intro, items: [{ id: 'flight', type: 'note', title: '항공편', note }] }]);
   expect(view.innerHTML).toContain('&lt;여행&gt;');
   expect(view.innerHTML).toContain('&lt;img src=x onerror=alert(1)&gt;');
   expect(view.innerHTML).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
@@ -367,7 +370,7 @@ test('report escapes text and makes only credential-free HTTPS URLs clickable', 
 });
 
 test('report presents the family budget separately from parking and displays decision and schedule lists', async () => {
-  const app = loadReport([{ ...reportTrip, items: [
+  const app = await loadReport([{ ...reportTrip, items: [
     { id: 'budget', type: 'note', title: '예상 예산', note: '가족 예상 합계 120만 원\n현지 이동 별도' },
     { id: 'decisions', type: 'note', title: '예약 전에 정할 일', note: '항공편 고르기\n<유아 옵션> 확인' },
     { id: 'parking', type: 'note', title: '발렛·주차', note: '공항 주차 약 4만 원' },
@@ -389,7 +392,7 @@ test('report presents the family budget separately from parking and displays dec
 
 test('report adds an unscheduled note, edits it in place and rejects empty saves', async () => {
   const scheduled = { id: 'scheduled', type: 'note', title: '항공편', dayIndex: 0, note: '일정으로 남긴 항공편' };
-  const app = loadReport([{ ...reportTrip, items: [scheduled] }]);
+  const app = await loadReport([{ ...reportTrip, items: [scheduled] }]);
   const originalItems = app.api.getTrip(reportTrip.id).items;
   const dataset = { tripId: reportTrip.id, section: 'flight', itemId: '' };
   expect(app.cards().every(card => !card.open)).toBe(true);
@@ -413,7 +416,7 @@ test('report adds an unscheduled note, edits it in place and rejects empty saves
   expect(app.modalContent.innerHTML).toContain('첫 항공편 비교</textarea>');
   await app.submitReport('최신 항공편 비교', { ...dataset, itemId: entry.id });
   const savedTrips = JSON.parse(app.store.get('family-travel-v1:household-a'));
-  const reopened = loadReport(savedTrips);
+  const reopened = await loadReport(savedTrips);
   expect(reopened.api.getTrip(reportTrip.id).items).toEqual([...originalItems, { ...entry, note: '최신 항공편 비교' }]);
   expect(reopened.view.innerHTML).toContain('최신 항공편 비교');
 });
@@ -490,7 +493,7 @@ test('travel modal uses the top layer, closes cleanly, and fits a mobile keyboar
     close() { this.open = false; closeCount++; },
   };
   const current = { modalMode: 'trip', searchRequest: 0 };
-  const context = { current, view: {}, window: { visualViewport: viewport }, $: selector => selector === '#travelModal' ? modal : null };
+  const context = { current, commentDialog: null, view: {}, window: { visualViewport: viewport }, $: selector => selector === '#travelModal' ? modal : null };
   vm.createContext(context);
   vm.runInContext(`let travelViewportListener = null;\nconst clearTravelViewport = node => { if(travelViewportListener){window.visualViewport.removeEventListener('resize',travelViewportListener);window.visualViewport.removeEventListener('scroll',travelViewportListener);} travelViewportListener=null; node.style.removeProperty('--travel-viewport-height'); node.style.removeProperty('--travel-viewport-top'); };\n${showLine}\n${closeLine}`, context);
   vm.runInContext('showModal("새 여행", "<form></form>")', context);
@@ -561,6 +564,7 @@ test('trip destination requires a preset or custom choice and preserves unknown 
   const createForm = vm.runInContext('tripForm()', context);
   const editPreset = vm.runInContext('tripForm({destinationLabel:"제주", title:"제주 여행"})', context);
   const editCustom = vm.runInContext('tripForm({destinationLabel:"<영종도 & 제주>", title:"영종도 여행"})', context);
+  expect(createForm).toContain('placeholder="예: 주말 기차 여행" value=""');
   expect(createForm).toContain('<select name="destination" required><option value="" selected>');
   expect(createForm).toMatch(/<option value="__custom"\s*>직접 입력<\/option>/);
   expect(createForm).toContain('<optgroup');

@@ -2,7 +2,7 @@ const DEFAULT_FAMILY_MEMBERS = [
   { name: "가족", color: "#5F8069" },
   { name: "아빠", color: "#B57D4B" },
   { name: "엄마", color: "#A56D78" },
-  { name: "도윤", color: "#4B91A8" },
+  { name: "아기", color: "#4B91A8" },
 ];
 const MEMBER_COLORS = ["#5F8069", "#B57D4B", "#A56D78", "#4B91A8", "#76699A", "#A58A45", "#B5554E", "#4C857D"];
 const KOREAN_PUBLIC_HOLIDAYS_2026 = Object.freeze({
@@ -3069,7 +3069,7 @@ function renderAccount() {
     $("#accountGoogleSignIn").addEventListener("click", signInWithGoogle); $("#loginForm").addEventListener("submit", sendMagicLink); return;
   }
   if (!state.household) {
-    root.innerHTML = `${privateCashflowEntry(state.session)}<div class="account-card"><strong>새 가족 공간 만들기</strong><form class="account-form" id="createHouseholdForm"><input id="householdName" placeholder="예: 도윤이네" required /><button>만들기</button></form></div><div class="account-card"><strong>초대 코드로 참여하기</strong><form class="account-form" id="joinHouseholdForm"><input id="inviteCode" placeholder="초대 코드" maxlength="32" required /><button>참여하기</button></form></div><button class="secondary-button" id="logoutButton">로그아웃</button>`;
+    root.innerHTML = `${privateCashflowEntry(state.session)}<div class="account-card"><strong>새 가족 공간 만들기</strong><form class="account-form" id="createHouseholdForm"><input id="householdName" placeholder="예: 하늘이네" required /><button>만들기</button></form></div><div class="account-card"><strong>초대 코드로 참여하기</strong><form class="account-form" id="joinHouseholdForm"><input id="inviteCode" placeholder="초대 코드" maxlength="32" required /><button>참여하기</button></form></div><button class="secondary-button" id="logoutButton">로그아웃</button>`;
     $("#createHouseholdForm").addEventListener("submit", createHousehold); $("#joinHouseholdForm").addEventListener("submit", joinHousehold); $("#logoutButton").addEventListener("click", (event) => signOutCurrentUser(event.currentTarget)); return;
   }
   const role = currentNotificationRole();

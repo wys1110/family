@@ -47,7 +47,7 @@ test.each([
   ['2026-12-31', '2027-01-03'],
   ['2026-01-01', '2026-12-31'],
 ])('item dates match the trip calendar across %s through %s', async (startDate, endDate) => {
-  const window = { FAMILY_APP_STATE: {}, addEventListener: () => {}, dispatchEvent: () => {} };
+  const window = { FAMILY_APP_STATE: { household: { id: 'home' }, session: { user: { id: 'user' } } }, addEventListener: () => {}, dispatchEvent: () => {} };
   vm.runInNewContext(readFileSync('travel-data.js', 'utf8'), { window, localStorage: { getItem: () => null, setItem: () => {} }, crypto: { randomUUID: () => id }, CustomEvent: class {} });
   const api = window.FAMILY_TRAVEL_DATA;
   const created = await api.createTrip({ title: 'calendar', destinationLabel: '제주', startDate, endDate });
@@ -73,7 +73,7 @@ test('retry of a committed mutation succeeds after realtime JSON key ordering ch
 test.each(['create', 'import'])('%s persists exactly its new trip after local IDs become UUIDs', async action => {
   const save = vi.fn(async () => true);
   const source = { id: 'local-trip', title: 'local', destinationLabel: '제주', startDate: '2026-01-01', endDate: '2026-01-02', items: [] };
-  const window = { FAMILY_APP_STATE: {}, FAMILY_TRAVEL_SHARING: { enabled: () => true, load: async () => [], save }, addEventListener: () => {}, dispatchEvent: () => {} };
+  const window = { FAMILY_APP_STATE: { household: { id: 'home' }, session: { user: { id: 'user' } } }, FAMILY_TRAVEL_SHARING: { enabled: () => true, load: async () => [], save }, addEventListener: () => {}, dispatchEvent: () => {} };
   vm.runInNewContext(readFileSync('travel-data.js', 'utf8'), { window, localStorage: { getItem: () => JSON.stringify([source]) }, crypto: { randomUUID: () => id }, CustomEvent: class {} });
   const api = window.FAMILY_TRAVEL_DATA;
   await api.refresh();

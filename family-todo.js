@@ -8,7 +8,7 @@
   const VALID_FILTERS = new Set(['today', 'upcoming', 'completed']);
   const VALID_SCOPES = new Set(['family', 'private']);
   const VALID_RECURRENCES = new Set(['none', 'daily', 'weekly', 'monthly']);
-  const DEFAULT_MEMBERS = ['가족', '아빠', '엄마', '도윤'];
+  const DEFAULT_MEMBERS = ['가족', '아빠', '엄마', '아기'];
 
   const calendarView = document.querySelector('#calendarView');
   const appShell = document.querySelector('#appShell');

@@ -45,10 +45,11 @@ function load({save=async()=>{}}={}){
  return {view,document,calls,events,window,click,openReport,openItinerary,query,status,ids,emit,bulkSave,filters:()=>filters};
 }
 
-test('travel opens on the report, keeps past trips available from the list, and resets on family change',async()=>{
+test('travel opens at the list, offers direct access to dates and the preparation report, and resets on family change',async()=>{
  const app=load();
- expect(app.view.innerHTML).toContain('data-travel-page="plan" aria-pressed="true"');
+ expect(app.view.innerHTML).toContain('data-travel-page="manage" aria-pressed="true"');
  expect(app.view.innerHTML).toContain('준비 보고서');
+ expect(app.view.innerHTML).toContain('data-travel-open-itinerary="trip-a"');
  expect(app.view.innerHTML).not.toContain('data-travel-page="summary"');
  await app.openReport();
  expect(app.view.innerHTML).toContain('data-travel-open-itinerary="trip-a"');
@@ -57,7 +58,7 @@ test('travel opens on the report, keeps past trips available from the list, and 
  expect(app.ids()).toHaveLength(5);
  expect(app.view.innerHTML).not.toMatch(/travel-map-card|map\.kakao\.com|travel-layout-toggle/);
  app.events.familycontextchange();
- expect(app.view.innerHTML).toContain('data-travel-page="plan" aria-pressed="true"');
+ expect(app.view.innerHTML).toContain('data-travel-page="manage" aria-pressed="true"');
  expect(app.ids()).toHaveLength(0);
 });
 
