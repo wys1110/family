@@ -18,6 +18,7 @@
   const motionToggle = document.querySelector("#motion-toggle");
   let artworkLoaded = false;
   let artworkFailed = false;
+  let pendingScene = null;
 
   function showCover() {
     artworkLoaded = false;
@@ -60,7 +61,8 @@
 
   function draw(position) {
     phase = position;
-    if (!artworkLoaded || !window.storyRoomImage?.naturalWidth) return;
+    updateMotionLabel();
+    if (pendingScene || !artworkLoaded || !window.storyRoomImage?.naturalWidth) return;
     const density = Math.min(window.devicePixelRatio || 1, 2);
     const width = Math.max(1, Math.round(canvas.parentElement.clientWidth * density));
     const height = Math.round(width * 450 / 720);
@@ -84,6 +86,21 @@
 
   function setPage(index) {
     page = index;
+    pendingScene = window.prepareMiloScene?.(index);
+    if (pendingScene) {
+      stopFrames();
+      canvas.hidden = true;
+      cover.hidden = false;
+      motionToggle.hidden = true;
+      const loading = pendingScene;
+      loading.then(() => {
+        if (pendingScene !== loading) return;
+        pendingScene = null;
+        if (playing && motionEnabled) updateNarratedPage();
+        else draw(phase);
+        scheduleFrame();
+      });
+    }
     const [ko, en, description] = lines[page];
     pageNum.textContent = String(page + 1);
     korean.textContent = ko;
@@ -121,12 +138,32 @@
     const [index, progress] = timeOnPage();
     const changed = page !== index;
     if (changed) setPage(index);
-    if (motionEnabled) draw(progress);
-    else if (changed) draw(still);
+    if (motionEnabled) draw(page === 1 && !changed ? Math.max(phase, progress) : progress);
+    else if (changed) draw(stillPosition());
+    if (changed) scheduleFrame();
+  }
+
+  function stillPosition() {
+    return page === 1 ? 1 : still;
+  }
+
+  function openingPosition() {
+    if (!motionEnabled) return stillPosition();
+    return page === 1 ? 0 : .22;
+  }
+
+  function sockAtRest() {
+    return page === 1 && phase >= 1 && !playing;
+  }
+
+  function updateMotionLabel() {
+    const label = sockAtRest() ? "그림 다시 보기" : motionEnabled ? "그림 멈추기" : "그림 움직이기";
+    if (motionToggle.textContent !== label) motionToggle.textContent = label;
   }
 
   function canAnimate() {
-    return motionEnabled && artworkLoaded && window.storyRoomImage?.naturalWidth && pageActive && !document.hidden;
+    return motionEnabled && !sockAtRest() && !pendingScene && artworkLoaded &&
+      window.storyRoomImage?.naturalWidth && pageActive && !document.hidden;
   }
 
   function scheduleFrame() {
@@ -141,8 +178,9 @@
     if (elapsed >= 1000 / 24) {
       lastFrame = timestamp;
       if (playing) updateNarratedPage();
+      else if (page === 1) draw(Math.min(1, phase + Math.min(elapsed, 100) / 2600));
       else {
-        // Walk the scene forward then backward so the illustration has no jump at the loop boundary.
+        // The other scenes rock back and forth at the loop boundary.
         const step = Math.min(elapsed, 100) / 2600;
         let nextPhase = phase + direction * step;
         if (nextPhase >= 1 || nextPhase <= 0) {
@@ -163,7 +201,7 @@
 
   function updateMotion() {
     stopFrames();
-    motionToggle.textContent = motionEnabled ? "그림 멈추기" : "그림 움직이기";
+    updateMotionLabel();
     scheduleFrame();
   }
 
@@ -193,7 +231,7 @@
     setPage(index);
     if (timing) seek(timing.starts[index]);
     direction = 1;
-    draw(motionEnabled ? .22 : still);
+    draw(openingPosition());
     scheduleFrame();
     updateButton();
   }
@@ -213,7 +251,10 @@
     }
     if (finished) turnTo(0);
     if (voice.error) voice.load();
-    if (manual) seek(timing.starts[page]);
+    if (manual) {
+      seek(timing.starts[page]);
+      if (page === 1 && motionEnabled) draw(0);
+    }
     notice.textContent = "";
     manual = false;
     starting = true;
@@ -237,6 +278,7 @@
     playing = true;
     played = true;
     updateButton();
+    updateMotionLabel();
     updateNarratedPage();
     scheduleFrame();
   });
@@ -244,6 +286,7 @@
     if (!voice.paused) return;
     starting = false;
     playing = false;
+    updateMotionLabel();
     scheduleFrame();
     updateButton();
   });
@@ -317,7 +360,13 @@
     scheduleFrame();
   });
   motionToggle.addEventListener("click", () => {
-    motionEnabled = !motionEnabled;
+    if (sockAtRest()) {
+      motionEnabled = true;
+      draw(0);
+    } else {
+      motionEnabled = !motionEnabled;
+      if (page === 1 && playing && motionEnabled) draw(timeOnPage()[1]);
+    }
     updateMotion();
   });
 
@@ -336,6 +385,7 @@
   });
   reduced.addEventListener("change", () => {
     motionEnabled = !reduced.matches;
+    if (page === 1 && !motionEnabled) draw(stillPosition());
     updateMotion();
   });
   if ("ResizeObserver" in window) new ResizeObserver(() => draw(phase)).observe(canvas.parentElement);
@@ -356,6 +406,6 @@
   const entryIndex = lines.findIndex((_, index) => String(index + 1) === requestedPage);
   setPage(entryIndex < 0 ? 0 : entryIndex);
   updateMotion();
-  draw(phase);
+  draw(openingPosition());
   updateButton();
 })();

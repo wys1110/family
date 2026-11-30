@@ -1,6 +1,55 @@
 /* Seven little paper-theatre scenes. All positions are on a 720 × 450 stage. */
 (() => {
-  const paletteUrl = new URL('pigments.json', document.currentScript.src);
+  const artUrl = document.currentScript.src;
+  const paletteUrl = new URL('pigments.json', artUrl);
+  let sockArtwork;
+  let sockLoading;
+  let sockSettled = false;
+
+  function loadImage(name) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = reject;
+      image.src = new URL(name, artUrl).href;
+    });
+  }
+
+  async function loadSockArtwork() {
+    const [base, strip, layout] = await Promise.all([
+      loadImage('sock-pull.webp'),
+      loadImage('sock-pull-strip.webp'),
+      fetch(new URL('sock-pull.json', artUrl)).then(response => {
+        if (!response.ok) throw new Error('Sock illustration layout unavailable');
+        return response.json();
+      }),
+    ]);
+    const {x, y, width, height, columns, frames} = layout;
+    if (![x, y, width, height, columns, frames].every(Number.isInteger) ||
+        x < 0 || y < 0 || width < 1 || height < 1 || columns < 1 || frames < 2 ||
+        x + width > base.naturalWidth || y + height > base.naturalHeight ||
+        strip.naturalWidth !== width * columns || strip.naturalHeight !== height * Math.ceil(frames / columns)) return;
+    sockArtwork = {base, strip, x, y, width, height, columns, frames};
+  }
+
+  window.prepareMiloScene = scene => {
+    if (scene !== 1 || sockSettled) return null;
+    // On a failed download the original paper-theatre scene remains available.
+    sockLoading ??= loadSockArtwork().catch(() => {}).finally(() => { sockSettled = true; });
+    return sockLoading;
+  };
+
+  function drawSockArtwork(c, t) {
+    const {base, strip, x, y, width, height, columns, frames} = sockArtwork;
+    const frame = Math.round(t * (frames - 1));
+    const sx = (frame % columns) * width;
+    const sy = Math.floor(frame / columns) * height;
+    const scaleX = 720 / base.naturalWidth;
+    const scaleY = 450 / base.naturalHeight;
+    c.drawImage(base, 0, 0, 720, 450);
+    c.drawImage(strip, sx, sy, width, height, x * scaleX, y * scaleY, width * scaleX, height * scaleY);
+  }
+
   async function loadArtwork() {
     const response = await fetch(paletteUrl);
     if (!response.ok) return false;
@@ -299,6 +348,10 @@
     function drawStoryFrame(c,sceneIndex,fraction) {
       const scene=Number.isInteger(sceneIndex)?Math.max(0,Math.min(6,sceneIndex)):0;
       const t=clamp(Number.isFinite(fraction)?fraction:0);
+      if (scene === 1 && sockArtwork) {
+        drawSockArtwork(c, t);
+        return;
+      }
       const [zoom,cx,cy]=cameras[scene];
       c.save();c.lineJoin='round';c.lineCap='round';
       c.fillStyle=pigments.nurseryFloor;c.fillRect(0,0,720,450);
