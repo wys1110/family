@@ -5,7 +5,7 @@ import { expect, test, vi } from 'vitest';
 const reader = new URL('../assets/story-motion/milo/', import.meta.url);
 const read = name => readFileSync(new URL(name, reader), 'utf8');
 
-function openReader({ reducedMotion = true, artwork = false, query = '' } = {}) {
+function openReader({ reducedMotion = true, artwork = false, query = '', prepareMiloScene } = {}) {
   const elements = new Map();
   const node = selector => {
     if (!elements.has(selector)) {
@@ -41,6 +41,7 @@ function openReader({ reducedMotion = true, artwork = false, query = '' } = {}) 
   const window = Object.assign(new EventTarget(), {
     matchMedia: () => mediaQuery,
     miloArtworkReady: Promise.resolve(artwork),
+    prepareMiloScene,
     drawStoryFrame: vi.fn(),
   });
   const context = vm.createContext({
@@ -173,4 +174,85 @@ test('a link to the current page opens quietly and starts narration there on req
   for (const value of ['0', '8', '2.5', '02', '-1', 'oops']) {
     expect(openReader({ query: '?page=' + value }).node('#page-num').textContent).toBe('1');
   }
+});
+
+test('the sock goes on once, stays on, and replays from the first pose on request or re-entry', async () => {
+  const r = openReader({ query: '?page=2', reducedMotion: false, artwork: true });
+  await new Promise(resolve => setImmediate(resolve));
+  const draw = r.window.drawStoryFrame;
+  const silentPass = () => {
+    for (let ms = 0; ms <= 8000; ms += 50) r.tick(ms);
+    const phases = draw.mock.calls.map(([, page, phase]) => {
+      expect(page).toBe(1);
+      return phase;
+    });
+    expect(phases[0]).toBe(0);
+    expect(phases.some(phase => phase > .3 && phase < .7)).toBe(true);
+    expect(phases.at(-1)).toBe(1);
+    expect(phases).toEqual([...phases].sort((a, b) => a - b));
+    expect(r.frames.size).toBe(0);
+    expect(r.node('#motion-toggle').textContent).toBe('그림 다시 보기');
+    expect(r.voice.play).not.toHaveBeenCalled();
+  };
+  silentPass();
+  draw.mockClear();
+  r.click('#motion-toggle');
+  silentPass();
+  r.click('#next');
+  expect(draw.mock.lastCall[1]).toBe(2);
+  draw.mockClear();
+  r.click('#prev');
+  silentPass();
+});
+
+test('reduced motion shows the sock already on until the reader chooses to replay', async () => {
+  const r = openReader({ reducedMotion: true, artwork: true });
+  await new Promise(resolve => setImmediate(resolve));
+  r.click('#next');
+  const draw = r.window.drawStoryFrame;
+  expect(draw.mock.lastCall.slice(1)).toEqual([1, 1]);
+  expect(r.frames.size).toBe(0);
+  r.click('#motion-toggle');
+  expect(draw.mock.lastCall.slice(1)).toEqual([1, 0]);
+  for (let ms = 0; ms <= 500; ms += 50) r.tick(ms);
+  expect(draw.mock.lastCall[2]).toBeGreaterThan(0);
+  expect(draw.mock.lastCall[2]).toBeLessThan(1);
+  expect(r.voice.play).not.toHaveBeenCalled();
+});
+
+test('listening from the settled sock page replays the action with the recorded narration', async () => {
+  const r = openReader({ query: '?page=2', reducedMotion: false, artwork: true });
+  await new Promise(resolve => setImmediate(resolve));
+  const draw = r.window.drawStoryFrame;
+  for (let ms = 0; ms <= 5000; ms += 50) r.tick(ms);
+  expect(draw.mock.lastCall.slice(1)).toEqual([1, 1]);
+
+  r.click('#play');
+  expect(draw.mock.lastCall.slice(1)).toEqual([1, 0]);
+  const [start, end] = r.timing.starts.slice(1, 3);
+  r.voice.currentTime = start + (end - start) / 2;
+  r.tick(6000);
+  r.tick(6050);
+  expect(draw.mock.lastCall[1]).toBe(1);
+  expect(draw.mock.lastCall[2]).toBeCloseTo(.5);
+  r.voice.currentTime = end;
+  r.tick(6100);
+  expect(r.node('#page-num').textContent).toBe('3');
+});
+
+test('a narrated turn with reduced motion shows the completed pose once its artwork arrives', async () => {
+  let finishLoading;
+  const loading = new Promise(resolve => { finishLoading = resolve; });
+  const r = openReader({ artwork: true, prepareMiloScene: page => page === 1 ? loading : null });
+  await new Promise(resolve => setImmediate(resolve));
+  r.click('#play');
+  r.voice.currentTime = r.timing.starts[1];
+  r.voice.dispatchEvent(new Event('timeupdate'));
+  expect(r.node('#page-num').textContent).toBe('2');
+  expect(r.node('#scene').hidden).toBe(true);
+  finishLoading();
+  await new Promise(resolve => setImmediate(resolve));
+  expect(r.node('#scene').hidden).toBe(false);
+  expect(r.window.drawStoryFrame.mock.lastCall.slice(1)).toEqual([1, 1]);
+  expect(r.frames.size).toBe(0);
 });

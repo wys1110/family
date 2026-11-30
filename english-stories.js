@@ -408,6 +408,10 @@
     progress = () => o.progress[d().id] || 0;
   const movingStoryId = "milo-other-sock";
   let movingCover;
+  let narrationAudio;
+  let audioAttempt = 0;
+  let cancelVoiceWait;
+  let voiceListTimedOut = false;
   function u() {
     try {
       localStorage.setItem(
@@ -517,12 +521,14 @@
     let onScreen = true;
     let scene = -1;
     let artwork;
+    let pendingScene;
     let loadFailed = false;
     let ready = false;
     let frame = 0;
-    let lastPaint = 0;
+    let lastPaint = null;
     let elapsed = 0;
     let pageActive = true;
+    const motionDuration = 2600;
 
     function loadArtwork() {
       const base = "assets/story-motion/milo/";
@@ -536,7 +542,7 @@
         const script = document.createElement("script");
         script.onload = () => resolve(window.miloArtworkReady);
         script.onerror = reject;
-        script.src = base + "art.js";
+        script.src = base + "art.js?v=20261130-painted-sock-v1";
         document.head.appendChild(script);
       });
       return Promise.all([rendererReady, roomReady]).then(([loaded]) => {
@@ -549,24 +555,41 @@
     function stopFrames() {
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
-      lastPaint = 0;
+      lastPaint = null;
     }
     function visible() {
       return active && pageActive && !view.hidden && !document.hidden && onScreen;
     }
     function paint() {
-      const phase = 1 - Math.abs(1 - (elapsed / 2600) % 2);
+      const progress = elapsed / motionDuration;
+      const phase = scene === 1 ? Math.min(1, progress) : 1 - Math.abs(1 - progress % 2);
       window.drawStoryFrame(context, scene, phase);
+    }
+    function sockAtRest() {
+      return scene === 1 && elapsed >= motionDuration;
+    }
+    function updateButton() {
+      toggle.textContent = sockAtRest() ? "그림 다시 보기" : enabled ? "그림 멈추기" : "그림 움직이기";
     }
     function animate(now) {
       frame = 0;
       if (!visible() || !enabled) return;
-      if (!lastPaint) lastPaint = now;
+      if (lastPaint === null) lastPaint = now;
       const delta = now - lastPaint;
       if (delta >= 1000 / 24) {
-        elapsed += Math.min(delta, 100);
+        if (scene === 1 && o.playing && o.activeLine === 1) {
+          if (Number.isFinite(narrationAudio?.duration) && narrationAudio.duration > 0) {
+            const progress = narrationAudio.currentTime / (narrationAudio.duration * 0.9);
+            elapsed = Math.max(elapsed, Math.min(1, progress) * motionDuration);
+          }
+        } else elapsed += Math.min(delta, 100);
         lastPaint = now;
         paint();
+      }
+      if (sockAtRest()) {
+        lastPaint = null;
+        updateButton();
+        return;
       }
       frame = requestAnimationFrame(animate);
     }
@@ -579,11 +602,22 @@
         if (!artwork) artwork = loadArtwork().catch(() => { loadFailed = true; });
         return;
       }
+      const loading = window.prepareMiloScene(scene);
+      if (loading) {
+        canvas.hidden = true;
+        toggle.hidden = true;
+        stopFrames();
+        if (pendingScene !== loading) {
+          pendingScene = loading;
+          loading.then(update);
+        }
+        return;
+      }
       paint();
       canvas.hidden = false;
       toggle.hidden = false;
-      toggle.textContent = enabled ? "그림 멈추기" : "그림 움직이기";
-      if (!enabled) stopFrames();
+      updateButton();
+      if (!enabled || sockAtRest()) stopFrames();
       else if (!frame) frame = requestAnimationFrame(animate);
     }
     function hide() {
@@ -593,12 +627,15 @@
       stopFrames();
     }
     toggle.addEventListener("click", () => {
-      enabled = !enabled;
+      if (sockAtRest()) {
+        elapsed = 0;
+        enabled = true;
+      } else enabled = !enabled;
       update();
     });
     preference.addEventListener("change", () => {
       enabled = !preference.matches;
-      if (!enabled) elapsed = 1700;
+      if (!enabled) elapsed = scene === 1 ? motionDuration : 1700;
       update();
     });
     document.addEventListener("visibilitychange", update);
@@ -612,22 +649,22 @@
     }
     return {
       hide,
-      show(index) {
+      show(index, narrating = false) {
         if (!active && loadFailed) {
           loadFailed = false;
           artwork = null;
         }
-        if (!active || scene !== index) {
+        if (!active || scene !== index || (narrating && index === 1 && enabled)) {
           scene = index;
-          elapsed = enabled ? 0 : 1700;
-          lastPaint = 0;
+          elapsed = enabled ? 0 : (index === 1 ? motionDuration : 1700);
+          lastPaint = null;
         }
         active = true;
         update();
       },
     };
   }
-  function renderSentence() {
+  function renderSentence(narrating = false) {
     const story = d();
     const line = story.lines[o.readerLine];
     document.querySelector("#englishSentenceList").setAttribute("aria-live", o.playing ? "off" : "polite");
@@ -641,7 +678,7 @@
     if (story.id === movingStoryId) {
       const reader = document.querySelector("#englishNarratedMotionBook");
       reader.href = `assets/story-motion/milo/index.html?page=${o.readerLine + 1}`;
-      movingCover?.show(o.readerLine);
+      movingCover?.show(o.readerLine, narrating);
     } else {
       movingCover?.hide();
     }
@@ -725,31 +762,77 @@
     const line = o.activeLine, playAll = o.playAll, restart = o.playing && !o.paused;
     o.rate = 0.78 === o.rate ? 0.95 : 0.78;
     u();
-    if (restart) B(line, playAll);
+    if (o.playing && d().id === movingStoryId) setRecordingSpeed();
+    else if (restart) B(line, playAll);
     else if (o.paused) C();
     v();
   }
   function q() {
     ((o.showKorean = !o.showKorean), u(), v());
   }
-  function I(e) {
-    const t = new SpeechSynthesisUtterance(e);
-    ((t.lang = "en-US"), (t.rate = o.rate), (t.pitch = 1.06), (t.volume = 1));
-    const n = (function () {
-      const e = (window.speechSynthesis?.getVoices?.() || []).filter((e) =>
-        /^en(-|_)/i.test(e.lang),
+  function englishNarrator(voices) {
+    const characterVoice = /^(?:Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Deranged|Eddy|Flo|Fred|Good News|Grandma|Grandpa|Hysterical|Jester|Junior|Kathy|Organ|Pipe Organ|Princess|Ralph|Reed|Rocko|Sandy|Shelley|Superstar|Trinoids|Whisper|Wobble|Zarvox)\b/i;
+    let best = null;
+    let bestScore = -1;
+    for (const voice of voices) {
+      if (!/^en(?:[-_]|$)/i.test(voice.lang) || characterVoice.test(voice.name)) continue;
+      const quality = /premium|enhanced|natural|neural/i.test(voice.name + " " + voice.voiceURI) ? 8 : 0;
+      const narrator = /\b(?:Samantha|Ava|Karen|Daniel|Aria|Jenny|Serena|Google US English)\b/i.test(voice.name) ? 2 : 0;
+      const score = quality + narrator + (voice.localService ? 1 : 0);
+      if (score > bestScore) {
+        best = voice;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+  function speakEnglish(text, onEnd, onError) {
+    const speech = window.speechSynthesis;
+    const unavailable = "영어 낭독 음성을 찾지 못했어요. 기기의 음성 설정에서 영어 음성을 추가해 주세요.";
+    function speakIfReady(allowUnlisted = false) {
+      if (o.paused) return false;
+      const voices = speech.getVoices?.() || [];
+      const voice = englishNarrator(voices);
+      if (!voice && (!allowUnlisted || voices.length)) return false;
+      cancelVoiceWait?.();
+      const utterance = new SpeechSynthesisUtterance(text);
+      if (voice) utterance.voice = voice;
+      utterance.lang = voice ? voice.lang.replace(/_/g, "-") : "en-US";
+      utterance.rate = o.rate;
+      utterance.onend = onEnd;
+      utterance.onerror = event => onError(
+        ["language-unavailable", "voice-unavailable"].includes(event?.error) ? unavailable : undefined
       );
-      return (
-        e.find((e) =>
-          /Samantha|Ava|Karen|Daniel|Google US English|Microsoft Aria/i.test(
-            e.name,
-          ),
-        ) ||
-        e[0] ||
-        null
-      );
-    })();
-    return (n && (t.voice = n), t);
+      if (speech.paused) speech.resume();
+      speech.speak(utterance);
+      return true;
+    }
+    if (speakIfReady(!speech.getVoices || voiceListTimedOut)) return;
+    // Some devices enumerate voices after the first request.
+    const onVoicesChanged = () => speakIfReady();
+    speech.addEventListener?.("voiceschanged", onVoicesChanged);
+    const timer = setTimeout(() => {
+      if (o.paused) return;
+      voiceListTimedOut = true;
+      if (!speakIfReady(true)) onError(unavailable);
+    }, 1800);
+    cancelVoiceWait = () => {
+      clearTimeout(timer);
+      speech.removeEventListener?.("voiceschanged", onVoicesChanged);
+      cancelVoiceWait = null;
+    };
+  }
+  function setRecordingSpeed() {
+    const speed = o.rate === 0.78 ? 0.85 : 1;
+    narrationAudio.defaultPlaybackRate = speed;
+    narrationAudio.playbackRate = speed;
+  }
+  function playRecording() {
+    const attempt = ++audioAttempt;
+    const onError = narrationAudio.onerror;
+    narrationAudio.play().catch(() => {
+      if (attempt === audioAttempt && !o.paused) onError();
+    });
   }
   function nextListeningLine() {
     if (o.readFromHere) return o.readerLine;
@@ -757,80 +840,100 @@
     return saved < d().lines.length ? saved : 0;
   }
   function E() {
-    if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === "undefined") {
-      s("이 브라우저에서는 음성 읽기를 지원하지 않아요");
-      return;
-    }
-    if (!o.playing) {
-      B(nextListeningLine());
-      return;
-    }
-    if (o.paused) window.speechSynthesis.resume();
-    else window.speechSynthesis.pause();
+    if (!o.playing) return B(nextListeningLine());
+    if (o.paused && cancelVoiceWait) return B(o.activeLine, o.playAll);
     o.paused = !o.paused;
+    if (d().id === movingStoryId) {
+      if (o.paused) {
+        audioAttempt++;
+        narrationAudio.pause();
+      } else playRecording();
+    } else if (o.paused) window.speechSynthesis.pause();
+    else window.speechSynthesis.resume();
     x();
     $();
   }
-  function B(e, playAll = !0) {
-    if (!window.speechSynthesis || "undefined" === typeof SpeechSynthesisUtterance) {
+  function B(start, playAll = true) {
+    const story = d();
+    if (!Number.isInteger(start) || !story.lines[start]) return;
+    const recorded = story.id === movingStoryId;
+    if (!recorded && (!window.speechSynthesis || typeof SpeechSynthesisUtterance === "undefined")) {
       s("이 브라우저에서는 음성 읽기를 지원하지 않아요");
       return;
     }
-    if (!Number.isInteger(e) || !d().lines[e]) return;
     window.FAMILY_LULLABY?.stop();
-    C(!1);
-    const t = d(),
-      n = ++o.playToken;
-    ((o.playing = !0), (o.paused = !1), (o.playAll = playAll));
+    C(false);
+    const token = ++o.playToken;
+    o.playing = true;
+    o.paused = false;
+    o.playAll = playAll;
     o.readFromHere = false;
-    const i = (e) => {
-      if (n !== o.playToken) return;
-      if (e >= t.lines.length)
-        return (
-          (o.playing = !1),
-          (o.paused = !1),
-          (o.activeLine = -1),
-          x(),
-          $(),
-          g(t.id, !0),
-          void s("동화를 끝까지 들었어요 🌙")
-        );
-      o.activeLine = e;
-      o.readerLine = e;
-      o.progress[t.id] = e;
+
+    function readLine(index) {
+      o.activeLine = index;
+      o.readerLine = index;
+      o.progress[story.id] = index;
       u();
-      renderSentence();
+      renderSentence(true);
       $();
-      const a = I(t.lines[e][0]);
-      ((a.onend = () => {
-          if (n !== o.playToken || o.activeLine !== e) return;
-          o.progress[t.id] = e + 1;
-          u();
-          if (playAll || e + 1 === t.lines.length) i(e + 1);
-          else {
-            o.playing = !1;
-            o.paused = !1;
-            o.activeLine = -1;
-            x(); $();
-          }
-        }),
-        (a.onerror = () => {
-          if (n !== o.playToken || o.activeLine !== e) return;
-          C();
-          s("음성 재생이 멈췄어요. 이어 듣기를 눌러 다시 시도해 주세요.");
-        }),
-        window.speechSynthesis.speak(a));
-    };
-    (x(), i(e));
+      const isCurrent = () => token === o.playToken && o.activeLine === index;
+      function fail(message) {
+        if (!isCurrent()) return;
+        C();
+        s(message || "음성 재생이 멈췄어요. 이어 듣기를 눌러 다시 시도해 주세요.");
+      }
+      function finish() {
+        if (!isCurrent()) return;
+        const next = index + 1;
+        o.progress[story.id] = next;
+        u();
+        if (playAll && next < story.lines.length) return readLine(next);
+        o.playing = false;
+        o.paused = false;
+        o.activeLine = -1;
+        x();
+        $();
+        if (next === story.lines.length) {
+          g(story.id, true);
+          s("동화를 끝까지 들었어요 🌙");
+        }
+      }
+      if (recorded) {
+        // Reuse the media element authorised by the first tap on iOS.
+        narrationAudio ??= new Audio();
+        narrationAudio.onended = () => { if (narrationAudio.ended) finish(); };
+        narrationAudio.onerror = event => { if (!event || narrationAudio.error) fail(); };
+        narrationAudio.onpause = () => {
+          if (!isCurrent() || !narrationAudio.paused || narrationAudio.ended || o.paused) return;
+          audioAttempt++;
+          o.paused = true;
+          x();
+          $();
+        };
+        narrationAudio.src = `assets/story-motion/milo/en/${String(index + 1).padStart(2, "0")}.m4a`;
+        setRecordingSpeed();
+        playRecording();
+      } else speakEnglish(story.lines[index][0], finish, fail);
+    }
+    x();
+    readLine(start);
   }
-  function C(e = !0) {
-    ((o.playToken += 1),
-      window.speechSynthesis && window.speechSynthesis.cancel(),
-      (o.playing = !1),
-      (o.paused = !1),
-      e && (o.activeLine = -1),
-      x(),
-      $());
+  function C(resetLine = true) {
+    o.playToken++;
+    audioAttempt++;
+    cancelVoiceWait?.();
+    if (narrationAudio) {
+      narrationAudio.onended = null;
+      narrationAudio.onerror = null;
+      narrationAudio.onpause = null;
+      narrationAudio.pause();
+    }
+    window.speechSynthesis?.cancel();
+    o.playing = false;
+    o.paused = false;
+    if (resetLine) o.activeLine = -1;
+    x();
+    $();
   }
   function x() {
     const button = document.querySelector("#englishPlayButton");
@@ -1028,5 +1131,8 @@
       A();
       p();
     }),
+    document.addEventListener("visibilitychange", () => { if (document.hidden && o.playing) C(); }),
+    window.addEventListener("pagehide", () => C()),
     window.addEventListener("beforeunload", () => C()));
+  window.speechSynthesis?.getVoices?.();
 })();

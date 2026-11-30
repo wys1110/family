@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 const source = readFileSync('english-stories.js', 'utf8');
 const storyId = 'tiny-star';
 const settingsKey = user => `family-english-story-settings-v1:${user}`;
 const historyKey = user => `family-english-story-history-v1:${user}`;
 
-function setup({ user = 'a', store = new Map(), demo = false, today = '2026-10-23T12:00:00' } = {}) {
+function setup({ user = 'a', store = new Map(), demo = false, today = '2026-10-23T12:00:00',
+  voices = [{ name: 'English narrator', lang: 'en-US' }] } = {}) {
   const nodes = new Map(), events = {}, spoken = [], notices = [];
   const makeNode = () => {
     const children = new Map(), listeners = {}, classes = new Set();
@@ -29,15 +30,28 @@ function setup({ user = 'a', store = new Map(), demo = false, today = '2026-10-2
   nodes.set('.view-tabs', makeNode()); nodes.set('main', makeNode());
   const tab = makeNode(); tab.dataset.view = 'english'; nodes.set('[data-view="english"]', tab);
   const state = { session: user ? { user: { id: user } } : null, authReady: true, activeView: 'calendar' };
-  const speech = { speak: utterance => spoken.push(utterance), cancel() {}, pause() {}, resume() {}, getVoices: () => [] };
+  const speech = Object.assign(new EventTarget(), {
+    speak: utterance => spoken.push(utterance), cancel() {}, pause() {}, resume() {}, getVoices: () => voices,
+  });
+  const recordings = [];
+  class Audio {
+    paused = true;
+    ended = false;
+    play = vi.fn(async () => { this.paused = false; this.ended = false; });
+    pause() { this.paused = true; this.onpause?.(); }
+    finish() { this.ended = true; this.paused = true; this.onended?.(); }
+    constructor() { recordings.push(this); }
+  }
   const storage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) };
   const window = { speechSynthesis: speech, addEventListener: (name, callback) => { events[name] = callback; }, location: { href: `https://example.test/${demo ? '?demo=1' : ''}` } };
-  const context = { window, state,
+  const context = { window, state, Audio, clearTimeout,
     Date: class extends Date {
       constructor(...args) { super(...(args.length ? args : [today])); }
       static now() { return new Date(today).getTime(); }
     }, localStorage: storage, sessionStorage: { getItem: () => null, setItem() {} }, URL,
-    document: { querySelector: selector => nodes.get(selector) ?? null, querySelectorAll: () => [], createElement: makeNode },
+    document: Object.assign(new EventTarget(), {
+      querySelector: selector => nodes.get(selector) ?? null, querySelectorAll: () => [], createElement: makeNode,
+    }),
     SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
     toast: notice => notices.push(notice), setTimeout() {}, switchView: view => { state.activeView = view; },
   };
@@ -47,7 +61,7 @@ function setup({ user = 'a', store = new Map(), demo = false, today = '2026-10-2
   vm.runInContext(source, context);
   const node = id => nodes.get(`#${id}`);
   const choose = id => node('englishLibrary').click({ closest: () => ({ dataset: { storyId: id } }) });
-  return { node, choose, context, state, events, spoken, notices, store, play: () => node('englishPlayButton').click(),
+  return { node, choose, context, state, events, spoken, speech, recordings, notices, store, play: () => node('englishPlayButton').click(),
     today: () => node('englishOpenToday').click(),
     leave: () => context.switchView('calendar'), end: () => spoken.at(-1).onend(),
     next: () => node('englishNextLine').click(),
@@ -273,4 +287,117 @@ test('continuous reading starts on the chosen page, advances the visible sentenc
   expect(h.node('englishLineEnglish').textContent).toBe(interrupted.text);
   expect(h.node('englishPlayButton').querySelector('strong').textContent).toBe('이어 듣기');
   expect(h.spoken).toHaveLength(2);
+});
+
+test('Milo plays the seven local English recordings on one media element, with no speech engine', () => {
+  const h = setup();
+  delete h.context.window.speechSynthesis;
+  delete h.context.SpeechSynthesisUtterance;
+  h.choose('milo-other-sock');
+  expect(h.recordings).toHaveLength(0);
+  h.play();
+  const [audio] = h.recordings;
+  for (let number = 1; number <= 7; number++) {
+    expect(audio.src).toBe(`assets/story-motion/milo/en/0${number}.m4a`);
+    expect(h.node('englishLinePosition').textContent).toBe(`${number} / 7`);
+    audio.finish();
+  }
+  expect(h.recordings).toHaveLength(1);
+  expect(audio.play).toHaveBeenCalledTimes(7);
+  expect(h.spoken).toHaveLength(0);
+  expect(h.node('englishProgressBar').style.width).toBe('100%');
+  h.play();
+  expect(audio.src).toMatch(/01\.m4a$/);
+});
+
+test('recorded single-line listening preserves position and tempo through pause and replay', () => {
+  const h = setup();
+  h.choose('milo-other-sock'); h.next(); h.playLine();
+  const [audio] = h.recordings;
+  expect(audio.src).toMatch(/02\.m4a$/);
+  expect(audio.playbackRate).toBe(0.85);
+  audio.currentTime = 0.7;
+  h.play(); expect(audio.paused).toBe(true);
+  h.node('englishSpeedButton').click();
+  expect(audio.playbackRate).toBe(1);
+  expect(audio.play).toHaveBeenCalledTimes(1);
+  h.play(); expect(audio.currentTime).toBe(.7);
+  audio.finish(); expect(audio.src).toMatch(/02\.m4a$/);
+  expect(h.node('englishPlayButton').querySelector('strong').textContent).toBe('이어 듣기');
+  h.playLine(); expect(audio.src).toMatch(/02\.m4a$/);
+  h.play(); audio.play.mockRejectedValueOnce(new Error('blocked'));
+  h.play();
+  return new Promise(resolve => setImmediate(resolve)).then(() => {
+    expect(h.notices.at(-1)).toContain('다시 시도');
+    expect(h.node('englishPlayButton').querySelector('strong').textContent).toBe('이어 듣기');
+  });
+});
+
+test('switches, hidden pages and lullabies stop the recording and ignore old callbacks', () => {
+  const h = setup();
+  h.choose('milo-other-sock'); h.play();
+  const [audio] = h.recordings;
+  const stale = audio.onended;
+  h.next(); expect(audio.paused).toBe(true);
+  stale(); expect(h.node('englishLinePosition').textContent).toBe('2 / 7');
+  h.play(); expect(audio.src).toMatch(/02\.m4a$/);
+  h.events['family:lullaby-start'](); expect(audio.paused).toBe(true);
+  h.play(); h.context.document.hidden = true;
+  h.context.document.dispatchEvent(new Event('visibilitychange'));
+  expect(audio.paused).toBe(true);
+  h.context.document.hidden = false;
+  h.play(); const ended = audio.onended;
+  h.choose('tiny-star'); audio.ended = true; ended();
+  expect(audio.paused).toBe(true);
+  expect(h.node('englishLinePosition').textContent).toBe('1 / 7');
+  expect(h.spoken).toHaveLength(0);
+});
+
+test('speech waits for an English narrator, ranks natural voices, and keeps the chosen locale', () => {
+  const voices = [{ name: 'English Natural', lang: 'ko_KR' }, { name: 'Eddy (English)', lang: 'en-US' }];
+  const h = setup({ voices });
+  h.choose(storyId); h.play();
+  expect(h.spoken).toHaveLength(0);
+  voices.push({ name: 'Ordinary', lang: 'en' }, { name: 'Serena (Premium)', lang: 'en_GB' });
+  h.speech.dispatchEvent(new Event('voiceschanged'));
+  expect(h.spoken).toHaveLength(1);
+  expect(h.spoken[0].voice).toBe(voices.at(-1));
+  expect(h.spoken[0].lang).toBe('en-GB');
+  h.speech.dispatchEvent(new Event('voiceschanged'));
+  expect(h.spoken).toHaveLength(1);
+});
+
+test('unavailable English voices report the device setting and a late voice cannot revive a closed story', () => {
+  const voices = [{ name: 'English', lang: 'ko-KR' }];
+  const h = setup({ voices });
+  let finishWait;
+  h.context.setTimeout = callback => { finishWait = callback; };
+  h.choose(storyId); h.play(); finishWait();
+  expect(h.spoken).toHaveLength(0);
+  expect(h.notices.at(-1)).toContain('영어 음성');
+  h.play(); h.leave();
+  voices.push({ name: 'Local English', lang: 'en' });
+  h.speech.dispatchEvent(new Event('voiceschanged'));
+  expect(h.spoken).toHaveLength(0);
+});
+
+test('an unlisted platform voice receives en-US after the initial wait and reports language-unavailable', () => {
+  const h = setup({ voices: [] });
+  let finishWait;
+  h.context.setTimeout = callback => { finishWait = callback; };
+  h.choose(storyId); h.play();
+  expect(h.spoken).toHaveLength(0);
+  finishWait();
+  expect(h.spoken[0].lang).toBe('en-US');
+  expect(h.spoken[0].voice).toBeUndefined();
+  h.end();
+  expect(h.spoken).toHaveLength(2);
+  h.spoken[1].onerror({ error: 'language-unavailable' });
+  expect(h.notices.at(-1)).toContain('영어 음성');
+  expect(h.node('englishPlayButton').querySelector('strong').textContent).toBe('이어 듣기');
+
+  const unsupported = setup();
+  delete unsupported.speech.getVoices;
+  unsupported.choose(storyId); unsupported.play();
+  expect(unsupported.spoken[0].lang).toBe('en-US');
 });
