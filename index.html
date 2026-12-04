@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="styles.css?v=20261129-family-labels" />
     <style data-theme-critical-inline>
       #appShell[aria-busy="true"] { visibility: hidden; }
+      #appShell[aria-busy="true"] img[loading="lazy"] { display: none; }
       body:has(#appShell[aria-busy="true"]) > #addEventButton { visibility: hidden; }
       #familyStartupStatus {
         position: fixed;
@@ -60,7 +61,7 @@
       <div class="auth-panel">
         <span class="album-kicker">우리 가족</span>
         <div class="auth-illustration" aria-hidden="true">
-          <img class="auth-family-mascot" src="assets/family-logo-20260914.png" alt="" />
+          <img class="auth-family-mascot" src="assets/family-mascot-640.webp" loading="lazy" decoding="async" alt="" />
         </div>
         <p class="eyebrow">우리 가족만의 공간</p>
         <h1>함께 만든 하루를<br />안전하게 간직해요</h1>
@@ -122,7 +123,7 @@
             <p id="todayLabel"></p>
             <h2 id="todaySummary">오늘도 우리답게</h2>
           </div>
-          <img class="family-mascot" src="assets/family-logo-20260914.png" alt="아기를 꼭 안고 있는 우리 가족 로고" />
+          <img class="family-mascot" src="assets/family-mascot-640.webp" loading="lazy" decoding="async" alt="아기를 꼭 안고 있는 우리 가족 로고" />
           <div class="family-stack" aria-label="가족 구성원"></div>
           <div class="wallpaper-actions"><button type="button" data-wallpaper-change="calendar">사진 변경</button><button type="button" data-wallpaper-remove="calendar" hidden>삭제</button></div>
         </section>
@@ -187,7 +188,7 @@
             <div class="growth-title-with-mascot">
               <div><p class="eyebrow">아기 성장 기록</p><h2><span class="storybook-heading-icon" aria-hidden="true">🌱</span>성장일기</h2></div>
               <span class="growth-diary-mascot" aria-hidden="true">
-                <img src="assets/family-logo-20260914.png" alt="" />
+                <img src="assets/family-mascot-640.webp" loading="lazy" decoding="async" alt="" />
                 <i>쑥쑥 ♡</i>
               </span>
             </div>
@@ -626,6 +627,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="family-auth.js?v=20261013-code-reliability-v1" data-module="family-auth"></script>
     <script src="family-data.js?v=20261018-review-performance-v1"></script>
-    <script src="app.js?v=20261129-family-labels"></script>
+    <script src="app.js?v=20261204-faster-startup"></script>
   </body>
 </html>
