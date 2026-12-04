@@ -3,9 +3,20 @@
  * One hierarchy for calendar, growth, stories, requests and settings.
  */
 
+/* The common face is declared last so labels load it first. Any other
+ * supported Hangul syllable falls through to the complementary face. */
 @font-face {
   font-family: "Family UI";
-  src: url("assets/fonts/SUIT-Variable.woff2") format("woff2");
+  src: url("assets/fonts/family-ui-hangul-v1.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+AC00-D7A3;
+}
+
+@font-face {
+  font-family: "Family UI";
+  src: url("assets/fonts/family-ui-common-v1.woff2") format("woff2");
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;

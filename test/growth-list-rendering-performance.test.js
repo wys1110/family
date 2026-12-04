@@ -61,21 +61,36 @@ test('filter handlers only render the list, preserve period semantics and reset 
   expect($('#growthCount').textContent).toBe('250개 기록');
   expect(context.renderGrowth).not.toHaveBeenCalled();
 });
-test('context changes retain full rendering for refreshed cards', () => {
+test.each(['calendar', 'growth'])('family bootstrap clears filters before rendering %s once', async view => {
   const { context, handlers } = harness();
-  handlers.get('familycontextchange')();
-  expect(context.renderGrowth).toHaveBeenCalledTimes(1);
-});
-
-test('context changes reset hidden filters without calculating growth cards', () => {
-  const { context, handlers } = harness();
-  context.state.activeView = 'calendar';
-  context.state.growthCategory = '수면';
-  context.state.growthFrom = '2026-10-01';
-  handlers.get('familycontextchange')();
-  expect([context.state.growthCategory, context.state.growthFrom, context.state.growthTo]).toEqual(['', '', '']);
+  const { state } = context;
+  Object.assign(state, { activeView: view, calendarMember: 'previous member', growthCategory: '수면',
+    growthFrom: '2026-10-01', growthTo: '2026-10-05', supabase: {}, session: { user: { id: 'user' } } });
+  Object.assign(context, {
+    bootstrapRequestId: 0, completedBootstrapRequestId: 0, bootstrapRetryTimer: null,
+    clearTimeout, authSessionKey: session => session.user.id, isCurrentBootstrap: () => true,
+    finishEventDrag() {}, resetEventDraft() {}, resetPhotoViewer() {}, updateAuthGate() {},
+    DEFAULT_FAMILY_MEMBERS: [], withAuthRecovery: async () => ({ data: [{ households: { id: 'family' } }] }),
+    loadRemoteData: async () => true, selectInitialBaby() {}, validateCareTimerContext() {},
+    renderHeader() {}, renderMemberControls() {}, renderWallpapers() {}, updateSyncBadge() {},
+    switchView(active) { if (active === 'growth') context.renderGrowth(); },
+    CustomEvent: class { constructor(type) { this.type = type; } },
+  });
+  const calendarFilters = [];
+  context.renderCalendar.mockImplementation(() => {
+    calendarFilters.push([state.calendarMember, state.growthCategory, state.growthFrom, state.growthTo]);
+  });
+  context.window.dispatchEvent = vi.fn(event => handlers.get(event.type)?.());
+  const bootstrap = source.slice(source.indexOf('async function bootstrapData('), source.indexOf('function isCurrentBootstrap('));
+  const render = source.slice(source.indexOf('function render()'), source.indexOf('function renderMemberControls()'));
+  vm.runInContext(bootstrap + render, context);
+  await context.bootstrapData(0, Promise.resolve());
+  expect(context.window.dispatchEvent.mock.calls.map(([event]) => event.type)).toEqual(['familycontextchange']);
   expect(context.renderCalendar).toHaveBeenCalledOnce();
-  expect(context.renderGrowth).not.toHaveBeenCalled();
+  expect(context.renderAgenda).toHaveBeenCalledOnce();
+  expect(context.renderUpcomingEvents).toHaveBeenCalledOnce();
+  expect(context.renderGrowth).toHaveBeenCalledTimes(view === 'growth' ? 1 : 0);
+  expect(calendarFilters).toEqual([['', '', '', '']]);
 });
 
 test('partial list render binds the same per-image photo recovery as a full render', () => {

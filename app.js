@@ -424,6 +424,10 @@ async function bootstrapData(attempt = 0, displayReady = null) {
   if (!isCurrentBootstrap(requestId, sessionKey)) return false;
   selectInitialBaby();
   validateCareTimerContext();
+  state.calendarMember = "";
+  state.growthCategory = "";
+  state.growthFrom = "";
+  state.growthTo = "";
   render();
   updateAuthGate();
   state.authTransitionPending = false;
@@ -1059,11 +1063,6 @@ function bindUi() {
   $("#growthResetFilters").addEventListener("click", () => {
     state.growthFilter = "all"; state.growthCategory = ""; state.growthFrom = ""; state.growthTo = ""; renderGrowthFilters(); renderGrowthList();
   });
-  window.addEventListener("familycontextchange", () => {
-    state.calendarMember = ""; state.growthCategory = ""; state.growthFrom = ""; state.growthTo = "";
-    renderCalendar(); renderAgenda(); renderUpcomingEvents();
-    if (state.activeView === "growth") renderGrowth();
-  });
   $("#growthSummaryPeriod").addEventListener("click", changeGrowthSummaryPeriod);
   $("#careTimerStarts").addEventListener("click", startCareTimerFromEvent);
   $("#careTimerStop").addEventListener("click", stopCareTimer);
@@ -1214,11 +1213,17 @@ function publicHolidayEvents() {
 }
 
 function calendarWeekSegments(gridStart) {
+  const gridEnd = new Date(gridStart);
+  gridEnd.setDate(gridStart.getDate() + 41);
+  const first = dateKey(gridStart), last = dateKey(gridEnd);
+  const inGrid = event => event.date <= last && (event.endDate || event.date) >= first;
+  const events = state.events.filter(event => (!state.calendarMember || event.member === state.calendarMember) && inGrid(event));
+  events.push(...publicHolidayEvents().filter(inGrid));
   return Array.from({ length: 6 }, (_, weekIndex) => {
     const weekStart = new Date(gridStart); weekStart.setDate(gridStart.getDate() + weekIndex * 7);
     const weekEnd = new Date(weekStart); weekEnd.setDate(weekStart.getDate() + 6);
     const weekStartKey = dateKey(weekStart); const weekEndKey = dateKey(weekEnd);
-    const segments = [...state.events.filter((event) => !state.calendarMember || event.member === state.calendarMember), ...publicHolidayEvents()]
+    const segments = events
       .filter((event) => event.date <= weekEndKey && (event.endDate || event.date) >= weekStartKey)
       .map((event) => {
         const startKey = event.date < weekStartKey ? weekStartKey : event.date;
@@ -1268,29 +1273,36 @@ function renderCalendar() {
   const listOpen = state.calendarLayout === "list";
   $("#calendarMonthView").hidden = listOpen; $("#calendarMonthListView").hidden = !listOpen;
   $("#calendarViewControls").querySelectorAll("[data-calendar-layout]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.calendarLayout === state.calendarLayout)));
-  renderCalendarMonthList();
-  const first = new Date(year, month, 1); const start = new Date(year, month, 1 - first.getDay());
   const grid = $("#calendarGrid"); grid.innerHTML = "";
+  if (listOpen) {
+    renderCalendarMonthList();
+    return;
+  }
+  $("#calendarMonthList").replaceChildren();
+  $("#calendarMonthCount").textContent = "";
+  const first = new Date(year, month, 1); const start = new Date(year, month, 1 - first.getDay());
   const weekSegments = calendarWeekSegments(start);
-  const hiddenByDate = new Map();
-  weekSegments.forEach((segments, weekIndex) => segments.filter((segment) => segment.lane >= MAX_CALENDAR_EVENT_LANES).forEach((segment) => {
+  const eventCounts = Array(42).fill(0);
+  const overflowCounts = Array(42).fill(0);
+  weekSegments.forEach((segments, weekIndex) => segments.forEach((segment) => {
     for (let column = segment.startColumn; column < segment.endColumn; column++) {
-      const day = new Date(start); day.setDate(start.getDate() + weekIndex * 7 + column - 1);
-      const key = dateKey(day); hiddenByDate.set(key, (hiddenByDate.get(key) || 0) + 1);
+      const offset = weekIndex * 7 + column - 1;
+      if (!segment.event.isPublicHoliday) eventCounts[offset]++;
+      if (segment.lane >= MAX_CALENDAR_EVENT_LANES) overflowCounts[offset]++;
     }
   }));
+  const today = dateKey(new Date());
   for (let i = 0; i < 42; i++) {
     const day = new Date(start); day.setDate(start.getDate() + i); const key = dateKey(day);
-    const dayEvents = state.events.filter((event) => (!state.calendarMember || event.member === state.calendarMember) && eventOccursOn(event, key));
     const holiday = publicHolidayEvent(key);
     const button = document.createElement("button"); button.className = "calendar-day";
     button.style.gridColumn = String((i % 7) + 1); button.style.gridRow = String(Math.floor(i / 7) + 1);
     if (day.getMonth() !== month) button.classList.add("outside");
     if (key === state.selectedDate) button.classList.add("selected");
-    if (key === dateKey(new Date())) button.classList.add("today");
+    if (key === today) button.classList.add("today");
     if (holiday) button.classList.add("public-holiday-day");
     button.dataset.date = key;
-    button.setAttribute("aria-label", `${day.getMonth() + 1}월 ${day.getDate()}일${holiday ? `, ${holiday.title}` : ""}, 일정 ${dayEvents.length}개. 한 번 누르면 일정 확인, 두 번 누르면 새 일정`);
+    button.setAttribute("aria-label", `${day.getMonth() + 1}월 ${day.getDate()}일${holiday ? `, ${holiday.title}` : ""}, 일정 ${eventCounts[i]}개. 한 번 누르면 일정 확인, 두 번 누르면 새 일정`);
     button.innerHTML = `<span class="day-number">${day.getDate()}</span>`;
     button.addEventListener("click", () => {
       if (Date.now() < suppressCalendarClickUntil) return;
@@ -1304,9 +1316,8 @@ function renderCalendar() {
     });
     grid.appendChild(button);
   }
-  hiddenByDate.forEach((count, key) => {
-    const offset = dayDistance(dateKey(start), key);
-    if (offset < 0 || offset >= 42) return;
+  overflowCounts.forEach((count, offset) => {
+    if (!count) return;
     const badge = document.createElement("span"); badge.className = "calendar-overflow-badge";
     badge.style.cssText = `grid-column:${(offset % 7) + 1};grid-row:${Math.floor(offset / 7) + 1};--event-top:${34 + MAX_CALENDAR_EVENT_LANES * 18}px`;
     badge.textContent = `+${count}`; grid.appendChild(badge);
