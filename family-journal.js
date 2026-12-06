@@ -16,7 +16,11 @@
     for(const entry of selected) {
       const day = byDate.get(entry.date); day.recordCount++;
       const feedingType = growthCareType(entry);
-      if(['formula','pumped'].includes(feedingType) && number(entry.feedingMl)!==null) {day.feedingMl=(day.feedingMl??0)+Number(entry.feedingMl);day.feedingCount++;}
+      const volume = number(entry.feedingMl);
+      if (volume !== null && (feedingType === 'formula' || feedingType === 'pumped')) {
+        day.feedingCount++;
+        if (feedingType === 'formula') day.feedingMl = (day.feedingMl ?? 0) + volume;
+      }
       if(feedingType==='breast' && number(entry.feedingMinutes)!==null) day.breastMinutes=(day.breastMinutes??0)+Number(entry.feedingMinutes);
       if(number(entry.temperature)!==null) day.temperature=Math.max(day.temperature??-Infinity,Number(entry.temperature));
       if(entry.category==='기저귀') day.diaperCount++;
@@ -37,7 +41,7 @@
     const measurements=summary.measurements.map(({key,entry})=>{const labels={weight:['몸무게','kg'],height:['키','cm'],head:['머리둘레','cm']};return `<li><span>${labels[key][0]}</span><strong>${entry?escape(entry[key]):'미기록'} ${entry?labels[key][1]:''}</strong><small>${entry?escape(entry.date):'선택 기간 내 기록 없음'}</small></li>`;}).join('');
     return `<article class="visit-paper"><header><p class="journal-eyebrow">CARE NOTES</p><h2>${escape(baby.name)}의 진료 준비</h2><p>${escape(from)} — ${escape(to)} · 생일 ${escape(baby.birthDate||'미등록')}</p></header>
     <div class="journal-metrics">${metric('기록일',summary.days.filter(d=>d.recordCount>0).length,` / ${summary.days.length}일`)}${metric('수유량 평균',amount('feedingMl'),' ml')}${metric('수면 평균',amount('sleepMinutes'),' 분')}${metric('기록된 최고 체온',peak.length?Math.max(...peak):'—',peak.length?' °C':'')}</div>
-    <p class="journal-caption">평균은 해당 항목이 기록된 날짜 기준입니다. 모유 수유량은 추정하지 않으며, 미기록은 0으로 계산하지 않습니다.</p>
+    <p class="journal-caption">수유량은 분유 기준이며 직수는 시간으로 표시합니다. 평균은 해당 항목을 기록한 날짜로 계산하며 미기록일은 제외합니다.</p>
     <h3>기간 내 최근 성장 측정</h3><ul class="visit-measurements">${measurements}</ul>
     <h3>날짜별 기록</h3><div class="visit-table-scroll"><table><thead><tr><th>날짜</th><th>수유량</th><th>수유 시간</th><th>수면</th><th>최고 체온</th><th>기저귀</th></tr></thead><tbody>${summary.days.map(d=>`<tr><th>${escape(d.date.slice(5))}</th><td><span class="visit-bar" style="--bar:${Math.round((d.feedingMl||0)/maxMl*100)}%">${d.feedingMl===null?'—':`${d.feedingMl} ml`}</span></td><td>${d.breastMinutes===null?'—':`${d.breastMinutes}분`}</td><td>${d.sleepMinutes===null?'—':`${Math.round(d.sleepMinutes)}분`}</td><td>${d.temperature===null?'—':`${d.temperature}°C`}</td><td>${d.diaperCount||'—'}</td></tr>`).join('')}</tbody></table></div>
     <h3>건강 기록 · 메모</h3>${summary.health.length?`<ul class="visit-health">${summary.health.map(e=>`<li><time>${escape(e.date)} ${escape(e.time)}</time><strong>${escape(e.title)}</strong><p>${escape(e.note||'메모 없음')}</p></li>`).join('')}</ul>`:'<p class="journal-caption">선택 기간에 기록된 건강 메모가 없습니다.</p>'}

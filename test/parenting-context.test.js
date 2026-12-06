@@ -20,7 +20,7 @@ test('uses the selected child and Korean calendar date, excluding future records
   expect(summary).toContain('6.2kg · 2026-10-10 측정 (8일 전)');
   expect(summary).toContain('머리둘레: 측정 기록 없음');
   expect(summary).toContain('최근 두 수유 기록 간격: 40분');
-  expect(summary).toContain('2026-10-18 오늘 진행 중: 수유 기록 1회, 분유·유축 100mL');
+  expect(summary).toContain('2026-10-18 오늘 진행 중: 수유 기록 1회, 분유 100mL');
   expect(summary).toContain('대변 1회, 소변 1회');
   expect(summary).toContain('직수 1회·20분');
   for (const excluded of ['9.9', '8.8', '비공개', '2026-07-10', '23:30 (대변)']) expect(summary).not.toContain(excluded);
@@ -29,4 +29,9 @@ test('absent or invalid birth dates and missing logs are not treated as normal h
   expect(summarize({ babies: [{ id: 'one', birthDate: '2026-02-31' }], growthEntries: [] }, 'one', now)).toContain('생후 일수: 생일 미기록');
   expect(summarize({ babies: [{ id: 'one' }], growthEntries: [] }, 'one', now)).toContain('2026-10-18: 기록 없음');
   expect(summarize(state, 'unknown', now)).toContain('선택된 아이가 없어요');
+});
+test('reports pumped milk separately from the daily formula amount', () => {
+  const pumped = { babyId: 'one', category: '수유·이유식', date: '2026-10-18', feedingType: '유축모유', feedingMl: 70 };
+  const summary = summarize({ ...state, growthEntries: [...state.growthEntries, pumped] }, 'one', now);
+  expect(summary).toContain('수유 기록 2회, 분유 100mL (양 미기록 0회), 유축 별도 70mL');
 });

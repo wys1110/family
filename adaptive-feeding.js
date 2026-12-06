@@ -128,9 +128,21 @@
     wrap = document.createElement("div");
     wrap.id = "feedingQuickTabs";
     wrap.className = "feeding-quick-tabs-wrap";
-    wrap.innerHTML = `<div class="feeding-quick-tabs">${sourceOrder.map((key) => `<button type="button" data-feeding-source="${key}">${SOURCES[key].label}</button>`).join("")}</div><div id="feedingQuickMeta" class="feeding-quick-meta"></div>`;
+    wrap.innerHTML = `<div class="feeding-quick-tabs">${sourceOrder.map((key) => `<button type="button" data-feeding-source="${key}">${SOURCES[key].label}</button>`).join("")}</div>
+      <div class="feeding-entry-shortcuts">
+        <button type="button" data-feeding-entry="solid">이유식</button>
+        <button type="button" data-feeding-entry="medicine">약</button>
+      </div><div id="feedingQuickMeta" class="feeding-quick-meta"></div>`;
     grid.before(wrap);
     wrap.addEventListener("click", (event) => {
+      const entry = event.target.closest("[data-feeding-entry]");
+      if (entry) {
+        if (quickGrowthSaveInProgress) return;
+        document.querySelector("#quickLogDialog").close();
+        const kind = entry.dataset.feedingEntry;
+        openGrowthDialog(null, kind === "solid" ? "수유·이유식" : "건강·병원", kind);
+        return;
+      }
       const button = event.target.closest("[data-feeding-source]");
       const adjust = event.target.closest("[data-feeding-adjust]");
       if (button) { setSource(button.dataset.feedingSource); renderQuick(); }

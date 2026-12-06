@@ -38,8 +38,9 @@ function careDurationSector(start, duration) {
     if (entry.category === "수유·이유식") {
       const feedingType = String(entry.feedingType || "").trim();
       const title = String(entry.title || "");
+      if (feedingType === "유축모유" || title.includes("유축")) return "pumped";
+      if (feedingType === "이유식" || title.includes("이유식")) return "solid";
       if (feedingType === "모유" || title.includes("모유")) return "breast";
-      if (["젖병", "분유"].includes(feedingType) || title.includes("분유") || Number(entry.feedingMl) > 0) return "formula";
       return "formula";
     }
     if (entry.category === "수면") return "sleep";
@@ -176,7 +177,7 @@ function careDurationSector(start, duration) {
     }).join("");
     const feedingMetric = (type, label, value, unit) => `<article class="${type}"><span><i aria-hidden="true"></i>${label}</span><strong>${value}<small>${unit}</small></strong></article>`;
     const otherMetric = (type, label, value) => `<span class="${type}"><i aria-hidden="true"></i>${label} ${value}</span>`;
-    const total = ml(formulaMl + pumpedMl);
+    const total = ml(formulaMl);
     const totalSize = total.length > 7 ? 28 : total.length > 5 ? 36 : 44;
     const currentTimeMarker = carePatternDate === today ? careCurrentTimeMarker(new Date()) : "";
     document.querySelector("#carePatternContent").innerHTML = `
@@ -190,7 +191,7 @@ function careDurationSector(start, duration) {
             <svg class="care-band-period" x="169" y="97" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle class="care-band-period-background" cx="12" cy="12" r="12"></circle><path class="care-band-period-fill" d="M20 15A9 9 0 0 1 9 4 9 9 0 1 0 20 15Z"></path></svg>
             <svg class="care-band-period" x="169" y="241" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle class="care-band-period-background" cx="12" cy="12" r="12"></circle><circle class="care-band-period-fill" cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"></path></svg>
             <text class="care-band-hour" x="180" y="37" text-anchor="middle">00</text><text class="care-band-hour" x="327" y="185" text-anchor="middle">06</text><text class="care-band-hour" x="180" y="330" text-anchor="middle">12</text><text class="care-band-hour" x="33" y="185" text-anchor="middle">18</text>
-            <text class="care-band-caption" x="180" y="154" text-anchor="middle">분유 + 유축</text><text class="care-band-total" x="180" y="201" text-anchor="middle" style="font-size:${totalSize}px">${total}<tspan class="care-band-unit" dx="4">mL</tspan></text>
+            <text class="care-band-caption" x="180" y="154" text-anchor="middle">분유 수유량</text><text class="care-band-total" x="180" y="201" text-anchor="middle" style="font-size:${totalSize}px">${total}<tspan class="care-band-unit" dx="4">mL</tspan></text>
           </svg>
         </div>
         ${overflowMarkers.length ? `<ul class="care-band-guide" aria-label="시계에 다 담지 못한 기록">${overflowMarkers.join("")}</ul>` : ""}

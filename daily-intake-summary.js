@@ -28,7 +28,6 @@
     return {
       formulaMl,
       pumpedMl,
-      bottleMl: formulaMl + pumpedMl,
       formulaCount: formula.length,
       pumpedCount: pumped.length,
       breastMinutes: sum(breast, "feedingMinutes"),
@@ -61,14 +60,14 @@
           <div>
             <strong>${dateContext} 수유 합계</strong>
           </div>
-          <p><b>${formatMl(totals.bottleMl)}</b><span>mL</span></p>
+          <p><b>${formatMl(totals.formulaMl)}</b><span>mL</span></p>
         </header>
         <div class="daily-intake-breakdown">
           ${metric("분유", `${formatMl(totals.formulaMl)}mL`, totals.formulaCount, "formula")}
           ${metric("유축", `${formatMl(totals.pumpedMl)}mL`, totals.pumpedCount, "pumped")}
           ${metric("직수", directValue, totals.breastCount, "breast")}
         </div>
-        <small class="daily-intake-note">총 mL는 분유와 유축모유 합계예요. 직수는 수유 시간으로 표시합니다.</small>
+        <small class="daily-intake-note">수유량은 분유 기준이에요. 유축량과 직수 시간은 따로 표시해요.</small>
       </section>`);
   }
 

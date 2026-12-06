@@ -67,7 +67,6 @@
       feedings,
       formulaMl,
       pumpedMl,
-      bottleMl: formulaMl + pumpedMl,
       breastMinutes,
       solidMl,
       sleep,
@@ -93,7 +92,7 @@
     return `
       <article class="weekly-care-metric feed">
         <div class="weekly-care-metric-heading"><span>수유 합계</span><em>총 ${totals.feedings.length}회</em></div>
-        <strong>${formatMl(totals.bottleMl)}<small>mL</small></strong>
+        <strong>${formatMl(totals.formulaMl)}<small>mL</small></strong>
         <div class="weekly-care-details">
           <span>분유 ${formatMl(totals.formulaMl)}mL</span>
           <span>유축 ${formatMl(totals.pumpedMl)}mL</span>
@@ -252,7 +251,7 @@
           <time>${formatRange(totals.start, totals.end)}</time>
         </header>
         <div class="weekly-care-metric-grid ${cards.length === 1 ? "single" : ""}">${cards.join("")}</div>
-        ${cards.includes(feedCard(totals)) ? '<p class="weekly-care-note">분유·유축·이유식은 mL, 모유는 수유 시간으로 표시해요.</p>' : ""}
+        ${cards.includes(feedCard(totals)) ? '<p class="weekly-care-note">수유량은 분유 기준이에요. 유축량·이유식 양과 직수 시간은 따로 표시해요.</p>' : ""}
       </section>
       ${weeklyTrendChart(totals)}`);
   }
