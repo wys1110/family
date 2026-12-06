@@ -153,6 +153,10 @@
   gap: 8px;
 }
 
+#quickLogDialog.feeding-quick-active .solid-food-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 #quickLogDialog.feeding-quick-active .direct-side-options button {
   min-height: 62px;
   border: 1px solid var(--sheet-border);

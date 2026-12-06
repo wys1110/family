@@ -34,7 +34,7 @@ function harness() {
   vm.runInContext(section("function quickPresets(", "function openGrowthQuick("), context);
   vm.runInContext(`${adaptive.slice(0, adaptive.indexOf("  const baseTodaySummary"))}
     globalThis.quickState = { directPreset, bottlePreset, updateDirectMinutes, updateEntryDraft, renderQuick,
-      selectSide(side) { directSide = side; renderQuick(); }, setSource,
+      selectSide(side) { directSide = side; renderQuick(); }, setSource, selectSolidFood, updateVolume,
     };
   })();`, context);
   vm.runInContext(section("function openGrowthDialog(", "function syncGrowthFields("), context);
@@ -107,32 +107,82 @@ test("meal and medication shortcuts preselect a fresh record without carrying ov
   expect(Number(node("#growthFeedingMinutes").value)).toBe(10);
 });
 
-test.each([
-  ["solid", "쌀미음", "30g", null, "수유·이유식"],
-  ["solid", "쌀미음", "40mL", 40, "수유·이유식"],
-  ["medicine", "약 이름", "반 포", null, "건강·병원"],
-])("inline %s accepts a unit and keeps the same detail when saved or opened for editing", async (kind, name, portion, ml, category) => {
+test("solid food saves the default porridge and quantity immediately", async () => {
+  const { context } = harness();
+  context.quickState.setSource("solid");
+  context.openGrowthQuick("수유·이유식");
+  await context.saveGrowthPresetFromEvent({ target: { closest: () => ({ dataset: { presetIndex: "0" } }) } });
+  expect(context.state.growthEntries).toHaveLength(1);
+  expect(context.state.growthEntries[0]).toMatchObject({
+    title: "미음", feedingType: "이유식", category: "수유·이유식",
+    feedingMl: 100, feedingMinutes: null, note: "미음 · 100cc",
+  });
+});
+
+test("solid food selection and volume survive switching tabs and save through the growth record handler", async () => {
+  const { context, node } = harness();
+  const { setSource, selectSolidFood, updateVolume, renderQuick } = context.quickState;
+  setSource("solid");
+  context.openGrowthQuick("수유·이유식");
+  selectSolidFood("소고기 쌀죽");
+  updateVolume(-10);
+  expect(context.activeQuickPresets[0].feedingMl).toBe(90);
+  updateVolume(10);
+  updateVolume(10);
+  setSource("formula");
+  renderQuick();
+  expect(context.activeQuickPresets[0].feedingMl).toBe(100);
+  setSource("solid");
+  renderQuick();
+  const draft = context.activeQuickPresets[0];
+  expect(draft).toMatchObject({ title: "소고기 쌀죽", feedingMl: 110, recordNote: "소고기 쌀죽 · 110cc" });
+  context.openGrowthDialog(null, "수유·이유식", "solid", draft);
+  expect(node("#growthEntryTitle").value).toBe("소고기 쌀죽");
+  expect(node("#growthFeedingMl").value).toBe(110);
+  expect(node("#growthNote").value).toBe("소고기 쌀죽 · 110cc");
+  expect(node("#growthFeedingMinutes").value).toBe("");
+  await context.saveGrowthPresetFromEvent({ target: { closest: () => ({ dataset: { presetIndex: "0" } }) } });
+  expect(context.state.growthEntries.at(-1)).toMatchObject({
+    category: "수유·이유식", feedingType: "이유식", title: "소고기 쌀죽",
+    feedingMl: 110, feedingMinutes: null, note: "소고기 쌀죽 · 110cc",
+  });
+  context.openGrowthQuick("수유·이유식");
+  expect(context.activeQuickPresets[0]).toMatchObject({ title: "미음", feedingMl: 100 });
+});
+
+test("editing a past solid food record preserves its free-text food and original units", () => {
+  const { context, node } = harness();
+  const entry = Object.freeze({
+    id: "old-solid", category: "수유·이유식", feedingType: "이유식", title: "이유식 기록",
+    date: "2000-01-01", time: "12:30", feedingMl: null, note: "감자 퓌레 · 30g",
+  });
+  context.openGrowthDialog(entry);
+  expect(node("#growthEntryTitle").value).toBe("이유식 기록");
+  expect(node("#growthNote").value).toBe("감자 퓌레 · 30g");
+  expect(node("#growthFeedingMl").value).toBe("");
+});
+
+test("medication requires a name and a dose with units and saves both fields", async () => {
   const { context, node } = harness();
   const submit = node("#quickPresetGrid .feeding-save-button");
-  context.quickState.setSource(kind);
+  context.quickState.setSource("medicine");
   context.openGrowthQuick("수유·이유식");
   expect(submit.disabled).toBe(true);
-  node("#feedingQuickName").value = name;
+  node("#feedingQuickName").value = "약 이름";
   node("#feedingQuickPortion").value = "30";
   context.quickState.updateEntryDraft();
   expect(submit.disabled).toBe(true);
-  node("#feedingQuickPortion").value = portion;
+  node("#feedingQuickPortion").value = "반 포";
   context.quickState.updateEntryDraft();
   expect(submit.disabled).toBe(false);
-  const draft = context.activeQuickPresets[0];
-  context.openGrowthDialog(null, category, kind, draft);
-  expect(node("#growthNote").value).toBe(`${name} · ${portion}`);
+  context.openGrowthDialog(null, "건강·병원", "medicine", context.activeQuickPresets[0]);
+  expect(node("#growthNote").value).toBe("약 이름 · 반 포");
   expect(node("#growthFeedingMinutes").value).toBe("");
   submit.dataset = { presetIndex: "0" };
   await context.saveGrowthPresetFromEvent({ target: { closest: () => submit } });
   expect(context.state.growthEntries.at(-1)).toMatchObject({
-    category, title: kind === "solid" ? "이유식 기록" : "약 복용 기록",
-    feedingMl: ml, note: `${name} · ${portion}`, feedingMinutes: null,
+    category: "건강·병원", title: "약 복용 기록", feedingMl: null,
+    note: "약 이름 · 반 포", feedingMinutes: null,
   });
   context.openGrowthQuick("수유·이유식");
   expect(node("#feedingQuickName").value).toBe("");
