@@ -650,7 +650,7 @@ function fromBabyRemote(row) { return { id: row.id, name: row.name, birthDate: r
 function toBabyRemote(baby) { return { id: baby.id, household_id: state.household.id, name: baby.name, birth_date: baby.birthDate, birth_time: baby.birthTime || null, sex: baby.sex || null, birth_weight_kg: baby.birthWeight || null, birth_height_cm: baby.birthHeight || null, created_by: state.session.user.id }; }
 function fromGrowthRemote(row) {
   return {
-    id: row.id, babyId: row.baby_id || null, title: row.title, date: row.entry_date, time: row.entry_time?.slice(0, 5) || "", category: row.category,
+    id: row.id, babyId: row.baby_id || null, createdAt: row.created_at, title: row.title, date: row.entry_date, time: row.entry_time?.slice(0, 5) || "", category: row.category,
     height: row.height_cm, weight: row.weight_kg, head: row.head_cm, feedingMl: row.feeding_ml,
     feedingType: row.feeding_type || "", feedingSide: row.feeding_side || "", feedingMinutes: row.feeding_minutes,
     sleepMinutes: row.sleep_minutes, temperature: row.temperature_c, diaperKind: row.diaper_kind || "",
@@ -2667,7 +2667,7 @@ async function saveGrowthPresetFromEvent(event) {
   controls.forEach(({ control }) => { control.disabled = true; });
   const now = new Date();
   const entry = {
-    id: uid(), babyId: state.activeBabyId, title: preset.title, date: dateKey(now), time: now.toTimeString().slice(0, 5), category: activeQuickCategory,
+    id: uid(), babyId: state.activeBabyId, createdAt: now.toISOString(), title: preset.title, date: dateKey(now), time: now.toTimeString().slice(0, 5), category: activeQuickCategory,
     height: null, weight: null, head: null, feedingMl: preset.feedingMl || null, feedingType: preset.feedingType || "", feedingSide: preset.feedingSide || "", feedingMinutes: preset.feedingMinutes || null,
     sleepMinutes: preset.sleepMinutes || null, temperature: preset.temperature || null, diaperKind: preset.diaperKind || "", note: preset.recordNote || "", photoPaths: [], photoUrls: [],
   };
@@ -2990,8 +2990,9 @@ async function saveGrowthEntry(event) {
     const category = $("#growthCategory").value;
     const symptom = category === "건강·병원" ? $("#growthSymptom").value : "";
     const solid = category === "수유·이유식" && $("#growthFeedingType").value === "이유식";
+    const existing = state.growthEntries.find((item) => item.id === $("#growthId").value);
     const entry = {
-    id: $("#growthId").value || uid(), babyId: state.growthEntries.find((item) => item.id === $("#growthId").value)?.babyId || state.activeBabyId, title: $("#growthEntryTitle").value.trim() || (symptom ? `${symptom} 기록` : solid ? "이유식 기록" : defaultGrowthTitle(category)),
+    id: $("#growthId").value || uid(), babyId: existing?.babyId || state.activeBabyId, createdAt: existing ? existing.createdAt : new Date().toISOString(), title: $("#growthEntryTitle").value.trim() || (symptom ? `${symptom} 기록` : solid ? "이유식 기록" : defaultGrowthTitle(category)),
     date: $("#growthDate").value, time: $("#growthTime").value, category,
     height: category === "성장" ? numberOrNull($("#growthHeight").value) : null,
     weight: category === "성장" ? numberOrNull($("#growthWeight").value) : null,

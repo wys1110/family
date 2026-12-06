@@ -5,7 +5,7 @@
     pumped: { hint: "유축모유는 수유량 합계에서 따로 기록해요.", label: "유축모유", title: "유축모유 수유", type: "유축모유" },
     formula: { hint: "아기가 실제로 먹은 분유량을 기록하세요.", label: "분유", title: "분유 수유", type: "분유" },
     solid: { hint: "음식을 고르고 실제로 먹은 양을 조절하세요.", label: "이유식", title: "이유식 기록", type: "이유식" },
-    medicine: { hint: "약 이름과 실제 먹인 양을 단위와 함께 적어주세요.", label: "약", title: "약 복용 기록", type: "" },
+    medicine: { hint: "최근 약을 고르거나 약 이름을 입력하세요.", label: "약", title: "약 복용 기록", type: "" },
   };
   const sourceOrder = Object.keys(SOURCES);
   const careKinds = ["formula", "pumped", "breast", "solid", "sleep", "diaper", "health"];
@@ -145,29 +145,83 @@
       }];
     }
     if (kind === "medicine") {
-      const { name = "", portion = "" } = medicineDraft;
+      const name = (medicineDraft.name || "").trim();
+      const portion = (medicineDraft.portion || "").trim();
+      const shownDose = doseHasNoUnit(portion) ? `${portion} (단위 미입력)` : portion;
+      const title = `약 복용 · ${name}`;
       return [{
-        kind, label: SOURCES[kind].label, title: SOURCES[kind].title, feedingType: "",
-        recordNote: [name.trim(), portion.trim()].filter(Boolean).join(" · "),
+        kind, label: name || SOURCES[kind].label,
+        title: name && Array.from(title).length <= 60 ? title : SOURCES[kind].title, feedingType: "",
+        recordNote: [name && `약 이름: ${name}`, shownDose && `먹인 양: ${shownDose}`].filter(Boolean).join("\n"),
       }];
     }
     return [bottlePreset(kind)];
   }
-  function updateEntryDraft() {
-    const name = document.querySelector("#feedingQuickName");
-    const portion = document.querySelector("#feedingQuickPortion");
-    medicineDraft = { name: name.value, portion: portion.value };
-    activeQuickPresets = presets(source);
-    // Keep the medication unit the caregiver entered with the dose.
-    const missingUnit = /^[\d.,\s/+−-]+$/.test(portion.value.trim());
-    document.querySelector("#quickPresetGrid .feeding-save-button").disabled =
-      !name.value.trim() || !portion.value.trim() || missingUnit;
+  function doseHasNoUnit(dose) {
+    return /^[0-9.,\s/⁄+−–~-]+$/.test(dose.normalize("NFKC"));
   }
+
+  function recordedMedicineName(entry) {
+    if (entry.category !== "건강·병원") return "";
+    const title = String(entry.title || "");
+    const note = String(entry.note || "").trim();
+    if (title !== SOURCES.medicine.title && !title.startsWith("약 복용 · ")) return "";
+    const firstLine = note.split("\n", 1)[0];
+    if (firstLine.startsWith("약 이름: ")) return firstLine.slice("약 이름: ".length).trim();
+    if (title.startsWith("약 복용 · ")) return title.slice("약 복용 · ".length).trim();
+    // Older quick records stored both fields in the note as “name · portion”.
+    const separator = firstLine.indexOf(" · ");
+    return separator > 0 ? firstLine.slice(0, separator).trim() : "";
+  }
+
+  function recentMedicineNames() {
+    if (state.authTransitionPending || (state.supabase && (!state.session?.user?.id || !state.household?.id))) return [];
+    const records = entries().filter((entry) => entry.category === "건강·병원").reverse();
+    const stamp = (entry) => Date.parse(entry.createdAt || `${entry.date}T${entry.time || "00:00"}`) || 0;
+    records.sort((a, b) => stamp(b) - stamp(a));
+    const seen = new Set(), names = [];
+    for (const entry of records) {
+      const name = recordedMedicineName(entry);
+      const key = name.normalize("NFKC").replace(/\s+/g, " ").toLowerCase();
+      if (!key || name.length > 100 || seen.has(key)) continue;
+      seen.add(key);
+      names.push(name);
+      if (names.length === 5) break;
+    }
+    return names;
+  }
+
+  function selectRecentMedicine(name) {
+    if (source !== "medicine") return;
+    const field = document.querySelector("#feedingQuickName");
+    if (field.value.trim() !== name) document.querySelector("#feedingQuickPortion").value = "";
+    field.value = name;
+    updateEntryDraft();
+  }
+
+  function updateEntryDraft() {
+    const name = document.querySelector("#feedingQuickName").value;
+    const portion = document.querySelector("#feedingQuickPortion").value;
+    medicineDraft = { name, portion };
+    activeQuickPresets = presets(source);
+    const button = document.querySelector("#quickPresetGrid .feeding-save-button");
+    button.disabled = !name.trim();
+    document.querySelector("#medicineSaveHint").textContent = !name.trim() ? "약 이름을 입력하거나 최근 약을 고르세요"
+      : doseHasNoUnit(portion.trim()) ? "단위 미입력으로 저장" : "현재 시간으로 바로 저장";
+    document.querySelectorAll("[data-recent-medicine]").forEach((item) => {
+      item.setAttribute("aria-pressed", String(item.dataset.recentMedicine === name.trim()));
+    });
+  }
+
   function renderMedicineForm(grid) {
-    grid.innerHTML = `<div class="feeding-inputs"><div class="feeding-entry-fields">
+    const names = recentMedicineNames();
+    const recents = names.length ? `<div class="recent-medicines" role="group" aria-label="최근 기록한 약">
+      <span>최근 기록한 약</span><div>${names.map((name) => `<button type="button" data-recent-medicine="${escapeHtml(name)}" aria-pressed="false">${escapeHtml(name)}</button>`).join("")}</div>
+    </div>` : "";
+    grid.innerHTML = `<div class="feeding-inputs">${recents}<div class="feeding-entry-fields">
       <label for="feedingQuickName">약 이름<input id="feedingQuickName" type="text" maxlength="100" autocomplete="off" placeholder="먹인 약 이름" required></label>
-      <label for="feedingQuickPortion">먹인 양<input id="feedingQuickPortion" type="text" maxlength="60" autocomplete="off" placeholder="실제 먹인 양과 단위" required></label>
-    </div></div><button type="button" class="feeding-save-button" data-preset-index="0" disabled><span><strong>약 복용 기록하기</strong><small>현재 시간으로 바로 저장</small></span></button>`;
+      <label for="feedingQuickPortion">먹인 양 (선택)<input id="feedingQuickPortion" type="text" maxlength="60" autocomplete="off" placeholder="예: 2 mL, 반 포"></label>
+    </div></div><button type="button" class="feeding-save-button" data-preset-index="0" disabled><span><strong>약 복용 기록하기</strong><small id="medicineSaveHint"></small></span></button>`;
     document.querySelector("#feedingQuickName").value = medicineDraft.name || "";
     document.querySelector("#feedingQuickPortion").value = medicineDraft.portion || "";
     updateEntryDraft();
@@ -231,6 +285,8 @@
     window.addEventListener("familybabychange", closeForContextChange);
     window.addEventListener("familycontextchange", closeForContextChange);
     grid.addEventListener("click", (event) => {
+      const recent = event.target.closest("[data-recent-medicine]");
+      if (recent && !quickGrowthSaveInProgress) selectRecentMedicine(recent.dataset.recentMedicine);
       const food = event.target.closest("[data-solid-food]");
       if (food) selectSolidFood(food.dataset.solidFood);
       const side = event.target.closest("[data-direct-side]");
