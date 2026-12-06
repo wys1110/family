@@ -10,6 +10,7 @@ const rendererEnd = source.indexOf("\n\n  renderWeeklyCarePattern", rendererStar
 const renderer = source.slice(rendererStart, rendererEnd);
 const app = readFileSync("app.js", "utf8");
 const pointHelper = app.slice(app.indexOf("function clockPoint("), app.indexOf("\n\nfunction renderDailyCareClock"));
+const medicationReader = app.slice(app.indexOf("function readGrowthMedication("), app.indexOf("\n\nfunction restoreGrowthPosition("));
 
 test("current time keeps an accessible time and only draws a guide and dot", () => {
   const context = {};
@@ -68,7 +69,7 @@ test("split care clock renders categorized markers and duration ranges at the ri
     activeBaby: () => null,
   };
   vm.createContext(context);
-  vm.runInContext(`${emojiHelper}\n${pointHelper}\n${splitType}\ngrowthCareType = splitCareType;\n${renderer}`, context);
+  vm.runInContext(`${medicationReader}\n${emojiHelper}\n${pointHelper}\n${splitType}\ngrowthCareType = splitCareType;\n${renderer}`, context);
   const entries = [
     { date: "2000-01-01", time: "00:00", category: "수유·이유식", feedingType: "젖병", feedingMl: 120, title: "분유" },
     { date: "2000-01-01", time: "06:00", category: "수유·이유식", feedingType: "모유", feedingMinutes: 18, title: "모유" },
@@ -103,7 +104,11 @@ test("split care clock renders categorized markers and duration ranges at the ri
     expect(minutesAway).toBeLessThanOrEqual(90);
   }
   expect(html).not.toMatch(/care-band-record-time|care-band-time-groups/);
-  expect(html).toContain('<output class="care-band-selection" aria-live="polite"></output>');
+  const center = html.match(/<button\b[^>]*\bclass="care-band-selection"[^>]*>/)?.[0];
+  expect(center).toMatch(/type="button"/);
+  expect(center).toMatch(/aria-haspopup="dialog"/);
+  expect(center).toMatch(/\bhidden\b/);
+  expect(center).not.toContain("data-care-entry-id");
   expect(html).not.toMatch(/care-band-(caption|total|unit)/);
   expect(html).toContain("<strong>120<small>mL</small></strong>");
   for (const symbol of ["🍼", "🧷", "🩺", "🤱"]) expect(html).toContain(`aria-hidden="true">${symbol}</text>`);
@@ -134,7 +139,7 @@ test("duration ranges cross midnight, cap at one day, and invalid durations rema
     activeBaby: () => null,
   };
   vm.createContext(context);
-  vm.runInContext(`${emojiHelper}\n${pointHelper}\n${splitType}\ngrowthCareType = splitCareType;\n${renderer}`, context);
+  vm.runInContext(`${medicationReader}\n${emojiHelper}\n${pointHelper}\n${splitType}\ngrowthCareType = splitCareType;\n${renderer}`, context);
   context.renderDailyCareClock([
     { date: "2000-01-01", time: "23:30", category: "수유·이유식", feedingType: "모유", feedingMinutes: 90 },
     { date: "2000-01-01", time: "02:00", category: "수유·이유식", feedingType: "모유", feedingMinutes: 1 },

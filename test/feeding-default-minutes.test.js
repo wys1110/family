@@ -35,6 +35,7 @@ function harness() {
   vm.runInContext(section("function escapeHtml(", "function validColor("), context);
   vm.runInContext(section("function activeBabyEntries(", "function renderBabyProfile("), context);
   vm.runInContext(section("function quickPresets(", "function openGrowthQuick("), context);
+  vm.runInContext(section("function readGrowthMedication(", "function restoreGrowthPosition("), context);
   vm.runInContext(`${adaptive.slice(0, adaptive.indexOf("  const baseTodaySummary"))}
     globalThis.quickState = { directPreset, bottlePreset, updateDirectMinutes, updateEntryDraft, renderQuick,
       recentMedicineNames, selectRecentMedicine,
@@ -226,7 +227,10 @@ test.each([
   expect(submit.disabled).toBe(false);
   const expectedNote = `약 이름: 합성약${shown ? "\n먹인 양: " + shown : ""}`;
   context.openGrowthDialog(null, "건강·병원", "medicine", context.activeQuickPresets[0]);
-  expect(node("#growthNote").value).toBe(expectedNote);
+  expect(node("#growthMedicationName").value).toBe("합성약");
+  expect(node("#growthMedicationPortion").value).toBe(portion);
+  expect(node("#growthNote").value).toBe("");
+  expect(node("#growthEntryTitle").value).toBe("");
   expect(node("#growthSymptom").value).toBe("약 복용");
   submit.dataset = { presetIndex: "0" };
   await context.saveGrowthPresetFromEvent({ target: { closest: () => submit } });
@@ -239,6 +243,19 @@ test.each([
   expect(node("#feedingQuickPortion").value).toBe("");
   expect(submit.disabled).toBe(true);
   expect(context.quickState.recentMedicineNames()).toEqual(["합성약"]);
+});
+
+test("medication details recover a renamed record and retain its note and amount", () => {
+  const { context, node } = harness();
+  context.openGrowthDialog({
+    id: "existing", category: "건강·병원", title: "이전에 바꾼 제목", time: "13:20",
+    note: "약 이름: 합성 설사약\n먹인 양: 1/2 (단위 미입력)\n이전 메모",
+  });
+  expect(node("#growthSymptom").value).toBe("약 복용");
+  expect(node("#growthMedicationName").value).toBe("합성 설사약");
+  expect(node("#growthMedicationPortion").value).toBe("1/2");
+  expect(node("#growthNote").value).toBe("이전 메모");
+  expect(node("#growthTime").value).toBe("13:20");
 });
 
 test("a long medicine name fits the database title limit and survives in recent medicines", async () => {

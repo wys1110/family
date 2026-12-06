@@ -6,7 +6,7 @@ const section = (a, b) => source.slice(source.indexOf(a), source.indexOf(b, sour
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 function harness() {
   const nodes = new Map();
-  const $ = key => { if (!nodes.has(key)) nodes.set(key, { value: '', close: vi.fn() }); return nodes.get(key); };
+  const $ = key => { if (!nodes.has(key)) nodes.set(key, { value: '', close: vi.fn(), focus: vi.fn() }); return nodes.get(key); };
   $('#growthCategory').value = '첫 순간'; $('#growthEntryTitle').value = 'old draft';
   $('#growthForm').querySelectorAll = () => [...nodes.values()].filter(n => 'value' in n);
   for (const key of ['Id', 'Symptom', 'Date', 'Time', 'Height', 'Weight', 'Head', 'FeedingMl', 'FeedingType', 'FeedingSide', 'FeedingMinutes', 'SleepMinutes', 'Temperature', 'DiaperKind', 'Note']) $(`#growth${key}`);
@@ -22,6 +22,7 @@ function harness() {
     restoreGrowthPosition: vi.fn(), console, window: { FAMILY_DATA: { photoStoragePaths: p => p, removeUnreferencedGrowthPhotos: vi.fn(async () => ({})) } },
   };
   vm.createContext(context);
+  vm.runInContext(section('function readGrowthMedication(', 'function restoreGrowthPosition('), context);
   vm.runInContext(section('function toGrowthRemote(', 'function selectInitialBaby('), context);
   vm.runInContext(section('async function saveGrowthEntry(', 'function numberOrNull('), context);
   return { context, $, upload, write, hydrate, upsert, remove, start: () => context.saveGrowthEntry({ preventDefault() {} }) };
@@ -67,4 +68,32 @@ test('a signed URL failure still completes the committed save without deleting i
   const pending = h.start(); h.upload.resolve(['uploaded']); await flush(); h.write.resolve({ error: null }); await pending;
   expect(h.context.state.growthEntries).toHaveLength(1); expect(h.remove).not.toHaveBeenCalled();
   expect(h.context.resetGrowthPhotoDraft).toHaveBeenCalledOnce();
+});
+
+test('editing a medication updates the same record, requires its name, and keeps a dose-like memo separate', async () => {
+  const h = harness();
+  const old = { id: 'old', babyId: 'baby', createdAt: '2026-07-01T00:00:00Z', category: '건강·병원',
+    title: '약 복용 기록', note: '합성 설사약 · 반 포' };
+  h.context.state.growthEntries = [old];
+  h.$('#growthId').value = old.id;
+  h.$('#growthCategory').value = old.category;
+  h.$('#growthSymptom').value = '약 복용';
+  h.$('#growthEntryTitle').value = '';
+  h.$('#growthMedicationName').value = ' ';
+  h.$('#growthMedicationPortion').value = '';
+  h.$('#growthNote').value = '먹인 양: 이전 메모에 있던 문구';
+  await h.start();
+  expect(h.upsert).not.toHaveBeenCalled();
+  expect(h.context.state.growthEntries).toEqual([old]);
+  expect(h.$('#growthMedicationName').focus).toHaveBeenCalledOnce();
+  h.$('#growthMedicationName').value = '합성 열약';
+  const pending = h.start();
+  h.upload.resolve([]); await flush();
+  expect(h.upsert.mock.calls[0][0]).toMatchObject({ id: old.id, title: '약 복용 · 합성 열약',
+    note: '약 이름: 합성 열약\n\n먹인 양: 이전 메모에 있던 문구' });
+  h.write.resolve({ error: null }); h.hydrate.resolve(); await pending;
+  expect(h.context.state.growthEntries).toHaveLength(1);
+  const edited = h.context.state.growthEntries[0];
+  expect(edited).toMatchObject({ id: old.id, createdAt: old.createdAt });
+  expect(h.context.readGrowthMedication(edited)).toEqual({ name: '합성 열약', portion: '', memo: h.$('#growthNote').value });
 });

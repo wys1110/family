@@ -13,6 +13,8 @@
       return ["수면", Number(entry.sleepMinutes) > 0 ? formatDuration(Number(entry.sleepMinutes)) : entry.title || "수면 기록"];
     }
     if (type === "health") {
+      const medication = readGrowthMedication(entry);
+      if (medication) return ["약", [medication.name, medication.portion].filter(Boolean).join(" · ") || "약 복용"];
       return ["건강", [entry.title || "건강 기록", Number(entry.temperature) > 0 ? `${Number(entry.temperature)}°C` : ""].filter(Boolean).join(" · ")];
     }
     return ["기저귀", entry.diaperKind || entry.title || "기저귀 기록"];
