@@ -103,6 +103,9 @@ test("split care clock renders categorized markers and duration ranges at the ri
     expect(minutesAway).toBeLessThanOrEqual(90);
   }
   expect(html).not.toMatch(/care-band-record-time|care-band-time-groups/);
+  expect(html).toContain('<output class="care-band-selection" aria-live="polite"></output>');
+  expect(html).not.toMatch(/care-band-(caption|total|unit)/);
+  expect(html).toContain("<strong>120<small>mL</small></strong>");
   for (const symbol of ["🍼", "🧷", "🩺", "🤱"]) expect(html).toContain(`aria-hidden="true">${symbol}</text>`);
   expect(html).toContain('aria-label="18:00 건강"');
   expect(html).toContain('aria-label="00:00 분유"');

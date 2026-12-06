@@ -129,8 +129,12 @@
     $('#growthView').append(profileTools);
     const filters = $('#growthRecordFilters');
     if (filters) { const details = document.createElement('details'); details.className = 'simple-record-filters'; const caption = document.createElement('summary'); caption.textContent = '종류·기간으로 찾기'; details.append(caption); filters.before(details); details.append(filters); }
-    const quickBlock = $('#careTimerCard .care-quick-block');
-    if (quickBlock) { const details = document.createElement('details'); details.className = 'simple-record-tools'; const caption = document.createElement('summary'); caption.textContent = '직수·건강·성장 등 모든 기록'; details.append(caption); quickBlock.before(details); details.append(quickBlock); }
+    // The dock still delegates to these original quick-record controls.
+    const timer = $('#careTimerCard');
+    for (const selector of ['.care-quick-block', '.compact-primary-actions']) {
+      const extra = timer?.querySelector(selector);
+      if (extra) extra.hidden = true;
+    }
 
     const status = button('돌봄 기록 보기', 'sleep'); status.className = 'simple-care-status'; status.addEventListener('click', () => navigate('growth'));
     const statusText = status.lastElementChild; $('#calendarView').prepend(status);
@@ -164,7 +168,6 @@
       syncCare();
     };
     new MutationObserver(syncNavigation).observe(originalNav, {subtree:true, childList:true, attributes:true, attributeFilter:['class','hidden','disabled']});
-    const timer = $('#careTimerCard');
     if (timer) new MutationObserver(syncCare).observe(timer, {subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:['hidden','disabled']});
     for (const event of ['familycontextchange','familybabychange']) window.addEventListener(event, syncNavigation);
     const descriptions = {white:'라벤더 바탕과 따뜻한 피치 포인트', black:'차분한 어둠과 부드러운 라벤더·피치'};
