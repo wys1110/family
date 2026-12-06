@@ -21,7 +21,12 @@
 
   const titleLabel = document.querySelector("#growthEntryTitle")?.closest("label");
   const categoryLabel = categorySelect.closest("label");
-  const noteLabel = document.querySelector("#growthNote")?.closest("label");
+  const note = document.querySelector("#growthNote");
+  const noteLabel = note.closest("label");
+  const noteCaption = document.querySelector("#growthNoteLabel");
+  const defaultNotePlaceholder = note.placeholder;
+  const feedingType = document.querySelector("#growthFeedingType");
+  const symptom = document.querySelector("#growthSymptom");
   const photoFieldset = form.querySelector(".photo-fieldset");
   const whenRow = form.querySelector(".growth-when-row");
 
@@ -53,26 +58,37 @@
   const setOptionalOpen = (open) => {
     dialog.classList.toggle("show-growth-optional", open);
     optionalToggle.setAttribute("aria-expanded", String(open));
-    optionalToggle.querySelector("span").textContent = open ? "메모·사진 닫기" : "메모·사진 추가";
+    const optionalFields = noteLabel.classList.contains("growth-optional-field") ? "메모·사진" : "사진";
+    optionalToggle.querySelector("span").textContent = `${optionalFields} ${open ? "닫기" : "추가"}`;
     optionalToggle.querySelector("i").textContent = open ? "−" : "＋";
   };
 
   const applySimpleLayout = () => {
     const category = categorySelect.value;
+    const solid = category === "수유·이유식" && feedingType.value === "이유식";
+    const medicine = category === "건강·병원" && symptom.value === "약 복용";
     const routine = routineCategories.has(category);
     const editing = isEditing();
 
     dialog.classList.toggle("routine-growth-record", routine);
     dialog.classList.toggle("general-growth-record", !routine);
     dialog.dataset.simpleCategory = category;
+    document.querySelector("#growthFeedingSide").closest("label").hidden = solid;
+    document.querySelector("#growthFeedingMinutes").closest("label").hidden = solid;
+    const temperature = document.querySelector("#growthTemperature");
+    temperature.closest("label").hidden = medicine && !temperature.value;
+    noteLabel.classList.toggle("growth-optional-field", !solid && !medicine);
+    noteCaption.textContent = solid ? "음식 이름·먹은 양" : medicine ? "약 이름·먹인 양" : "오늘의 이야기";
+    note.placeholder = solid ? "예: 쌀미음 30g" : medicine ? "약 이름과 실제 먹인 양을 단위와 함께 적어주세요" : defaultNotePlaceholder;
 
     optionalToggle.hidden = !routine;
-    if (routine) {
-      const label = categoryLabels[category] || "성장";
-      const heading = document.querySelector("#growthDialogTitle");
-      if (heading) heading.textContent = `${label} 기록 ${editing ? "수정" : "추가"}`;
-      setOptionalOpen(optionalHasContent());
+    const heading = document.querySelector("#growthDialogTitle");
+    if (routine || medicine) {
+      const label = solid ? "이유식" : medicine ? "약 복용" : categoryLabels[category];
+      heading.textContent = `${label} 기록 ${editing ? "수정" : "추가"}`;
+      setOptionalOpen(medicine || optionalHasContent());
     } else {
+      heading.textContent = editing ? "성장 기록 수정" : "새 성장 기록";
       setOptionalOpen(true);
     }
 
@@ -84,6 +100,8 @@
   });
 
   categorySelect.addEventListener("change", () => requestAnimationFrame(applySimpleLayout));
+  feedingType.addEventListener("change", applySimpleLayout);
+  symptom.addEventListener("change", applySimpleLayout);
   dialog.addEventListener("close", () => setOptionalOpen(false));
 
   if (submitButton) {

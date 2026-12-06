@@ -92,6 +92,21 @@ test("core quick presets use ten minutes and keep bottle amounts and sleep prese
   expect(context.quickPresets("수면").map((preset) => preset.sleepMinutes)).toEqual([30, 60, 90, 120, 180, 480]);
 });
 
+test("meal and medication shortcuts preselect a fresh record without carrying over feeding values", () => {
+  const { context, node } = harness();
+  context.openGrowthDialog(null, "수유·이유식", "solid");
+  expect(node("#growthFeedingType").value).toBe("이유식");
+  expect(node("#growthFeedingMinutes").value).toBe("");
+  node("#growthFeedingMl").value = "40";
+  context.openGrowthDialog(null, "건강·병원", "medicine");
+  expect(node("#growthSymptom").value).toBe("약 복용");
+  expect(node("#growthFeedingMl").value).toBe("");
+  expect(node("#growthTemperature").value).toBe("");
+  context.openGrowthDialog(null, "수유·이유식");
+  expect(node("#growthSymptom").value).toBe("");
+  expect(Number(node("#growthFeedingMinutes").value)).toBe(10);
+});
+
 test.each([37, 10, null, 0])("editing preserves stored minutes %s and the recorded clock time", (minutes) => {
   const { context, node } = harness();
   const entry = Object.freeze({ id: "existing", category: "수유·이유식", feedingType: "모유", feedingMinutes: minutes, feedingMl: 120, time: "09:43", date: "2000-01-01" });

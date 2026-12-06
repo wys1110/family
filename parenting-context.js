@@ -33,10 +33,11 @@
       const items = recent.filter(entry => entry.date === date);
       if (!items.length) { lines.push(`${date}: 기록 없음`); continue; }
       const feeds = feeding.filter(entry => entry.date === date), breast = feeds.filter(entry => growthCareType(entry) === 'breast');
-      const bottle = feeds.filter(entry => ['formula', 'pumped'].includes(growthCareType(entry)));
+      const formula = feeds.filter(entry => growthCareType(entry) === 'formula');
+      const pumped = feeds.filter(entry => growthCareType(entry) === 'pumped');
       const diapers = items.filter(entry => entry.category === '기저귀');
       const sleeps = sleepEntries.filter(entry => entry.date === date && entry.category === '수면');
-      lines.push(`${date}${date === today ? ' 오늘 진행 중' : ''}: 수유 기록 ${feeds.length}회, 분유·유축 ${sum(bottle, 'feedingMl')}mL (양 미기록 ${bottle.filter(entry => !number(entry.feedingMl)).length}회), 직수 ${breast.length}회·${sum(breast, 'feedingMinutes')}분 (시간 미기록 ${breast.filter(entry => !number(entry.feedingMinutes)).length}회), 대변 ${diapers.filter(entry => ['대변', '소변·대변'].includes(entry.diaperKind)).length}회, 소변 ${diapers.filter(entry => ['소변', '소변·대변'].includes(entry.diaperKind)).length}회, 수면 ${sum(sleeps, 'sleepMinutes')}분 (${sleeps.length}개 기록)`);
+      lines.push(`${date}${date === today ? ' 오늘 진행 중' : ''}: 수유 기록 ${feeds.length}회, 분유 ${sum(formula, 'feedingMl')}mL (양 미기록 ${formula.filter(entry => !number(entry.feedingMl)).length}회), 유축 별도 ${sum(pumped, 'feedingMl')}mL (양 미기록 ${pumped.filter(entry => !number(entry.feedingMl)).length}회), 직수 ${breast.length}회·${sum(breast, 'feedingMinutes')}분 (시간 미기록 ${breast.filter(entry => !number(entry.feedingMinutes)).length}회), 대변 ${diapers.filter(entry => ['대변', '소변·대변'].includes(entry.diaperKind)).length}회, 소변 ${diapers.filter(entry => ['소변', '소변·대변'].includes(entry.diaperKind)).length}회, 수면 ${sum(sleeps, 'sleepMinutes')}분 (${sleeps.length}개 기록)`);
     }
     lines.push('직수 시간은 섭취량(mL)이 아님. 대변 색·상태, 진단, 투약, 메모, 사진은 포함하지 않음. 필요한 정보는 사용자에게 확인할 것.');
     return lines.join('\n');

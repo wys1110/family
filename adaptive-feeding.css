@@ -554,3 +554,56 @@
     font-size: 20px;
   }
 }
+.feeding-entry-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.feeding-entry-shortcuts button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--separator);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--label);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.feeding-entry-shortcuts button::before {
+  content: "";
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  background: var(--shortcut-ink);
+  -webkit-mask: var(--shortcut-icon) center / contain no-repeat;
+  mask: var(--shortcut-icon) center / contain no-repeat;
+}
+
+.feeding-entry-shortcuts [data-feeding-entry="solid"] {
+  --shortcut-ink: var(--theme-care-band-solid, var(--label));
+  --shortcut-icon: url("assets/icons/food-bowl.svg");
+}
+
+.feeding-entry-shortcuts [data-feeding-entry="medicine"] {
+  --shortcut-ink: var(--indigo, var(--label));
+  --shortcut-icon: url("assets/icons/medicine.svg");
+}
+
+.feeding-entry-shortcuts button:active {
+  background: var(--surface-2);
+}
+
+.feeding-entry-shortcuts button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}

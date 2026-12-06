@@ -2036,7 +2036,7 @@ function renderTodayCareSummary(entries) {
   const feeding = items.filter((entry) => entry.category === "수유·이유식");
   const sleep = items.filter((entry) => entry.category === "수면");
   const diapers = items.filter((entry) => entry.category === "기저귀");
-  const feedingMl = feeding.reduce((sum, entry) => sum + (entry.feedingMl || 0), 0);
+  const feedingMl = feeding.filter((entry) => growthCareType(entry) === "formula").reduce((sum, entry) => sum + (Number(entry.feedingMl) || 0), 0);
   const sleepMinutes = sleep.reduce((sum, entry) => sum + (entry.sleepMinutes || 0), 0);
   const latest = (list) => [...list].sort((a, b) => `${b.date}T${b.time || "00:00"}`.localeCompare(`${a.date}T${a.time || "00:00"}`))[0];
   const feedLast = latest(feeding); const sleepLast = latest(sleep); const diaperLast = latest(diapers);
@@ -2344,7 +2344,7 @@ function renderGrowthSummary(entries) {
   const feeding = items.filter((entry) => entry.category === "수유·이유식");
   const sleep = items.filter((entry) => entry.category === "수면");
   const diapers = items.filter((entry) => entry.category === "기저귀");
-  const feedingMl = feeding.reduce((sum, entry) => sum + (entry.feedingMl || 0), 0);
+  const feedingMl = feeding.filter((entry) => growthCareType(entry) === "formula").reduce((sum, entry) => sum + (Number(entry.feedingMl) || 0), 0);
   const feedingMinutes = feeding.reduce((sum, entry) => sum + (entry.feedingMinutes || 0), 0);
   const sleepMinutes = sleep.reduce((sum, entry) => sum + (entry.sleepMinutes || 0), 0);
   const wetDiapers = diapers.filter((entry) => entry.diaperKind?.includes("소변")).length;
@@ -2354,7 +2354,7 @@ function renderGrowthSummary(entries) {
   const healthCount = items.filter((entry) => entry.category === "건강·병원").length;
   const momentCount = items.filter((entry) => entry.category === "첫 순간").length;
   const feedingNotes = [];
-  if (feedingMl) feedingNotes.push(`젖병 ${feedingMl}ml`);
+  if (feedingMl) feedingNotes.push(`분유 ${feedingMl}ml`);
   if (feedingMinutes) feedingNotes.push(`모유 ${formatDuration(feedingMinutes)}`);
   const averageNote = periodDays > 1 ? `하루 평균 ${formatDuration(Math.round(sleepMinutes / periodDays))}` : `${sleep.length}회 기록`;
   const cards = [
@@ -2660,7 +2660,7 @@ function restoreGrowthPosition(position) {
   const restore = () => { if (current() && !$("#growthDialog").open) window.scrollTo({left: position.x, top: position.y, behavior: "instant"}); };
   restore(); requestAnimationFrame(() => { restore(); requestAnimationFrame(restore); });
 }
-function openGrowthDialog(entry = null, category = "첫 순간") {
+function openGrowthDialog(entry = null, category = "첫 순간", quickKind = "") {
   growthDialogReturnPosition = { x: window.scrollX, y: window.scrollY, view: state.activeView,
     babyId: state.activeBabyId, householdId: state.household?.id, userId: state.session?.user?.id };
   if (!entry && !activeBaby()) { openBabyDialog(); toast("아기 프로필을 먼저 만들어주세요"); return; }
@@ -2679,17 +2679,19 @@ function openGrowthDialog(entry = null, category = "첫 순간") {
   $("#growthTemperature").value = entry?.temperature || ""; $("#growthDiaperKind").value = entry?.diaperKind || "";
   $("#growthSymptom").value = entry?.category === "건강·병원" ? ["아픔·보챔", "구토", "설사", "기침·콧물", "발진", "발열", "약 복용", "병원 방문", "기타"].find((symptom) => String(entry?.title || "").startsWith(symptom)) || "" : "";
   $("#growthNote").value = entry?.note || "";
+  if (quickKind === "solid") $("#growthFeedingType").value = "이유식";
+  if (quickKind === "medicine") $("#growthSymptom").value = "약 복용";
   syncGrowthFields(); renderGrowthPhotoPreview();
   $("#deleteGrowthButton").classList.toggle("visible", Boolean(entry));
   const dialog = $("#growthDialog");
   dialog.showModal();
   dialog.scrollTop = 0;
-  focusOnDesktop("#growthEntryTitle");
+  focusOnDesktop(quickKind ? "#growthNote" : "#growthEntryTitle");
 }
 
 function syncGrowthFields() {
   const category = $("#growthCategory").value;
-  if (!$("#growthId").value && category === "수유·이유식" && $("#growthFeedingMinutes").value === "") $("#growthFeedingMinutes").value = 10;
+  if (!$("#growthId").value && category === "수유·이유식" && $("#growthFeedingType").value !== "이유식" && $("#growthFeedingMinutes").value === "") $("#growthFeedingMinutes").value = 10;
   document.querySelectorAll("[data-growth-fields]").forEach((group) => { group.hidden = group.dataset.growthFields !== category; });
   const placeholders = { "수유·이유식": "예: 분유를 맛있게 먹었어요", "수면": "예: 낮잠을 푹 잤어요", "기저귀": "예: 기저귀 갈았어요", "건강·병원": "예: 예방접종 다녀왔어요", "성장": "예: 한 달 성장 측정", "첫 순간": "예: 처음으로 뒤집었어요" };
   $("#growthEntryTitle").placeholder = placeholders[category] || `오늘의 ${activeBaby()?.name || "아기"}를 적어주세요`;
@@ -2936,16 +2938,17 @@ async function saveGrowthEntry(event) {
     if (state.supabase && !state.household) { $("#growthDialog").close(); return toast("먼저 가족 공간을 만들어주세요"); }
     const category = $("#growthCategory").value;
     const symptom = category === "건강·병원" ? $("#growthSymptom").value : "";
+    const solid = category === "수유·이유식" && $("#growthFeedingType").value === "이유식";
     const entry = {
-    id: $("#growthId").value || uid(), babyId: state.growthEntries.find((item) => item.id === $("#growthId").value)?.babyId || state.activeBabyId, title: $("#growthEntryTitle").value.trim() || (symptom ? `${symptom} 기록` : defaultGrowthTitle(category)),
+    id: $("#growthId").value || uid(), babyId: state.growthEntries.find((item) => item.id === $("#growthId").value)?.babyId || state.activeBabyId, title: $("#growthEntryTitle").value.trim() || (symptom ? `${symptom} 기록` : solid ? "이유식 기록" : defaultGrowthTitle(category)),
     date: $("#growthDate").value, time: $("#growthTime").value, category,
     height: category === "성장" ? numberOrNull($("#growthHeight").value) : null,
     weight: category === "성장" ? numberOrNull($("#growthWeight").value) : null,
     head: category === "성장" ? numberOrNull($("#growthHead").value) : null,
     feedingMl: category === "수유·이유식" ? numberOrNull($("#growthFeedingMl").value) : null,
     feedingType: category === "수유·이유식" ? $("#growthFeedingType").value : "",
-    feedingSide: category === "수유·이유식" ? $("#growthFeedingSide").value : "",
-    feedingMinutes: category === "수유·이유식" ? numberOrNull($("#growthFeedingMinutes").value) : null,
+    feedingSide: category === "수유·이유식" && !solid ? $("#growthFeedingSide").value : "",
+    feedingMinutes: category === "수유·이유식" && !solid ? numberOrNull($("#growthFeedingMinutes").value) : null,
     sleepMinutes: category === "수면" ? numberOrNull($("#growthSleepMinutes").value) : null,
     temperature: category === "건강·병원" ? numberOrNull($("#growthTemperature").value) : null,
     diaperKind: category === "기저귀" ? $("#growthDiaperKind").value : "",

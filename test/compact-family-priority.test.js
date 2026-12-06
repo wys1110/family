@@ -17,5 +17,5 @@ test('keeps the record action in growth without adding a header above the calend
   expect(script).toContain("growthActions.appendChild($('#addEventButton'))");
   expect(script).toContain('timer.appendChild(growthActions)');
   expect(script).not.toContain('calendar-page-header');
-  expect(config).toContain('{ name: "compact-family", version: "20261124-growth-record-action-v1" }');
+  expect(config).toContain('{ name: "compact-family", version: "20261206-feeding-volume-v1" }');
 });

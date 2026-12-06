@@ -60,7 +60,7 @@ test("daily intake totals use shared feeding types and exclude solid food", () =
   const context = { carePatternDate: "2000-01-01", growthCareType: null };
   vm.createContext(context);
   vm.runInContext(`${typeOf}\ngrowthCareType = typeOf;\n${dailyTotals}`, context);
-  expect(context.dailyFeedingTotals(entries)).toEqual({ formulaMl: 120, pumpedMl: 90, bottleMl: 210, formulaCount: 1, pumpedCount: 1, breastMinutes: 18, breastCount: 1 });
+  expect(context.dailyFeedingTotals(entries)).toEqual({ formulaMl: 120, pumpedMl: 90, formulaCount: 1, pumpedCount: 1, breastMinutes: 18, breastCount: 1 });
 });
 
 test("compact daily summary excludes solids and non-direct feeding minutes", () => {
@@ -76,7 +76,7 @@ test("compact daily summary excludes solids and non-direct feeding minutes", () 
   };
   vm.createContext(context);
   vm.runInContext(`${typeOf}\ngrowthCareType = typeOf;\n${renderSummary}\nrenderSummary();`, context);
-  expect(metrics).toEqual([["수유량", "210mL"], ["직수", "18분"], ["수면", "90분"]]);
+  expect(metrics).toEqual([["수유량", "120mL"], ["직수", "18분"], ["수면", "90분"]]);
 });
 
 test("daily clock and editable time list share all care record types and category filters", () => {
@@ -100,7 +100,7 @@ test("daily clock and editable time list share all care record types and categor
   for (const symbol of ["🍼", "🥛", "🥣", "🩺"]) expect(html).toContain(`aria-hidden="true">${symbol}</text>`);
   expect(html).not.toContain('class="care-band-range pumped"');
   expect(html).toContain('aria-label="선택한 날 수유 합계"');
-  expect(html).toContain("총 수유량 210밀리리터");
+  expect(html).toContain("총 수유량 120밀리리터");
   expect(html).not.toContain("숨김");
   expect(html).not.toContain("다른 날짜");
 
@@ -121,7 +121,7 @@ test("daily clock and editable time list share all care record types and categor
   clock.context.renderDailyCareClock(entries);
   expect(clock.content.innerHTML).not.toContain('class="care-band-marker pumped"');
   expect(clock.content.innerHTML).toContain('class="care-band-marker breast"');
-  expect(clock.content.innerHTML).toContain("총 수유량 210밀리리터");
+  expect(clock.content.innerHTML).toContain("총 수유량 120밀리리터");
   expect(clock.content.innerHTML).toContain("유축 90밀리리터");
   clock.context.carePatternCategories.delete("breast");
   clock.context.renderDailyCareClock(entries);
@@ -217,7 +217,7 @@ test.each([
     }
     const list = timeList(categories, synthetic);
     for (const entry of synthetic) expect(rowFor(list, entry.id)).toContain(time);
-    expect(html).toContain(`총 수유량 ${synthetic.filter((entry) => ["분유", "유축모유"].includes(entry.feedingType)).reduce((sum, entry) => sum + entry.feedingMl, 0)}밀리리터`);
+    expect(html).toContain(`총 수유량 ${synthetic.filter((entry) => entry.feedingType === "분유").reduce((sum, entry) => sum + entry.feedingMl, 0)}밀리리터`);
   }
 });
 
