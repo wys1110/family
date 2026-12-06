@@ -1,4 +1,5 @@
 const careClockPeriodSize = 22;
+const careClockDoubleTapMs = 350;
 const careClockPeriods = [
   { name: "moon", x: 180, y: 97, icon: '<path class="care-band-period-fill" d="M20 15A9 9 0 0 1 9 4 9 9 0 1 0 20 15Z"></path>' },
   { name: "sun", x: 180, y: 263, icon: '<circle class="care-band-period-fill" cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"></path>' },
@@ -90,6 +91,7 @@ function bindCareClockSelection(content, groups) {
   const announcement = content.querySelector(".care-band-selection-announcement");
   let active = null;
   let index = -1;
+  let previousTap = null;
 
   function clear() {
     active?.setAttribute("aria-pressed", "false");
@@ -103,9 +105,7 @@ function bindCareClockSelection(content, groups) {
     announcement.textContent = "";
   }
 
-  function select(event) {
-    const marker = event.target.closest?.("[data-marker-index]");
-    if (!marker || !dial.contains(marker)) return;
+  function select(marker) {
     const { records } = groups[Number(marker.dataset.markerIndex)];
     if (active !== marker) clear();
     index += 1;
@@ -129,12 +129,34 @@ function bindCareClockSelection(content, groups) {
     announcement.textContent = description;
   }
 
-  dial.addEventListener("click", select);
+  function eventMarker(event) {
+    const marker = event.target.closest?.("[data-marker-index]");
+    return marker && dial.contains(marker) ? marker : null;
+  }
+
+  dial.addEventListener("click", (event) => {
+    const marker = eventMarker(event);
+    const pointerClick = event.detail > 0 || event.pointerType === "touch" || event.pointerType === "pen";
+    const elapsed = pointerClick && previousTap?.marker === marker ? event.timeStamp - previousTap.time : Infinity;
+    const doubleTap = elapsed >= 0 && elapsed <= careClockDoubleTapMs;
+    previousTap = marker && pointerClick && !doubleTap ? { marker, time: event.timeStamp } : null;
+    if (!marker) return;
+    // Edit the record revealed by the first tap before a grouped marker can advance.
+    if (!doubleTap || output.hidden) select(marker);
+    if (doubleTap && !output.hidden && !output.disabled) output.click();
+  });
+
   dial.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") clear();
-    if (!["Enter", " "].includes(event.key) || !event.target.closest?.("[data-marker-index]")) return;
+    if (event.key === "Escape") {
+      previousTap = null;
+      clear();
+      return;
+    }
+    const marker = eventMarker(event);
+    if (!["Enter", " "].includes(event.key) || !marker) return;
+    previousTap = null;
     event.preventDefault();
-    select(event);
+    select(marker);
   });
 }
 
@@ -273,7 +295,7 @@ function careDurationSector(start, duration) {
     const groups = careClockEmojiLayout(records.filter(({ emoji }) => emoji));
     const hint = groups.length ? "이모지를 눌러<br><strong>기록 보기</strong>"
       : clockItems.length ? "시간별 기록에서<br><strong>기록 보기</strong>" : "<strong>시간 기록 없음</strong>";
-    const selectionHelp = groups.length ? " 이모지를 누르면 기록 내용을 볼 수 있고, 가운데를 누르면 수정할 수 있어요." : "";
+    const selectionHelp = groups.length ? " 이모지를 누르면 기록 내용을 볼 수 있어요. 이모지를 빠르게 두 번 누르거나 선택하고 가운데를 누르면 수정할 수 있어요." : "";
     const markers = groups.map(({ point, records }, index) => {
       const first = records[0];
       const kind = careClockRecordName(first);
@@ -310,7 +332,7 @@ function careDurationSector(start, duration) {
         </div>
         <div class="care-band-feeding">${feedingMetric("formula", "분유", ml(formulaMl), "mL")}${feedingMetric("pumped", "유축", ml(pumpedMl), "mL")}${feedingMetric("breast", "직수", Math.round(breastMinutes).toLocaleString("ko-KR"), "분")}</div>
         <div class="care-band-other">${otherMetric("sleep", "수면", formatDuration(sleepTotal))}${otherMetric("diaper", "기저귀", `${count("diaper")}회`)}${otherMetric("solid", "이유식", `${count("solid")}회`)}${count("health") ? otherMetric("health", "건강", `${count("health")}회`) : ""}</div>
-        ${groups.length ? '<p class="care-band-guide">기록을 고른 뒤 가운데를 눌러 수정할 수 있어요.</p>' : ""}
+        ${groups.length ? '<p class="care-band-guide">이모지를 빠르게 두 번 누르거나, 기록을 고른 뒤 가운데를 눌러 수정할 수 있어요.</p>' : ""}
       </section>`;
     bindCareClockSelection(content, groups);
   };

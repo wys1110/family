@@ -98,14 +98,15 @@ function clockContext(categories) {
   };
   vm.createContext(context);
   vm.runInContext(`${medicationReader}\n${recordEmoji}\n${typeOf}\ngrowthCareType = typeOf;\n${clockPoint}\n${dailyClock}\n${entryEditor}\nthis.editCareEntry = openCareEntryEditor;`, context);
-  const press = (position, key) => {
-    const event = { target: markerNodes[position], key, preventDefault() {} };
+  const press = (position, key, timeStamp) => {
+    const event = { target: markerNodes[position], key, timeStamp, detail: timeStamp === undefined ? 0 : 1, preventDefault() {} };
     listeners.get(key === undefined ? "click" : "keydown")(event);
     return selection.textContent;
   };
   const editSelected = () => {
     if (!selection.hidden && !selection.disabled) context.editCareEntry({ target: selection });
   };
+  selection.click = editSelected;
   return { context, content, markerNodes, press, selection, opened, editSelected };
 }
 
@@ -324,6 +325,53 @@ test("a solitary emoji reveals its time, kind, and recorded amount before cleari
   clock.context.renderDailyCareClock([{ ...entries[5], time: "04:10", diaperKind: "대변" }]);
   expect(clock.selection.textContent).toBe("");
   expect(clock.press(0)).toBe("04:10 대변");
+});
+
+test("a fast second pointer tap edits the first visible record while slower repeats keep selecting", () => {
+  const clock = clockContext(["formula"]);
+  const records = Array.from({ length: 15 }, (_, index) => ({
+    ...entries[0], id: `dense-${index}`, time: "09:00", feedingMl: 100 + index,
+  }));
+  clock.context.state.growthEntries = records;
+  clock.context.renderDailyCareClock(records);
+  const markers = clockMarkers(clock.content.innerHTML);
+  const position = markers.findIndex((marker) => marker.count > 1);
+
+  clock.press(position, undefined, 100);
+  const first = clock.selection.dataset.careEntryId;
+  expect(clock.opened).toHaveLength(0);
+  clock.press(position, undefined, 250);
+  expect(clock.selection.dataset.careEntryId).toBe(first);
+  expect(clock.opened.map((entry) => entry.id)).toEqual([first]);
+
+  clock.press(position, undefined, 1000);
+  const next = clock.selection.dataset.careEntryId;
+  expect(next).toBeDefined();
+  expect(next).not.toBe(first);
+  clock.press(position, undefined, 1150);
+  expect(clock.opened.map((entry) => entry.id)).toEqual([first, next]);
+
+  clock.press(position, "Escape");
+  clock.press(position, undefined, 2000);
+  clock.press(position, undefined, 2400);
+  expect(clock.selection.dataset.careEntryId).toBe(next);
+  expect(clock.opened).toHaveLength(2);
+});
+
+test("rapid taps on different markers and keyboard repeats do not open the editor", () => {
+  const clock = clockContext(["formula", "pumped"]);
+  const records = entries.slice(0, 2);
+  clock.context.state.growthEntries = records;
+  clock.context.renderDailyCareClock(records);
+
+  clock.press(0, undefined, 100);
+  clock.press(1, undefined, 250);
+  expect(clock.selection.dataset.careEntryId).toBe("p");
+  clock.press(1, " ");
+  expect(clock.selection.hidden).toBe(true);
+  clock.press(1, "Enter");
+  expect(clock.selection.dataset.careEntryId).toBe("p");
+  expect(clock.opened).toHaveLength(0);
 });
 
 test("the center opens the selected original record, and a day or filter change clears it", () => {
