@@ -10,7 +10,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 function quickHarness(write) {
   let id = 0;
   const controls = [{ disabled: false }, { disabled: false }, { disabled: true }];
-  const dialog = { close: vi.fn(), querySelectorAll: () => controls };
+  const dialog = { open: true, close: vi.fn(function () { this.open = false; }), querySelectorAll: () => controls };
   const context = {
     quickGrowthSaveInProgress: false, bootstrapRequestId: 1, activeQuickCategory: '수유·이유식',
     activeQuickPresets: [{ title: '젖병 수유', label: '80 ml', feedingMl: 80 }, { title: '젖병 수유', label: '100 ml', feedingMl: 100 }],
@@ -32,6 +32,19 @@ test('one quick record saves while all preset and adaptive feeding controls are 
   await Promise.all([first, second]);
   expect(h.context.state.growthEntries).toHaveLength(1);
   expect(h.controls.map((control) => control.disabled)).toEqual([false, false, true]);
+});
+
+test('an additional click after diaper save closes the sheet creates only one record', async () => {
+  const write = vi.fn().mockResolvedValue({ error: null });
+  const h = quickHarness(write);
+  h.context.activeQuickCategory = '기저귀';
+  h.context.activeQuickPresets = [{ label: '대변', title: '기저귀 교체', diaperKind: '대변', kind: 'diaper' }];
+  await h.click(0);
+  expect(h.dialog.open).toBe(false);
+  await h.click(0);
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(h.context.state.growthEntries).toHaveLength(1);
+  expect(h.context.state.growthEntries[0]).toMatchObject({ category: '기저귀', diaperKind: '대변' });
 });
 
 test.each(['returned', 'thrown'])('quick save %s failure restores controls and allows retry', async (mode) => {

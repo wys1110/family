@@ -12,7 +12,8 @@ function harness() {
     if (!nodes.has(selector)) nodes.set(selector, {
       value: "", options: [], add(option) { this.options.push(option); },
       classList: { add() {}, remove() {}, toggle() {} }, removeAttribute() {},
-      showModal: vi.fn(), close: vi.fn(), querySelectorAll: () => [],
+      open: false,
+      showModal() { this.open = true; }, close() { this.open = false; }, querySelectorAll: () => [],
     });
     return nodes.get(selector);
   };
@@ -105,6 +106,46 @@ test("meal and medication shortcuts preselect a fresh record without carrying ov
   context.openGrowthDialog(null, "수유·이유식");
   expect(node("#growthSymptom").value).toBe("");
   expect(Number(node("#growthFeedingMinutes").value)).toBe(10);
+});
+
+test("diaper choices update the current draft and only Record saves it", async () => {
+  const { context, node } = harness();
+  const presets = context.quickPresets("기저귀");
+  const buttons = presets.map(({ diaperKind }) => ({
+    dataset: { diaperKind }, classList: { toggle: vi.fn() }, setAttribute: vi.fn(),
+  }));
+  const group = { querySelectorAll: () => buttons, addEventListener: vi.fn() };
+  const label = {};
+  const grid = { querySelector: (selector) => selector === ".diaper-kind-options" ? group : label };
+  context.activeQuickCategory = "기저귀";
+  node("#quickLogDialog").showModal();
+  context.renderDiaperQuick(grid, presets);
+  expect(context.activeQuickPresets[0].diaperKind).toBe("소변");
+  const clickChoice = group.addEventListener.mock.calls.find(([type]) => type === "click")[1];
+  const both = buttons.find((button) => button.dataset.diaperKind === "소변·대변");
+  clickChoice({ target: { closest: () => both } });
+  expect(label.textContent).toBe("소변·대변 기록하기");
+  expect(both.setAttribute).toHaveBeenLastCalledWith("aria-pressed", "true");
+  expect(context.activeQuickPresets).toHaveLength(1);
+  expect(context.state.growthEntries).toHaveLength(0);
+  const selected = context.activeQuickPresets[0];
+  expect(selected.kind).toBe("diaper");
+  await context.saveGrowthPresetFromEvent({ target: { closest: () => ({ dataset: { presetIndex: "0" } }) } });
+  expect(context.state.growthEntries).toHaveLength(1);
+  expect(context.state.growthEntries[0]).toMatchObject({ category: "기저귀", diaperKind: "소변·대변" });
+  context.openGrowthDialog(null, "기저귀", selected.kind, selected);
+  expect(node("#growthCategory").value).toBe("기저귀");
+  expect(node("#growthDiaperKind").value).toBe("소변·대변");
+});
+
+test("editing a diaper record retains its original type and a new blank form has none", () => {
+  const { context, node } = harness();
+  const existing = Object.freeze({ id: "old-diaper", title: "기저귀 교체", category: "기저귀", diaperKind: "대변", date: "2000-01-01", time: "12:30" });
+  context.openGrowthDialog(existing);
+  expect(node("#growthDiaperKind").value).toBe("대변");
+  expect(node("#growthTime").value).toBe("12:30");
+  context.openGrowthDialog(null, "기저귀");
+  expect(node("#growthDiaperKind").value).toBe("");
 });
 
 test("solid food saves the default porridge and quantity immediately", async () => {

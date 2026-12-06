@@ -1,4 +1,5 @@
 /* Keep feeding choices in the same compact sheet system as diaper quick logs. */
+#quickLogDialog.diaper-quick-active,
 #quickLogDialog.feeding-quick-active {
   width: min(calc(100% - 24px), 500px);
   overflow-y: auto;
@@ -22,22 +23,30 @@
   max-height: none;
   box-sizing: border-box;
   overflow: visible;
+}
+
+#quickLogDialog.diaper-quick-active .sheet-panel,
+#quickLogDialog.feeding-quick-active .sheet-panel {
   padding: 12px 24px max(22px, env(safe-area-inset-bottom));
 }
 
+#quickLogDialog.diaper-quick-active .sheet-handle,
 #quickLogDialog.feeding-quick-active .sheet-handle {
   width: 42px;
   margin-bottom: 18px;
   background: color-mix(in srgb, var(--secondary) 32%, transparent);
 }
 
+#quickLogDialog.diaper-quick-active .dialog-header,
 #quickLogDialog.feeding-quick-active .dialog-header {
   align-items: center;
   margin: 0 0 20px;
 }
 
+#quickLogDialog.diaper-quick-active .dialog-header > div,
 #quickLogDialog.feeding-quick-active .dialog-header > div { padding-top: 0; }
 
+#quickLogDialog.diaper-quick-active .dialog-header h2,
 #quickLogDialog.feeding-quick-active .dialog-header h2 {
   max-width: none;
   font-size: 18px;
@@ -46,12 +55,14 @@
   letter-spacing: -.025em;
 }
 
+#quickLogDialog.diaper-quick-active .close-button,
 #quickLogDialog.feeding-quick-active .close-button {
   width: 42px;
   height: 42px;
   margin-left: 0;
 }
 
+#quickLogDialog.diaper-quick-active .quick-log-copy,
 #quickLogDialog.feeding-quick-active .quick-log-copy {
   display: grid;
   max-width: none;
@@ -212,6 +223,7 @@
   gap: 13px;
 }
 
+#quickLogDialog.diaper-quick-active .quick-detail-button,
 #quickLogDialog.feeding-quick-active .quick-detail-button {
   min-height: 54px;
   margin-top: 11px;
@@ -221,7 +233,60 @@
 }
 
 @media (max-width: 520px) {
+  #quickLogDialog.diaper-quick-active .sheet-panel,
   #quickLogDialog.feeding-quick-active .sheet-panel {
     padding: 11px 17px max(18px, env(safe-area-inset-bottom));
   }
+}
+
+#quickLogDialog.diaper-quick-active .sheet-panel,
+#quickLogDialog.diaper-quick-active .quick-preset-grid {
+  display: flex;
+  flex-direction: column;
+}
+
+#quickLogDialog.diaper-quick-active .quick-preset-grid { gap: 18px; }
+
+#quickLogDialog .diaper-kind-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0;
+}
+
+#quickLogDialog .diaper-kind-options button {
+  min-height: 74px;
+  padding: 9px 2px;
+}
+#quickLogDialog .diaper-kind-options button::before { content: none; }
+#quickLogDialog .diaper-kind-options button span { font-size: 14px; }
+
+.diaper-kind-options .diaper-icons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  gap: 3px;
+}
+
+.diaper-kind-options .diaper-icons i {
+  width: 21px;
+  height: 21px;
+  background: currentColor;
+  -webkit-mask: var(--diaper-icon) center / contain no-repeat;
+  mask: var(--diaper-icon) center / contain no-repeat;
+}
+.diaper-kind-options .icon-wet { --diaper-icon: url("assets/icons/milk-drop.svg"); }
+.diaper-kind-options .icon-dirty { --diaper-icon: url("assets/icons/diaper.svg"); }
+
+#quickLogDialog.diaper-quick-active .quick-detail-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+#quickLogDialog.diaper-quick-active .quick-detail-button::before {
+  content: "✎";
+  font-size: 19px;
+  font-weight: 400;
+  line-height: 1;
 }
