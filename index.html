@@ -263,7 +263,12 @@
               <button type="button" class="health active" data-pattern-category="health"><i>!</i>건강</button>
             </div>
             <div class="care-pattern-date" id="carePatternDateNav">
-              <button type="button" data-pattern-day="-1" aria-label="이전 날">‹</button><strong id="carePatternDateLabel"></strong><button type="button" data-pattern-day="1" aria-label="다음 날">›</button>
+              <button type="button" data-pattern-day="-1" aria-label="이전 날">‹</button>
+              <div class="care-pattern-date-center">
+                <strong id="carePatternDateLabel" tabindex="-1"></strong>
+                <button type="button" class="care-pattern-today" data-pattern-today hidden>오늘로 돌아가기</button>
+              </div>
+              <button type="button" data-pattern-day="1" aria-label="다음 날">›</button>
             </div>
             <div class="care-pattern-content" id="carePatternContent" aria-live="polite"></div>
           </section>
@@ -627,6 +632,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="family-auth.js?v=20261013-code-reliability-v1" data-module="family-auth"></script>
     <script src="family-data.js?v=20261018-review-performance-v1"></script>
-    <script src="app.js?v=20261206-medicine-recent-v1"></script>
+    <script src="app.js?v=20261206-growth-return-today-v1"></script>
   </body>
 </html>
