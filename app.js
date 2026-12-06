@@ -2595,7 +2595,7 @@ function quickPresets(category) {
     { label: "120 ml", note: "젖병", title: "젖병 수유", feedingType: "젖병", feedingMl: 120 },
   ];
   if (category === "수면") return [30, 60, 90, 120, 180, 480].map((minutes) => ({ label: formatDuration(minutes), note: minutes >= 180 ? "긴 잠" : "수면", title: "수면 기록", sleepMinutes: minutes }));
-  if (category === "기저귀") return ["소변", "대변", "소변·대변"].map((kind) => ({ label: kind, note: "기저귀", title: "기저귀 교체", diaperKind: kind }));
+  if (category === "기저귀") return ["소변", "대변", "소변·대변"].map((kind) => ({ kind: "diaper", label: kind, note: "기저귀", title: "기저귀 교체", diaperKind: kind }));
   if (category === "건강·병원") return [
     ["구토", "구토 기록"], ["아픔·보챔", "아픔·보챔 기록"], ["설사", "설사 기록"], ["기침·콧물", "기침·콧물 기록"], ["발진", "발진 기록"], ["약 복용", "약 복용 기록"],
     ...[36.5, 37, 37.5, 38, 38.5, 39].map((temperature) => [`${temperature.toFixed(1)}℃`, "체온 기록", temperature]),
@@ -2603,21 +2603,59 @@ function quickPresets(category) {
   return [];
 }
 
+function renderDiaperQuick(grid, presets) {
+  const choices = presets.map(({ diaperKind }) => {
+    const wet = diaperKind.includes("소변") ? '<i class="icon-wet"></i>' : "";
+    const dirty = diaperKind.includes("대변") ? '<i class="icon-dirty"></i>' : "";
+    return `<button type="button" data-diaper-kind="${escapeHtml(diaperKind)}">
+      <span class="diaper-icons" aria-hidden="true">${wet}${dirty}</span><span>${escapeHtml(diaperKind)}</span>
+    </button>`;
+  });
+  grid.innerHTML = `<div class="feeding-quick-tabs diaper-kind-options" role="group" aria-label="기저귀 상태">${choices.join("")}</div>
+    <button type="button" class="feeding-save-button" data-preset-index="0"><span><strong></strong><small>현재 시간으로 바로 저장</small></span></button>`;
+  const group = grid.querySelector(".diaper-kind-options");
+  function select(preset) {
+    activeQuickPresets = [preset];
+    for (const button of group.querySelectorAll("[data-diaper-kind]")) {
+      const selected = button.dataset.diaperKind === preset.diaperKind;
+      button.classList.toggle("active", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    }
+    grid.querySelector(".feeding-save-button strong").textContent = `${preset.label} 기록하기`;
+  }
+  select(presets[0]);
+  group.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-diaper-kind]");
+    if (!button || quickGrowthSaveInProgress) return;
+    const preset = presets.find((item) => item.diaperKind === button.dataset.diaperKind);
+    if (preset) select(preset);
+  });
+}
+
 function openGrowthQuick(category) {
   if (quickGrowthSaveInProgress) return toast("기록을 저장 중이에요");
   if (!activeBaby()) { openBabyDialog(); toast("아기 프로필을 먼저 만들어주세요"); return; }
   const presets = quickPresets(category);
   if (!presets.length) { openGrowthDialog(null, category); return; }
-  activeQuickCategory = category; activeQuickPresets = presets;
-  const title = category === "수유·이유식" ? "수유를 바로 기록해요" : category === "수면" ? "얼마나 잤나요?" : category === "기저귀" ? "기저귀 상태를 골라요" : "아픈 기록을 바로 남겨요";
-  $("#quickLogTitle").textContent = title;
-  $("#quickLogCopy").textContent = "가장 가까운 값을 누르면 현재 시간으로 즉시 저장됩니다.";
-  $("#quickPresetGrid").innerHTML = presets.map((preset, index) => `<button type="button" data-preset-index="${index}"><span>${escapeHtml(preset.label)}</span><small>${escapeHtml(preset.note)}</small></button>`).join("");
-  $("#quickLogDialog").showModal();
+  activeQuickCategory = category;
+  const dialog = $("#quickLogDialog"), grid = $("#quickPresetGrid");
+  const diaper = category === "기저귀";
+  dialog.classList.toggle("diaper-quick-active", diaper);
+  if (diaper) {
+    $("#quickLogTitle").textContent = "기저귀 기록";
+    $("#quickLogCopy").textContent = "교체한 기저귀 상태를 골라주세요.";
+    renderDiaperQuick(grid, presets);
+  } else {
+    activeQuickPresets = presets;
+    $("#quickLogTitle").textContent = category === "수유·이유식" ? "수유를 바로 기록해요" : category === "수면" ? "얼마나 잤나요?" : "아픈 기록을 바로 남겨요";
+    $("#quickLogCopy").textContent = "가장 가까운 값을 누르면 현재 시간으로 즉시 저장됩니다.";
+    grid.innerHTML = presets.map((preset, index) => `<button type="button" data-preset-index="${index}"><span>${escapeHtml(preset.label)}</span><small>${escapeHtml(preset.note)}</small></button>`).join("");
+  }
+  dialog.showModal();
 }
 
 async function saveGrowthPresetFromEvent(event) {
-  if (quickGrowthSaveInProgress) return;
+  if (quickGrowthSaveInProgress || !$("#quickLogDialog").open) return;
   const button = event.target.closest("[data-preset-index]"); if (!button || button.disabled) return;
   const preset = activeQuickPresets[Number(button.dataset.presetIndex)]; if (!preset) return;
   const client = state.supabase, userId = state.session?.user?.id, householdId = state.household?.id;
@@ -2686,7 +2724,7 @@ function openGrowthDialog(entry = null, category = "첫 순간", quickKind = "",
   $("#growthFeedingSide").value = feeding?.feedingSide || "";
   $("#growthFeedingMinutes").value = feeding?.feedingMinutes || "";
   $("#growthSleepMinutes").value = entry?.sleepMinutes || "";
-  $("#growthTemperature").value = entry?.temperature || ""; $("#growthDiaperKind").value = entry?.diaperKind || "";
+  $("#growthTemperature").value = entry?.temperature || ""; $("#growthDiaperKind").value = (entry || quickDraft)?.diaperKind || "";
   $("#growthSymptom").value = entry?.category === "건강·병원" ? ["아픔·보챔", "구토", "설사", "기침·콧물", "발진", "발열", "약 복용", "병원 방문", "기타"].find((symptom) => String(entry?.title || "").startsWith(symptom)) || "" : "";
   $("#growthNote").value = entry?.note || quickDraft?.recordNote || "";
   if (quickKind === "solid") $("#growthFeedingType").value = "이유식";
@@ -2698,7 +2736,7 @@ function openGrowthDialog(entry = null, category = "첫 순간", quickKind = "",
   const dialog = $("#growthDialog");
   dialog.showModal();
   dialog.scrollTop = 0;
-  const quickFocus = { breast: "#growthFeedingMinutes", pumped: "#growthFeedingMl", formula: "#growthFeedingMl", solid: "#growthNote", medicine: "#growthNote" };
+  const quickFocus = { breast: "#growthFeedingMinutes", pumped: "#growthFeedingMl", formula: "#growthFeedingMl", solid: "#growthNote", medicine: "#growthNote", diaper: "#growthDiaperKind" };
   focusOnDesktop(quickFocus[quickKind] || "#growthEntryTitle");
 }
 

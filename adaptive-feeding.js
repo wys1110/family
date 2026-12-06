@@ -217,7 +217,7 @@
       }
     });
     const closeForContextChange = (event) => {
-      if (!dialog.open || !dialog.classList.contains("feeding-quick-active")) return;
+      if (!dialog.open || !dialog.matches(".feeding-quick-active, .diaper-quick-active")) return;
       if (event.type === "family:auth-user-changed" || !isCurrentQuickContext()) {
         if (event.type === "click") {
           event.preventDefault();
@@ -321,14 +321,20 @@
   openGrowthQuick = function adaptiveOpenQuick(category) {
     if (quickGrowthSaveInProgress) return toast("기록을 저장 중이에요");
     const dialog = document.querySelector("#quickLogDialog");
-    if (category !== "수유·이유식") {
+    const feeding = category === "수유·이유식";
+    const diaper = category === "기저귀";
+    if (feeding || diaper) {
+      if (!activeBaby()) { openBabyDialog(); toast("아기 프로필을 먼저 만들어주세요"); return; }
+      ensureTabs();
+      openedContext = { client: state.supabase, user: state.session?.user?.id, household: state.household?.id, baby: state.activeBabyId };
+    }
+    if (!feeding) {
       document.querySelector("#feedingQuickTabs")?.setAttribute("hidden", "");
       document.querySelector("#quickPresetGrid")?.classList.remove("direct-feeding", "bottle-feeding", "feeding-entry-form");
       dialog?.classList.remove("feeding-quick-active", "feeding-bottle-active");
       return baseOpenGrowthQuick(category);
     }
-    if (!activeBaby()) { openBabyDialog(); toast("아기 프로필을 먼저 만들어주세요"); return; }
-    openedContext = { client: state.supabase, user: state.session?.user?.id, household: state.household?.id, baby: state.activeBabyId };
+    dialog?.classList.remove("diaper-quick-active");
     medicineDraft = {};
     resetQuickVolumes(); resetDirectMinutes(); installFeedingOptions(); renderQuick(); dialog?.showModal();
   };
