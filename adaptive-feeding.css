@@ -144,6 +144,39 @@
   gap: 14px;
 }
 
+#quickLogDialog .recent-medicines > span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--label);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+#quickLogDialog .recent-medicines > div {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px;
+}
+
+#quickLogDialog .recent-medicines button {
+  flex: 0 0 auto;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--nova-line, var(--separator));
+  border-radius: 12px;
+  color: var(--nova-text, var(--label));
+  background: var(--nova-soft, var(--surface-2));
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+
+#quickLogDialog .recent-medicines button[aria-pressed="true"] {
+  border-color: var(--nova-accent, var(--blue));
+  color: var(--nova-accent, var(--blue));
+}
+
 #quickLogDialog .feeding-entry-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

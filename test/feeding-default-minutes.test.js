@@ -29,12 +29,15 @@ function harness() {
     window: { scrollX: 0, scrollY: 0 }, growthDialogReturnPosition: null,
     growthPhotoDraft: {}, resetGrowthPhotoDraft: vi.fn(), syncGrowthFields: vi.fn(),
     renderGrowthPhotoPreview: vi.fn(), focusOnDesktop: vi.fn(),
-    dateKey: () => "2000-01-01", formatDuration: (minutes) => `${minutes}분`, escapeHtml: String,
+    dateKey: () => "2000-01-01", formatDuration: (minutes) => `${minutes}분`,
   };
   vm.createContext(context);
+  vm.runInContext(section("function escapeHtml(", "function validColor("), context);
+  vm.runInContext(section("function activeBabyEntries(", "function renderBabyProfile("), context);
   vm.runInContext(section("function quickPresets(", "function openGrowthQuick("), context);
   vm.runInContext(`${adaptive.slice(0, adaptive.indexOf("  const baseTodaySummary"))}
     globalThis.quickState = { directPreset, bottlePreset, updateDirectMinutes, updateEntryDraft, renderQuick,
+      recentMedicineNames, selectRecentMedicine,
       selectSide(side) { directSide = side; renderQuick(); }, setSource, selectSolidFood, updateVolume,
     };
   })();`, context);
@@ -203,32 +206,107 @@ test("editing a past solid food record preserves its free-text food and original
   expect(node("#growthFeedingMl").value).toBe("");
 });
 
-test("medication requires a name and a dose with units and saves both fields", async () => {
+test.each([
+  ["", ""],
+  ["0.5", "0.5 (단위 미입력)"],
+  ["1/2", "1/2 (단위 미입력)"],
+  ["½", "½ (단위 미입력)"],
+  ["반 포", "반 포"],
+])("medication saves the entered name and optional dose '%s' through the quick handler", async (portion, shown) => {
   const { context, node } = harness();
   const submit = node("#quickPresetGrid .feeding-save-button");
   context.quickState.setSource("medicine");
   context.openGrowthQuick("수유·이유식");
-  expect(submit.disabled).toBe(true);
-  node("#feedingQuickName").value = "약 이름";
-  node("#feedingQuickPortion").value = "30";
+  node("#feedingQuickName").value = " ";
+  node("#feedingQuickPortion").value = portion;
   context.quickState.updateEntryDraft();
   expect(submit.disabled).toBe(true);
-  node("#feedingQuickPortion").value = "반 포";
+  node("#feedingQuickName").value = " 합성약 ";
   context.quickState.updateEntryDraft();
   expect(submit.disabled).toBe(false);
+  const expectedNote = `약 이름: 합성약${shown ? "\n먹인 양: " + shown : ""}`;
   context.openGrowthDialog(null, "건강·병원", "medicine", context.activeQuickPresets[0]);
-  expect(node("#growthNote").value).toBe("약 이름 · 반 포");
-  expect(node("#growthFeedingMinutes").value).toBe("");
+  expect(node("#growthNote").value).toBe(expectedNote);
+  expect(node("#growthSymptom").value).toBe("약 복용");
   submit.dataset = { presetIndex: "0" };
   await context.saveGrowthPresetFromEvent({ target: { closest: () => submit } });
-  expect(context.state.growthEntries.at(-1)).toMatchObject({
-    category: "건강·병원", title: "약 복용 기록", feedingMl: null,
-    note: "약 이름 · 반 포", feedingMinutes: null,
+  expect(context.state.growthEntries).toHaveLength(1);
+  expect(context.state.growthEntries[0]).toMatchObject({
+    category: "건강·병원", title: "약 복용 · 합성약", feedingMl: null, feedingMinutes: null, note: expectedNote,
   });
   context.openGrowthQuick("수유·이유식");
   expect(node("#feedingQuickName").value).toBe("");
   expect(node("#feedingQuickPortion").value).toBe("");
   expect(submit.disabled).toBe(true);
+  expect(context.quickState.recentMedicineNames()).toEqual(["합성약"]);
+});
+
+test("a long medicine name fits the database title limit and survives in recent medicines", async () => {
+  const { context, node } = harness();
+  const name = "가".repeat(70);
+  context.quickState.setSource("medicine");
+  context.openGrowthQuick("수유·이유식");
+  node("#feedingQuickName").value = name;
+  context.quickState.updateEntryDraft();
+  expect(context.activeQuickPresets[0].title).toBe("약 복용 기록");
+  await context.saveGrowthPresetFromEvent({ target: { closest: () => ({ dataset: { presetIndex: "0" } }) } });
+  expect(context.state.growthEntries[0].note).toBe(`약 이름: ${name}`);
+  expect(context.quickState.recentMedicineNames()).toEqual([name]);
+});
+
+test("recent medicine choices show up to five distinct names for this child in newest-first order", () => {
+  const { context, node } = harness();
+  const special = '약 <A> & "B"';
+  const legacy = (name, day, extra = {}) => ({
+    category: "건강·병원", title: "약 복용 기록", note: `${name} · 1포`, babyId: "baby",
+    date: `2000-01-${day}`, time: "10:00", ...extra,
+  });
+  context.state.growthEntries.push(
+    legacy("둘째약", "04"), legacy("오래된약", "01"), legacy("첫째약", "08"),
+    legacy("여섯째약", "06", { note: "약 이름: 여섯째약\n먹인 양: 반 알", title: "약 복용 · 여섯째약" }),
+    legacy("셋째약", "05"), legacy("첫째약", "09"), legacy("넷째약", "03"), legacy(special, "07"),
+    legacy("다른 아이 약", "12", { babyId: "other" }),
+    legacy("건강 메모", "14", { title: "진료 기록" }),
+    legacy("기저귀 메모", "15", { category: "기저귀" }),
+  );
+  context.quickState.setSource("medicine");
+  context.openGrowthQuick("수유·이유식");
+  expect(context.quickState.recentMedicineNames()).toEqual(["첫째약", special, "여섯째약", "셋째약", "둘째약"]);
+  const markup = node("#quickPresetGrid").innerHTML;
+  expect(markup).toContain("&lt;A&gt;");
+  expect(markup).not.toContain("<A>");
+  expect(markup).not.toContain("다른 아이 약");
+
+  const before = context.state.growthEntries.length;
+  node("#feedingQuickName").value = "이전 선택";
+  node("#feedingQuickPortion").value = "1포";
+  context.quickState.updateEntryDraft();
+  context.quickState.selectRecentMedicine(special);
+  expect(node("#feedingQuickName").value).toBe(special);
+  expect(node("#feedingQuickPortion").value).toBe("");
+  expect(context.activeQuickPresets[0].recordNote).toBe(`약 이름: ${special}`);
+  expect(context.state.growthEntries).toHaveLength(before);
+  context.state.activeBabyId = "other";
+  expect(context.quickState.recentMedicineNames()).toEqual(["다른 아이 약"]);
+});
+
+test("recent medicine history waits for the signed-in family scope and uses the time entered", () => {
+  const { context } = harness();
+  const state = context.state;
+  state.supabase = {};
+  state.session = { user: { id: "synthetic-user" } };
+  state.growthEntries = ["먼저 입력한 약", "나중에 입력한 약"].map((name, i) => ({
+    category: "건강·병원", title: "약 복용 기록", note: `${name} · 1포`, babyId: "baby",
+    date: "2000-01-02", time: i ? "09:00" : "11:00", createdAt: `2000-01-02T12:00:0${i}Z`,
+  }));
+  expect(context.quickState.recentMedicineNames()).toEqual([]);
+  state.household = { id: "synthetic-family" };
+  state.authTransitionPending = true;
+  expect(context.quickState.recentMedicineNames()).toEqual([]);
+  state.authTransitionPending = false;
+  expect(context.quickState.recentMedicineNames()).toEqual(["나중에 입력한 약", "먼저 입력한 약"]);
+  state.session = null;
+  expect(context.quickState.recentMedicineNames()).toEqual([]);
 });
 
 test.each([37, 10, null, 0])("editing preserves stored minutes %s and the recorded clock time", (minutes) => {
