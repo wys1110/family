@@ -92,9 +92,18 @@ test("split care clock renders categorized markers and duration ranges at the ri
   const markers = [...html.matchAll(/<g class="care-band-marker (\w+)" data-start="(\d+)" transform="translate\(([-\d.]+) ([-\d.]+)\)">([\s\S]*?)<\/g>/g)];
   expect(markers).toHaveLength(4);
   expect(markers.map(([, type]) => type)).toEqual(["formula", "breast", "diaper", "health"]);
-  expect(markers.map(([, type, start, x, y]) => [type, start, Number(x), Number(y)])).toEqual([
-    ["formula", "0", 180, 68], ["breast", "360", 291.9, 184.4], ["diaper", "720", 180, 292], ["health", "1080", 68, 180],
+  expect(markers.map(([, type, start]) => [type, Number(start)])).toEqual([
+    ["formula", 0], ["breast", 360], ["diaper", 720], ["health", 1080],
   ]);
+  for (const [, , start, x, y, body] of markers) {
+    const minute = Number(start);
+    const time = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+    expect(body).toContain(`>${time}</text>`);
+    const angle = Math.atan2(Number(x) - 180, 180 - Number(y)) * 180 / Math.PI;
+    const minutesAway = Math.abs((angle * 4 - minute + 2160) % 1440 - 720);
+    // Near a printed hour, the paired time label may need a place just outside the band.
+    expect(minutesAway).toBeLessThanOrEqual(90);
+  }
   expect(html).toContain('class="care-band-record-background" cx="0" cy="0" r="10"');
   for (const symbol of ["🍼", "🧷", "🩺", "🤱"]) expect(html).toMatch(new RegExp(`<text class="care-band-record-symbol" x="0" y="0" text-anchor="middle" dominant-baseline="central" aria-hidden="true">${symbol}</text>`));
   expect(html).toContain("<title>18:00 건강 체크 &lt;script&gt;</title>");
@@ -107,7 +116,7 @@ test("split care clock renders categorized markers and duration ranges at the ri
   expect(html).not.toContain("<script>");
   expect(html).toContain('<path class="care-band-range breast" data-start="360" data-duration="18"');
   expect(html).toContain('<path class="care-band-range sleep" data-start="120" data-duration="90"');
-  expect(html).toContain('<g class="care-band-marker breast" data-start="360" transform="translate(291.9 184.4)">');
+  expect(html).toContain('class="care-band-marker breast" data-start="360"');
   expect(html.indexOf('class="care-band-range sleep"')).toBeLessThan(html.indexOf('class="care-band-marker breast"'));
   expect(html).toContain("02:00 수면 90분");
   expect(html).not.toContain("숨김");
@@ -150,14 +159,17 @@ test("duration ranges cross midnight, cap at one day, and invalid durations rema
   expect(html).toContain('class="care-band-range breast" data-start="1410" data-duration="90"');
   expect(html).toContain('class="care-band-range breast" data-start="120" data-duration="1"');
   expect(html).toContain('class="care-band-range breast" data-start="600" data-duration="1440"');
-  // The overnight feed's midpoint is beside the 01:00 instant; its row keeps the actual 23:30 start.
-  const crowdedTime = (start) => html.match(new RegExp(`class="care-band-record-minute" data-start="${start}">([\\s\\S]*?)</div></div>`))?.[1] || "";
-  expect(crowdedTime(1410)).toMatch(/>23:30<\/time>[\s\S]*🤱/);
-  expect(crowdedTime(60)).toMatch(/>01:00<\/time>[\s\S]*💤/);
-  const twoOClock = crowdedTime(120);
-  expect(twoOClock).toContain("02:00</time>");
-  for (const type of ["🤱", "💤"]) expect(twoOClock).toContain(type);
-  expect(html).toContain('<g class="care-band-marker breast" data-start="600" transform="translate(124.0 83.0)">');
+  // The overnight feed's midpoint is beside the 01:00 instant, so the label must preserve the true start.
+  const markersByStart = (start) => [...html.matchAll(/<g class="care-band-marker [^"]+" data-start="(\d+)"[^>]*>([\s\S]*?)<\/g>/g)]
+    .filter((match) => Number(match[1]) === start).map((match) => match[2]);
+  const expectLabeledRecord = (start, time, emoji) => {
+    expect(markersByStart(start).some((marker) => marker.includes(emoji) && marker.includes(`>${time}</text>`))).toBe(true);
+  };
+  expectLabeledRecord(1410, "23:30", "🤱");
+  expectLabeledRecord(60, "01:00", "💤");
+  expectLabeledRecord(120, "02:00", "🤱");
+  expectLabeledRecord(120, "02:00", "💤");
+  expectLabeledRecord(600, "10:00", "🤱");
   const rangePath = (type) => html.match(new RegExp(`<path class="care-band-range ${type}"[^>]* d="([^"]+)"`))?.[1];
   const overnight = rangePath("breast");
   const overnightSegments = overnight?.match(/^M([\d.-]+) ([\d.-]+) A137 137 0 0 1 ([\d.-]+) ([\d.-]+) L([\d.-]+) ([\d.-]+) A87 87 0 0 0 ([\d.-]+) ([\d.-]+) Z$/);
@@ -172,6 +184,7 @@ test("duration ranges cross midnight, cap at one day, and invalid durations rema
   });
 
   expect(html).toContain('class="care-band-range sleep" data-start="0" data-duration="1440"');
+  expect(markersByStart(0)).toHaveLength(0);
   const fullRing = rangePath("sleep");
   expect(fullRing).toBe("M180 43 A137 137 0 1 1 180 317 A137 137 0 1 1 180 43 M180 93 A87 87 0 1 0 180 267 A87 87 0 1 0 180 93");
   expect((fullRing.match(/A137 137 0 1 1/g) || [])).toHaveLength(2);

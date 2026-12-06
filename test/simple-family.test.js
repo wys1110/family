@@ -123,20 +123,19 @@ test('wallpaper render ownership and management access survive reorganization',(
   f.run();expect(f.document.querySelectorAll('#simpleNavigation')).toHaveLength(1);
 });
 
-test('care circle stays visible before records while other analysis stays collapsed',()=>{
+test('care circle and growth chart stay visible before the record list',()=>{
   const f=fixture(), pattern=f.document.querySelector('.care-pattern-section');
-  const analysis=f.document.querySelector('.simple-analysis'), history=f.document.querySelector('.growth-section');
-  const summary=f.document.querySelector('.compact-today');
+  const history=f.document.querySelector('.growth-section');
+  const summary=f.document.querySelector('.compact-today'), chart=f.document.querySelector('#growthInsightRow');
   expect(pattern.parentElement).toBe(f.journal);
   expect(f.journal.children.indexOf(pattern)).toBe(f.journal.children.indexOf(summary)+1);
-  expect(f.journal.children.indexOf(analysis)).toBe(f.journal.children.indexOf(pattern)+1);
-  expect(f.journal.children.indexOf(history)).toBe(f.journal.children.indexOf(analysis)+1);
-  expect(analysis.open).toBe(false);
-  expect(f.document.querySelector('.integrated-care-summary').parentElement).toBe(analysis);
-  expect(f.document.querySelector('#growthInsightRow').parentElement).toBe(analysis);
+  expect(chart.parentElement).toBe(f.journal);
+  expect(f.journal.children.indexOf(chart)).toBe(f.journal.children.indexOf(pattern)+1);
+  expect(f.journal.children.indexOf(history)).toBe(f.journal.children.indexOf(chart)+1);
   f.events.familybabychange(); f.events.familycontextchange(); f.run();
   expect(f.document.querySelector('.care-pattern-section')).toBe(pattern);
+  expect(f.document.querySelector('#growthInsightRow')).toBe(chart);
+  expect(chart.parentElement).toBe(f.journal);
   expect(pattern.parentElement).toBe(f.journal);
-  expect(f.document.querySelectorAll('.simple-analysis')).toHaveLength(1);
-  expect(analysis.open).toBe(false);
+  expect(f.document.querySelectorAll('.simple-analysis')).toHaveLength(0);
 });
