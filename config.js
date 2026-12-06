@@ -111,7 +111,7 @@ window.FAMILY_CONFIG = {
     { name: "lullaby", version: "20261126-lullaby-playback-v2", style: false },
     { name: "english-stories", version: "20261130-painted-sock-v1" },
     { name: "photo-viewer-navigation", version: "20260716-swipe-buttons" },
-    { name: "feeding-pattern-split", version: "20261206-clock-minute-labels-v1" },
+    { name: "feeding-pattern-split", version: "20261206-clock-show-all-times-v1" },
     { name: "care-time-emphasis", version: "20261012-hourly-record-emojis-v1" },
     { name: "care-ring-timeline", version: "20260921-feeding-clock-default-v1" },
     { name: "care-date-nav-position", version: "20260718-above-timeline-v1", style: false },
@@ -208,7 +208,7 @@ window.FAMILY_CONFIG = {
     { name: "parenting-history", version: "20261117-account-isolation-v1", style: false },
     { name: "parenting-assistant", version: "20261117-account-isolation-v1" },
     { name: "travel", version: "20261129-upcoming-plans-v1" },
-    { name: "simple-family", version: "20261129-travel-comments-v1" },
+    { name: "simple-family", version: "20261206-growth-chart-visible-v1" },
   ];
 
   const deferredGroups = {

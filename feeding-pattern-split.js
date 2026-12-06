@@ -6,61 +6,76 @@ function careRecordEmoji(entry, type) {
 
 const careClockLandmarks = [{ x: 180, y: 108 }, { x: 180, y: 252 }, { x: 180, y: 32 }, { x: 327, y: 180 }, { x: 180, y: 325 }, { x: 33, y: 180 }];
 
-function careClockRecordName(record) {
-  if (record.type === "pumped") return "유축모유";
-  if (record.emoji === "💊") return "약";
-  if (record.type === "diaper") {
-    const kinds = ["소변", "대변"].filter((kind) => String(record.entry.diaperKind || "").includes(kind));
-    if (kinds.length) return kinds.join("·");
-  }
-  return record.label;
-}
+const careClockLabelHalfWidth = 19.5;
+const careClockLabelHalfHeight = 10;
 
 function careClockLabelLayout(records) {
-  const byStart = new Map();
-  for (const record of records) {
-    if (!byStart.has(record.start)) byStart.set(record.start, []);
-    byStart.get(record.start).push(record);
-  }
-  const typeOrder = ["formula", "pumped", "breast", "solid", "diaper", "sleep", "health"];
-  const minutes = [...byStart.entries()].sort(([a], [b]) => a - b).map(([start, items]) => {
-    items.sort((a, b) => typeOrder.indexOf(a.type) - typeOrder.indexOf(b.type)
-      || careClockRecordName(a).localeCompare(careClockRecordName(b), "ko") || String(a.entry.id || "").localeCompare(String(b.entry.id || "")));
-    const angle = items.length === 1 ? items[0].angle : start / 4;
-    return { start, items, point: clockPoint(angle, 112) };
-  });
-
-  // Reserve the centre text and a clear position for the moving current-time badge.
-  const fixed = [...careClockLandmarks, { x: 180, y: 179, w: 64, h: 37 }, { x: 180, y: 130, w: 25, h: 11 }];
-  const labelOffsets = [[34, 0], [-34, 0], [0, -24], [0, 24], [26, -24], [-26, -24], [26, 24], [-26, 24]];
-  // Increase spacing only if all nearby label positions are occupied. Comparing with each
-  // group's anchor, rather than the previous record, keeps a busy day spread around the dial.
-  for (const clearance of [26, 34, 42, 50, 58, 66]) {
-    const groups = [];
-    for (const minute of minutes) {
-      const group = groups.find(({ point }) => Math.hypot(point.x - minute.point.x, point.y - minute.point.y) < clearance);
-      if (group) group.minutes.push(minute);
-      else groups.push({ point: minute.point, minutes: [minute] });
+  // Keep the central total, hour ticks, and a fallback for the current-time badge readable.
+  const occupied = [
+    ...careClockLandmarks.map((point, index) => ({ ...point, w: 12, h: index < 2 ? 12 : 8 })),
+    { x: 180, y: 149, w: 44, h: 9 },
+    { x: 180, y: 189, w: 66, h: 25 },
+    { x: 180, y: 130, w: 25, h: 11 },
+  ];
+  const placed = new Map();
+  const anchors = records.map((record) => clockPoint(record.angle, 112));
+  const tryPlace = (index, point, minY, maxY) => {
+    const preferredSide = point.x < 180 ? -1 : 1;
+    for (const side of [preferredSide, -preferredSide]) {
+      const labelX = side * 32;
+      const left = Math.min(point.x - 14, point.x + labelX - careClockLabelHalfWidth);
+      const right = Math.max(point.x + 14, point.x + labelX + careClockLabelHalfWidth);
+      const box = { x: (left + right) / 2, y: point.y, w: (right - left) / 2, h: 16 };
+      if (left < 22 || right > 338 || point.y < minY || point.y > maxY ||
+          occupied.some((other) => Math.abs(other.x - box.x) < other.w + box.w + 3
+            && Math.abs(other.y - box.y) < other.h + box.h + 3)) continue;
+      placed.set(index, { point, labelX, outside: point !== anchors[index] });
+      occupied.push(box);
+      return true;
     }
-    const obstacles = [...fixed, ...groups.map(({ point }) => ({ ...point, w: 13, h: 13 }))];
-    for (const group of groups) {
-      const { x, y } = group.point;
-      const side = x < 180 ? -1 : 1;
-      for (const [dx, dy] of labelOffsets) {
-        const box = { x: x + dx * side, y: y + dy, w: 19, h: 9 };
-        if (box.x < 40 || box.x > 320 || box.y < 30 || box.y > 330) continue;
-        const overlaps = obstacles.some((other) => Math.abs(box.x - other.x) < 20 + (other.w ?? 10)
-          && Math.abs(box.y - other.y) < 10 + (other.h ?? 10));
-        if (!overlaps) {
-          group.timeBox = box;
-          obstacles.push(box);
-          break;
-        }
+    return false;
+  };
+
+  // Give every distinct time its normal position before making room for repeats.
+  const seenStarts = new Set();
+  const firstAtTime = [];
+  const repeats = [];
+  records.forEach(({ start }, index) => {
+    const queue = seenStarts.has(start) ? repeats : firstAtTime;
+    queue.push(index);
+    seenStarts.add(start);
+  });
+  firstAtTime.forEach((index) => tryPlace(index, anchors[index], 32, 328));
+
+  // Use nearby space outside the band. For extremely busy days the plot grows vertically.
+  const offsets = [0, -9, 9, -18, 18, -27, 27, -36, 36, -45, 45];
+  const extensionColumns = [41, 117, 193, 269].map((x) => ({ x, count: 0 }));
+  [...firstAtTime, ...repeats].forEach((index) => {
+    if (placed.has(index)) return;
+    const { angle } = records[index];
+    for (const radius of [148, 173, 198, 223]) {
+      for (const offset of offsets) {
+        const point = clockPoint(angle + offset, radius);
+        if (tryPlace(index, point, 8, 354)) return;
       }
     }
-    // If a label still has no free slot, its exact time and emoji go in a row below.
-    if (groups.every((group) => group.timeBox) || clearance === 66) return groups;
-  }
+    const anchorX = anchors[index].x;
+    const column = extensionColumns.reduce((nearest, slot) => {
+      if (slot.count !== nearest.count) return slot.count < nearest.count ? slot : nearest;
+      return Math.abs(slot.x - anchorX) < Math.abs(nearest.x - anchorX) ? slot : nearest;
+    });
+    placed.set(index, { point: { x: column.x, y: 391 + column.count * 36 }, labelX: 32, outside: true });
+    column.count += 1;
+  });
+
+  return records.map((record, index) => ({ ...record, ...placed.get(index), anchor: anchors[index] }));
+}
+
+function careClockBadgeObstacles(markers) {
+  return markers.filter(({ point }) => point.y <= 354).flatMap(({ point, labelX }) => [
+    { ...point, w: 14, h: 16 },
+    { x: point.x + labelX, y: point.y, w: careClockLabelHalfWidth, h: careClockLabelHalfHeight },
+  ]);
 }
 
 function careCurrentTimeMarker(now, recordPoints = []) {
@@ -216,39 +231,21 @@ function careDurationSector(start, duration) {
       const emoji = careRecordEmoji(entry, type);
       return { range, type, start, angle, emoji, title, label, detail, entry };
     });
-    const groups = careClockLabelLayout(records.filter((record) => record.emoji));
-    const recordPoints = groups.flatMap(({ point, timeBox }) => [{ ...point, w: 14, h: 14 }, ...(timeBox ? [timeBox] : [])]);
-    const crowdedMinutes = [];
-    const markers = groups.map(({ point, minutes, timeBox }) => {
-      const minute = minutes[0], record = minute.items[0];
-      const crowded = !timeBox || minutes.length > 1 || minute.items.length > 1;
-      if (crowded) crowdedMinutes.push(...minutes);
-      let timeLabel = "";
-      if (timeBox) {
-        const dx = timeBox.x - point.x, dy = timeBox.y - point.y;
-        timeLabel = `<rect class="care-band-record-time-bg" x="${(dx - 19).toFixed(1)}" y="${(dy - 9).toFixed(1)}" width="38" height="18" rx="5"></rect><text class="care-band-record-time" x="${dx.toFixed(1)}" y="${(dy + 3.5).toFixed(1)}" text-anchor="middle">${record.entry.time}</text>`;
-      }
-      const ring = crowded ? '<circle class="care-band-group-ring" r="13.5" aria-hidden="true"></circle>' : "";
-      return `<g class="care-band-marker ${record.type}" data-start="${minute.start}" transform="translate(${point.x.toFixed(1)} ${point.y.toFixed(1)})">${record.title}${ring}<circle class="care-band-record-background" cx="0" cy="0" r="10"></circle><text class="care-band-record-symbol" x="0" y="0" text-anchor="middle" dominant-baseline="central" aria-hidden="true">${record.emoji}</text>${timeLabel}</g>`;
+    const plotted = careClockLabelLayout(records.filter((record) => record.emoji));
+    const recordPoints = careClockBadgeObstacles(plotted);
+    const top = plotted.reduce((edge, { point }) => Math.min(edge, Math.floor(point.y) - 16), 20);
+    const bottom = plotted.reduce((edge, { point }) => Math.max(edge, Math.ceil(point.y) + 16), 340);
+    const guides = new Map();
+    const markers = plotted.map(({ point, labelX, outside, anchor, start, type, emoji, title, entry }) => {
+      if (outside) guides.set(start, anchor);
+      const label = `<rect class="care-band-record-time-bg" x="${labelX - careClockLabelHalfWidth}" y="-${careClockLabelHalfHeight}" width="${2 * careClockLabelHalfWidth}" height="${2 * careClockLabelHalfHeight}" rx="5"></rect><text class="care-band-record-time" x="${labelX}" y="4.3" text-anchor="middle">${entry.time}</text>`;
+      const surface = outside
+        ? `<rect class="care-band-outer-record" x="${labelX < 0 ? labelX - careClockLabelHalfWidth - 2 : -12}" y="-11" width="66" height="22" rx="11"></rect>`
+        : "";
+      return `<g class="care-band-marker ${type}" data-start="${start}" transform="translate(${point.x.toFixed(1)} ${point.y.toFixed(1)})">${title}${surface}<circle class="care-band-record-background" cx="0" cy="0" r="10"></circle><text class="care-band-record-symbol" x="0" y="0" text-anchor="middle" dominant-baseline="central" aria-hidden="true">${emoji}</text>${label}</g>`;
     });
-    const timeRows = crowdedMinutes.sort((a, b) => a.start - b.start).map(({ start, items }) => {
-      const names = items.map((record) =>
-        `<span class="care-band-record-name" title="${escapeHtml([record.label, record.detail].filter(Boolean).join(" · "))}"><span class="care-band-item-emoji" aria-hidden="true">${record.emoji}</span>${careClockRecordName(record)}</span>`).join("");
-      const time = items[0].entry.time;
-      return `<div class="care-band-record-minute" data-start="${start}"><time datetime="${time}">${time}</time><div class="care-band-record-names">${names}</div></div>`;
-    }).join("");
-    // Only lead to the shared list when the lower arc has a clear path to it.
-    let leader = "";
-    const clusters = groups.filter(({ minutes, timeBox }) => !timeBox || minutes.length > 1 || minutes[0].items.length > 1);
-    if (clusters.length === 1) {
-      const { point } = clusters[0];
-      const x = point.x + (point.x < 180 ? -36 : 36);
-      const clear = recordPoints.every((obstacle) => obstacle.y + (obstacle.h ?? 12) < point.y + 12
-        || Math.abs(obstacle.x - x) > (obstacle.w ?? 12) + 3);
-      if (point.y > 230 && x > 27 && x < 333 && Math.abs(x - 180) > 28 && clear) {
-        leader = `<path class="care-band-group-leader" d="M${point.x} ${point.y} Q${x} ${point.y + 28} ${x} ${point.y + 43} V340" fill="none" aria-hidden="true"></path>`;
-      }
-    }
+    const anchors = [...guides.values()].map(({ x, y }) =>
+      `<circle class="care-band-record-anchor" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.5" aria-hidden="true"></circle>`).join("");
     const ticks = Array.from({ length: 24 }, (_, hour) => {
       const inner = clockPoint(hour * 15, 90), outer = clockPoint(hour * 15, hour % 6 === 0 ? 96 : 93);
       return `<line class="care-band-tick" x1="${inner.x.toFixed(1)}" y1="${inner.y.toFixed(1)}" x2="${outer.x.toFixed(1)}" y2="${outer.y.toFixed(1)}"></line>`;
@@ -262,17 +259,16 @@ function careDurationSector(start, duration) {
       <section class="care-band-card" aria-label="${dayLabel} 수유 합계">
         <header class="care-band-heading"><strong>${dayLabel} 수유 합계</strong><span>${date.getMonth() + 1}월 ${date.getDate()}일</span></header>
         <div class="care-clock-wrap">
-          <svg class="care-clock care-band-dial" viewBox="20 20 320 320" role="img" aria-label="${date.getMonth() + 1}월 ${date.getDate()}일 24시간 돌봄 패턴, 총 수유량 ${total}밀리리터, 분유 ${ml(formulaMl)}밀리리터, 유축 ${ml(pumpedMl)}밀리리터, 직수 ${breastMinutes}분, 수면 ${sleepTotal}분, 이유식 ${count("solid")}회, 기저귀 ${count("diaper")}회, 건강 ${count("health")}회. 00시는 위, 06시는 오른쪽, 12시는 아래, 18시는 왼쪽. 이모지는 기록 종류, 채운 구간은 시간 범위.">
+          <svg class="care-clock care-band-dial" viewBox="20 ${top} 320 ${bottom - top}" role="img" aria-label="${date.getMonth() + 1}월 ${date.getDate()}일 24시간 돌봄 패턴, 총 수유량 ${total}밀리리터, 분유 ${ml(formulaMl)}밀리리터, 유축 ${ml(pumpedMl)}밀리리터, 직수 ${breastMinutes}분, 수면 ${sleepTotal}분, 이유식 ${count("solid")}회, 기저귀 ${count("diaper")}회, 건강 ${count("health")}회. 00시는 위, 06시는 오른쪽, 12시는 아래, 18시는 왼쪽. 이모지는 기록 종류, 채운 구간은 시간 범위.">
             <defs><linearGradient id="careClockDayNight" x1="0" y1="0" x2="0" y2="1"><stop class="care-band-night-color"></stop><stop class="care-band-transition-color" offset=".5"></stop><stop class="care-band-day-color" offset="1"></stop></linearGradient></defs>
             <circle class="care-band-track" cx="180" cy="180" r="112"></circle>
-            ${records.map((record) => record.range).join("")}${ticks}${leader}${currentTimeMarker}${markers.join("")}
+            ${records.map((record) => record.range).join("")}${ticks}${anchors}${currentTimeMarker}${markers.join("")}
             <svg class="care-band-period" x="169" y="97" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle class="care-band-period-background" cx="12" cy="12" r="12"></circle><path class="care-band-period-fill" d="M20 15A9 9 0 0 1 9 4 9 9 0 1 0 20 15Z"></path></svg>
             <svg class="care-band-period" x="169" y="241" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle class="care-band-period-background" cx="12" cy="12" r="12"></circle><circle class="care-band-period-fill" cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"></path></svg>
             <text class="care-band-hour" x="180" y="37" text-anchor="middle">00</text><text class="care-band-hour" x="327" y="185" text-anchor="middle">06</text><text class="care-band-hour" x="180" y="330" text-anchor="middle">12</text><text class="care-band-hour" x="33" y="185" text-anchor="middle">18</text>
             <text class="care-band-caption" x="180" y="154" text-anchor="middle">분유 수유량</text><text class="care-band-total" x="180" y="201" text-anchor="middle" style="font-size:${totalSize}px">${total}<tspan class="care-band-unit" dx="4">mL</tspan></text>
           </svg>
         </div>
-        ${timeRows ? `<div class="care-band-time-groups" role="group" aria-label="시각별 기록">${timeRows}</div>` : ""}
         <div class="care-band-feeding">${feedingMetric("formula", "분유", ml(formulaMl), "mL")}${feedingMetric("pumped", "유축", ml(pumpedMl), "mL")}${feedingMetric("breast", "직수", Math.round(breastMinutes).toLocaleString("ko-KR"), "분")}</div>
         <div class="care-band-other">${otherMetric("sleep", "수면", formatDuration(sleepTotal))}${otherMetric("diaper", "기저귀", `${count("diaper")}회`)}${otherMetric("solid", "이유식", `${count("solid")}회`)}${count("health") ? otherMetric("health", "건강", `${count("health")}회`) : ""}</div>
         <p class="care-band-guide">${clockItems.length ? "이모지는 기록 종류 · 채운 구간은 시간 범위" : "이 날짜에는 시간 기록이 없어요."}</p>
@@ -287,12 +283,12 @@ function careDurationSector(start, duration) {
       marker.remove();
       return;
     }
-    const recordPoints = [...marker.parentElement.querySelectorAll(".care-band-marker")].flatMap((group) => {
+    const plotted = Array.from(marker.parentElement.querySelectorAll(".care-band-marker"), (group) => {
       const { e: x, f: y } = group.transform.baseVal.getItem(0).matrix;
-      const bg = group.querySelector(".care-band-record-time-bg");
-      if (!bg) return [{ x, y, w: 14, h: 14 }];
-      return [{ x, y, w: 14, h: 14 }, { x: x + Number(bg.getAttribute("x")) + 19, y: y + Number(bg.getAttribute("y")) + 9, w: 19, h: 9 }];
+      const background = group.querySelector(".care-band-record-time-bg");
+      return { point: { x, y }, labelX: Number(background?.getAttribute("x")) + careClockLabelHalfWidth };
     });
+    const recordPoints = careClockBadgeObstacles(plotted);
     marker.outerHTML = careCurrentTimeMarker(now, recordPoints);
   }
 

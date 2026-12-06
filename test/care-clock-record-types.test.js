@@ -92,7 +92,7 @@ test("daily clock and editable time list share all care record types and categor
   }
   for (const tooltip of ["00:00 분유 120mL", "03:00 유축 90mL", "06:00 직수 왼쪽 · 18분", "09:00 이유식 60mL", "12:00 수면 90분", "15:00 기저귀 소변", "18:00 건강 열 &lt;체크&gt; · 37.4°C"]) expect(html).toContain(tooltip);
   expect(html).toContain('class="care-band-range breast" data-start="360" data-duration="18"');
-  expect(html).toContain('<g class="care-band-marker breast" data-start="360" transform="translate(291.9 184.4)">');
+  expect(clockMarkers(html)).toContainEqual(expect.objectContaining({ start: 360, time: "06:00", emoji: "🤱" }));
   expect(html).toContain('aria-hidden="true">🤱</text>');
   expect(html.indexOf('class="care-band-range sleep"')).toBeLessThan(html.indexOf('class="care-band-marker breast"'));
   expect(html).toContain('class="care-band-range sleep" data-start="720" data-duration="90"');
@@ -188,48 +188,58 @@ test("breast and sleep without positive durations render centered instant marker
   expect(html).not.toContain('class="care-band-range sleep"');
 });
 
-function plottedMarkers(html) {
-  const tags = html.match(/<g class="care-band-marker [^"]+"[^>]*>/g) || [];
-  return tags.map((tag) => {
-    const start = Number(tag.match(/data-start="(\d+)"/)[1]);
-    const [, x, y] = tag.match(/transform="translate\(([-\d.]+) ([-\d.]+)\)"/).map(Number);
-    return { start, x, y, radius: Math.hypot(x - 180, y - 180) };
+const clockMarkers = (html) => [...html.matchAll(/<g\b[^>]*\bclass="care-band-marker [^"]+"[^>]*>[\s\S]*?<\/g>/g)]
+  .map(([markup]) => {
+    const start = Number(markup.match(/\bdata-start="(\d+)"/)[1]);
+    const [, x, y] = markup.match(/transform="translate\(([-\d.]+) ([-\d.]+)\)"/).map(Number);
+    const time = markup.match(/<text\b[^>]*\bclass="care-band-record-time"[^>]*>([^<]+)<\/text>/)?.[1];
+    const emoji = markup.match(/<text\b[^>]*\bclass="care-band-record-symbol"[^>]*>([^<]+)<\/text>/)?.[1];
+    return { start, x, y, time, emoji, markup };
   });
+
+function boxAttributes(markup, className) {
+  const element = markup.match(new RegExp(`<rect\\b[^>]*\\bclass="${className}"[^>]*>`))[0];
+  return Object.fromEntries(["x", "y", "width", "height"].map((name) => [name, Number(element.match(new RegExp(`\\b${name}="([^"]+)"`))[1])]));
 }
 
-// Group rows are inside the clock card, separate from the later editable record list.
-function minuteRows(html) {
-  const groupStart = html.indexOf('class="care-band-time-groups');
-  if (groupStart < 0) return [];
-  const groupHtml = html.slice(groupStart, html.indexOf('class="care-band-feeding"', groupStart));
-  const starts = [...groupHtml.matchAll(/<[\w-]+\b[^>]*\bclass="[^"]*\bcare-band-record-minute\b[^"]*"[^>]*>/g)];
-  return starts.map((start, i) => {
-    const row = groupHtml.slice(start.index, starts[i + 1]?.index);
-    return {
-      start: Number(start[0].match(/data-start="(\d+)"/)[1]),
-      time: row.match(/<time\b[^>]*>(\d{2}:\d{2})<\/time>/)?.[1],
-      count: (row.match(/\bclass="[^"]*\bcare-band-record-name\b[^"]*"/g) || []).length,
-      text: row.replace(/<[^>]*>/g, ""),
-    };
-  });
+function intersects(a, b) {
+  const epsilon = 0.05;
+  return a.x + a.width > b.x + epsilon && b.x + b.width > a.x + epsilon
+    && a.y + a.height > b.y + epsilon && b.y + b.height > a.y + epsilon;
 }
 
-function markerContents(html, start) {
-  return [...html.matchAll(/<g\b[^>]*\bclass="care-band-marker [^"]+"[^>]*>[\s\S]*?<\/g>/g)]
-    .map(([group]) => group).find((group) => group.includes(`data-start="${start}"`)) || "";
+function markerBounds(marker) {
+  const { x, y, markup } = marker;
+  const label = boxAttributes(markup, "care-band-record-time-bg");
+  return [{ x: x - 10, y: y - 10, width: 20, height: 20 }, { ...label, x: x + label.x, y: y + label.y }];
+}
+
+function expectClearClock(html, markers) {
+  expect(html).not.toMatch(/care-band-time-groups|care-band-record-minute|시계에 다 담지 못한 기록/);
+  const svg = html.match(/<svg\b[^>]*\bclass="care-clock care-band-dial"[^>]*>/)[0];
+  const [x, y, width, height] = svg.match(/\bviewBox="([^"]+)"/)[1].trim().split(/\s+/).map(Number);
+  const bounds = markers.map(markerBounds);
+  for (const [i, pair] of bounds.entries()) {
+    for (const box of pair) {
+      expect(box.x).toBeGreaterThanOrEqual(x - 0.05);
+      expect(box.y).toBeGreaterThanOrEqual(y - 0.05);
+      expect(box.x + box.width).toBeLessThanOrEqual(x + width + 0.05);
+      expect(box.y + box.height).toBeLessThanOrEqual(y + height + 0.05);
+      expect(bounds.slice(0, i).flat().some((other) => intersects(box, other))).toBe(false);
+    }
+  }
 }
 
 test("a solitary record has its actual time beside the emoji and no grouped row", () => {
   const clock = clockContext(["formula"]);
   clock.context.renderDailyCareClock([{ ...entries[0], time: "02:10" }]);
   const html = clock.content.innerHTML;
-  const marker = markerContents(html, 130);
-  expect(marker).toContain("🍼");
-  expect(marker).toMatch(/<text\b[^>]*\bclass="[^"]*\bcare-band-record-time\b[^"]*"[^>]*>02:10<\/text>/);
-  expect(minuteRows(html)).toEqual([]);
+  const markers = clockMarkers(html);
+  expect(markers).toEqual([expect.objectContaining({ start: 130, time: "02:10", emoji: "🍼" })]);
+  expectClearClock(html, markers);
 });
 
-test("crowded breakfast entries keep one exact-time row per minute with named items, regardless of input order", () => {
+test("five simultaneous records and the nearby different time each retain their own time and emoji on the clock", () => {
   const categories = ["formula", "pumped", "solid", "diaper", "health", "sleep"];
   const clock = clockContext(categories);
   const breakfast = [
@@ -243,64 +253,61 @@ test("crowded breakfast entries keep one exact-time row per minute with named it
   ];
   for (const records of [breakfast, [...breakfast].reverse()]) {
     clock.context.renderDailyCareClock(records);
-    const html = clock.content.innerHTML, rows = minuteRows(html);
-    expect(rows.map(({ start, time, count }) => [start, time, count])).toEqual([[540, "09:00", 5], [545, "09:05", 1]]);
-    for (const token of ["분유", "유축모유", "이유식", "소변", "약", "🍼", "🥛", "🥣", "💧", "💊"]) expect(rows[0].text).toContain(token);
-    expect(rows[0].text).not.toContain("검수약");
-    expect(rows[0].text).not.toContain("개별 복용 메모");
-    expect(rows[0].text).not.toContain("대변");
-    expect(rows[1].text).toContain("💩");
-    expect(rows[1].text).toContain("대변");
-    expect(html).toContain("care-band-group-ring");
-    expect(plottedMarkers(html)).toHaveLength(1);
+    const html = clock.content.innerHTML, markers = clockMarkers(html);
+    const pairs = (start) => markers.filter((marker) => marker.start === start).map(({ time, emoji }) => [time, emoji]);
+    expect(pairs(540)).toHaveLength(5);
+    expect(pairs(540)).toEqual(expect.arrayContaining(["🍼", "🥛", "🥣", "💧", "💊"].map((emoji) => ["09:00", emoji])));
+    expect(pairs(545)).toEqual([["09:05", "💩"]]);
+    expect(markers.some(({ start, x, y }) => start === 540 && Math.hypot(x - 180, y - 180) > 138)).toBe(true);
+    expectClearClock(html, markers);
+    expect(html).not.toContain("개별 복용 메모");
     expect(html).toContain('class="care-band-range sleep" data-start="720" data-duration="90"');
     expect(html).toContain("총 수유량 120밀리리터");
   }
 });
 
-test("two crowded parts of a day remain distinct and leave unrelated records on the clock", () => {
+test("several busy parts of a day still have one emoji and timestamp per record", () => {
   const clock = clockContext(["diaper"]);
   const times = ["17:45", "09:00", "13:20", "17:45", "09:04"];
   const records = times.map((time, i) => ({ ...entries[5], time, id: `group-${i}` }));
   clock.context.renderDailyCareClock(records);
   const html = clock.content.innerHTML;
-  expect(minuteRows(html).map(({ time, count }) => [time, count])).toEqual([["09:00", 1], ["09:04", 1], ["17:45", 2]]);
-  expect(plottedMarkers(html)).toHaveLength(3);
-  expect(markerContents(html, 800)).toContain("13:20");
-  expect(html.match(/class="care-band-group-ring"/g)).toHaveLength(2);
+  const markers = clockMarkers(html);
+  expect(markers.map(({ time }) => time).sort()).toEqual([...times].sort());
+  expect(markers.every(({ emoji }) => emoji === "💧")).toBe(true);
+  expectClearClock(html, markers);
 });
 
-test("adjacent times across midnight retain chronological labels and filtering leaves a correctly placed solitary time", () => {
+test("23:59 and 00:01 have separate times and filtering leaves a correctly placed solitary emoji", () => {
   const clock = clockContext(["diaper", "health"]);
   const records = [{ ...entries[5], time: "23:59" }, { ...entries[6], time: "00:01" }];
   clock.context.renderDailyCareClock(records);
-  const rows = minuteRows(clock.content.innerHTML);
-  expect(rows.map(({ start, time }) => [start, time])).toEqual([[1, "00:01"], [1439, "23:59"]]);
-  expect(rows.map(({ count }) => count)).toEqual([1, 1]);
+  let html = clock.content.innerHTML;
+  let markers = clockMarkers(html);
+  expect(markers.map(({ start, time }) => [start, time]).sort((a, b) => a[0] - b[0]))
+    .toEqual([[1, "00:01"], [1439, "23:59"]]);
+  expectClearClock(html, markers);
   clock.context.carePatternCategories.delete("diaper");
   clock.context.renderDailyCareClock(records);
-  const html = clock.content.innerHTML;
-  expect(minuteRows(html)).toEqual([]);
-  const [marker] = plottedMarkers(html);
-  expect(marker.start).toBe(1);
+  html = clock.content.innerHTML;
+  markers = clockMarkers(html);
+  expect(markers).toHaveLength(1);
+  const [marker] = markers;
+  expect(marker).toMatchObject({ start: 1, time: "00:01", emoji: "🩺" });
   const angle = 0.25 * Math.PI / 180;
   expect(marker.x).toBeCloseTo(180 + 112 * Math.sin(angle), 0);
   expect(marker.y).toBeCloseTo(180 - 112 * Math.cos(angle), 0);
-  expect(markerContents(html, 1)).toMatch(/class="care-band-record-time"[^>]*>00:01<\/text>/);
 });
 
-test("crowded health entries distinguish medication from other health records without copying sensitive notes into labels", () => {
+test("simultaneous health records show their own familiar icons and escape markup", () => {
   const clock = clockContext(["health"]);
   const records = ["약 복용 기록", "약 복용 · 검수약", "검진 <i>확인</i>"].map((title, index) =>
     ({ ...entries[6], id: `sample-${index}`, title, note: "합성 메모 <img src=x>" }));
   clock.context.renderDailyCareClock(records);
-  const [row] = minuteRows(clock.content.innerHTML);
-  expect(row.count).toBe(3);
-  expect(row.text.match(/💊/gu)).toHaveLength(2);
-  expect(row.text).toContain("🩺");
-  expect(row.text).toContain("건강");
-  expect(row.text).not.toMatch(/검수약|검진|합성 메모/);
-  expect(clock.content.innerHTML).not.toMatch(/<img src=x>|<i>확인<\/i>/);
+  const html = clock.content.innerHTML, markers = clockMarkers(html);
+  expect(markers.map(({ time, emoji }) => [time, emoji]).sort()).toEqual([["18:00", "💊"], ["18:00", "💊"], ["18:00", "🩺"]]);
+  expect(html).not.toMatch(/<img src=x>|<i>확인<\/i>|합성 메모/);
+  expectClearClock(html, markers);
   const list = timeList(["health"], records);
   for (const record of records) expect(rowFor(list, record.id)).toContain("18:00");
 });
@@ -314,21 +321,18 @@ test("the live minute badge stays readable beside crowded records on render and 
   clock.context.dateKey = () => clock.context.carePatternDate;
   const records = Array.from({ length: 5 }, (_, i) => ({ ...entries[0], id: `minute-${i}`, time: "09:00" }));
   clock.context.renderDailyCareClock(records);
-  const points = plottedMarkers(clock.content.innerHTML);
-  // SVG coordinates of a time label are local to its translated record marker.
-  const groups = points.map(({ x, y, start }) => {
-    const group = markerContents(clock.content.innerHTML, start);
-    const [, left, top] = group.match(/class="care-band-record-time-bg" x="([-\d.]+)" y="([-\d.]+)"/).map(Number);
-    const box = { x: left, y: top };
+  const groups = clockMarkers(clock.content.innerHTML).map((record) => {
+    const { x, y, markup } = record;
+    const box = boxAttributes(markup, "care-band-record-time-bg");
     return {
       transform: { baseVal: { getItem: () => ({ matrix: { e: x, f: y } }) } },
       querySelector: () => ({ getAttribute: (attribute) => box[attribute] }),
-      bounds: [[x - 10, y - 10, 20, 20], [x + left, y + top, 38, 18]],
+      bounds: markerBounds(record),
     };
   });
   function intersectsBadge(html) {
-    const [, x, y] = html.match(/class="care-band-now-label" x="([-\d.]+)" y="([-\d.]+)"/).map(Number);
-    return groups.some(({ bounds }) => bounds.some(([left, top, w, h]) => left < x + 46 && left + w > x && top < y + 20 && top + h > y));
+    const box = boxAttributes(html, "care-band-now-label");
+    return groups.some(({ bounds }) => bounds.some((obstacle) => intersects(box, obstacle)));
   }
   expect(intersectsBadge(clock.content.innerHTML)).toBe(false);
   const marker = { parentElement: { querySelectorAll: () => groups } };
@@ -350,15 +354,17 @@ test("eighty records on one minute remain individually represented and respect f
   const clock = clockContext(["health"]);
   const records = Array.from({ length: 80 }, (_, index) => ({ ...entries[6], id: `dense-${index}`, time: "12:00", title: `합성 <기록-${index}>` }));
   clock.context.renderDailyCareClock(records);
-  const rows = minuteRows(clock.content.innerHTML);
-  expect(rows.map(({ time, count }) => [time, count])).toEqual([["12:00", 80]]);
-  expect(rows[0].text).not.toContain("합성");
+  const html = clock.content.innerHTML;
+  const markers = clockMarkers(html);
+  expect(markers).toHaveLength(80);
+  expect(markers.every(({ start, time, emoji }) => start === 720 && time === "12:00" && emoji === "🩺")).toBe(true);
+  expectClearClock(html, markers);
   const list = timeList(["health"], records);
   for (const record of records) expect(rowFor(list, record.id)).toContain(escapeHtml(record.title));
   clock.context.carePatternCategories.clear();
   clock.context.renderDailyCareClock(records);
-  expect(minuteRows(clock.content.innerHTML)).toEqual([]);
-  expect(plottedMarkers(clock.content.innerHTML)).toEqual([]);
+  expect(clockMarkers(clock.content.innerHTML)).toEqual([]);
+  expectClearClock(clock.content.innerHTML, []);
 });
 
 test("timestamp layout terminates for every minute on a saturated clock", () => {
@@ -368,7 +374,10 @@ test("timestamp layout terminates for every minute on a saturated clock", () => 
     time: `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`,
   }));
   vm.runInContext("renderDailyCareClock(dayOfRecords)", clock.context, { timeout: 1500 });
-  const rows = minuteRows(clock.content.innerHTML);
-  expect(rows.map(({ start }) => start)).toEqual(Array.from({ length: 1440 }, (_, minute) => minute));
-  expect(rows.every(({ count }) => count === 1)).toBe(true);
+  const html = clock.content.innerHTML;
+  const markers = clockMarkers(html).sort((a, b) => a.start - b.start);
+  expect(markers).toHaveLength(1440);
+  expect(markers.map(({ time }) => time)).toEqual(clock.context.dayOfRecords.map(({ time }) => time));
+  expect(markers.every(({ emoji }) => emoji === "💧")).toBe(true);
+  expect(html).not.toContain("care-band-time-groups");
 });
