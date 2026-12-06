@@ -17,7 +17,7 @@ describe("health records in the compact care timeline", () => {
 
   test("uses a dedicated health accent and cache version", () => {
     expect(palette).toContain(".care-split-entry.health");
-    expect(config).toContain('{ name: "adaptive-feeding", version: "20261206-five-records-v1" }');
+    expect(config).toContain('{ name: "adaptive-feeding", version: "20261206-steady-feeding-sheet-v1" }');
   });
 
   test("makes diaper and health cards editable in the shared right lane", () => {

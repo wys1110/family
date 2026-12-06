@@ -1,6 +1,8 @@
 /* Keep feeding choices in the same compact sheet system as diaper quick logs. */
 #quickLogDialog.feeding-quick-active {
   width: min(calc(100% - 24px), 500px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border-radius: 30px;
   background: var(--sheet-bg);
   box-shadow: var(--sheet-shadow);
@@ -13,6 +15,13 @@
 }
 
 #quickLogDialog.feeding-quick-active .sheet-panel {
+  /* Keep the selector and actions in place while the record fields change. */
+  display: flex;
+  flex-direction: column;
+  height: clamp(32rem, calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), 36rem);
+  max-height: none;
+  box-sizing: border-box;
+  overflow: visible;
   padding: 12px 24px max(22px, env(safe-area-inset-bottom));
 }
 
@@ -44,6 +53,7 @@
 }
 
 #quickLogDialog.feeding-quick-active .quick-log-copy {
+  display: grid;
   max-width: none;
   margin: -7px 1px 18px;
   color: var(--secondary);
@@ -51,6 +61,9 @@
   line-height: 1.6;
   letter-spacing: normal;
 }
+
+#quickLogDialog.feeding-quick-active .quick-log-copy > span { grid-area: 1 / 1; }
+#quickLogDialog.feeding-quick-active .quick-log-copy > [aria-hidden="true"] { visibility: hidden; }
 
 #quickLogDialog.feeding-quick-active .feeding-quick-tabs-wrap { margin: 0 0 14px; }
 #quickLogDialog.feeding-quick-active .feeding-quick-tabs {
@@ -105,6 +118,27 @@
 #quickLogDialog.feeding-quick-active .feeding-quick-meta {
   min-height: 30px;
   margin-top: 8px;
+}
+
+#quickLogDialog.feeding-quick-active .quick-preset-grid {
+  flex: 1 1 0;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+#quickLogDialog.feeding-quick-active .feeding-inputs {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: 3px;
+  margin: -3px;
+}
+
+#quickLogDialog.feeding-quick-active .feeding-inputs > * {
+  flex-shrink: 0;
 }
 
 #quickLogDialog.feeding-quick-active .quick-preset-grid.direct-feeding {

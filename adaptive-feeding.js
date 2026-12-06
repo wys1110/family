@@ -1,11 +1,11 @@
 (() => {
   const KEY = "family-feeding-quick-source-v1";
   const SOURCES = {
-    breast: { label: "직수", title: "모유 수유", type: "모유" },
-    pumped: { label: "유축모유", title: "유축모유 수유", type: "유축모유" },
-    formula: { label: "분유", title: "분유 수유", type: "분유" },
-    solid: { label: "이유식", title: "이유식 기록", type: "이유식" },
-    medicine: { label: "약", title: "약 복용 기록", type: "" },
+    breast: { hint: "방향과 수유 시간을 선택하세요.", label: "직수", title: "모유 수유", type: "모유" },
+    pumped: { hint: "유축모유는 수유량 합계에서 따로 기록해요.", label: "유축모유", title: "유축모유 수유", type: "유축모유" },
+    formula: { hint: "아기가 실제로 먹은 분유량을 기록하세요.", label: "분유", title: "분유 수유", type: "분유" },
+    solid: { hint: "음식 이름과 먹은 양을 적어주세요.", label: "이유식", title: "이유식 기록", type: "이유식" },
+    medicine: { hint: "약 이름과 실제 먹인 양을 단위와 함께 적어주세요.", label: "약", title: "약 복용 기록", type: "" },
   };
   const sourceOrder = Object.keys(SOURCES);
   const careKinds = ["formula", "pumped", "breast", "solid", "sleep", "diaper", "health"];
@@ -146,10 +146,10 @@
   function renderEntryForm(grid) {
     const medication = source === "medicine";
     const label = medication ? "약 복용" : "이유식";
-    grid.innerHTML = `<div class="feeding-entry-fields">
+    grid.innerHTML = `<div class="feeding-inputs"><div class="feeding-entry-fields">
       <label for="feedingQuickName">${medication ? "약 이름" : "음식 이름"}<input id="feedingQuickName" type="text" maxlength="100" autocomplete="off" placeholder="${medication ? "먹인 약 이름" : "먹은 음식 이름"}" required></label>
       <label for="feedingQuickPortion">${medication ? "먹인 양" : "먹은 양"}<input id="feedingQuickPortion" type="text" maxlength="60" autocomplete="off" placeholder="${medication ? "실제 먹인 양과 단위" : "예: 30g 또는 40mL"}" required></label>
-    </div><button type="button" class="feeding-save-button" data-preset-index="0" disabled><span><strong>${label} 기록하기</strong><small>현재 시간으로 바로 저장</small></span></button>`;
+    </div></div><button type="button" class="feeding-save-button" data-preset-index="0" disabled><span><strong>${label} 기록하기</strong><small>현재 시간으로 바로 저장</small></span></button>`;
     document.querySelector("#feedingQuickName").value = entryDrafts[source]?.name || "";
     document.querySelector("#feedingQuickPortion").value = entryDrafts[source]?.portion || "";
     updateEntryDraft();
@@ -253,13 +253,9 @@
       button.setAttribute("aria-pressed", String(selected));
     });
     document.querySelector("#quickLogTitle").textContent = `${SOURCES[source].label} 기록`;
-    document.querySelector("#quickLogCopy").textContent = {
-      breast: "방향과 수유 시간을 선택하세요.",
-      pumped: "유축모유는 수유량 합계에서 따로 기록해요.",
-      formula: "아기가 실제로 먹은 분유량을 기록하세요.",
-      solid: "음식 이름과 먹은 양을 적어주세요.",
-      medicine: "약 이름과 실제 먹인 양을 단위와 함께 적어주세요.",
-    }[source];
+    // Overlap the hints so the selector stays put even when larger text wraps.
+    document.querySelector("#quickLogCopy").innerHTML = sourceOrder.map((key) =>
+      `<span aria-hidden="${key !== source}">${SOURCES[key].hint}</span>`).join("");
     const meta = document.querySelector("#feedingQuickMeta");
     meta.hidden = entryForm;
     if (entryForm) meta.textContent = "";
@@ -277,11 +273,11 @@
     if (entryForm) { renderEntryForm(grid); return; }
     if (source === "breast") {
       const minutes = directMinutes[directSide];
-      grid.innerHTML = `<div class="direct-side-options" role="group" aria-label="직수 방향 선택">${Object.entries(DIRECT_DEFAULT_MINUTES).map(([side, defaultMinutes]) => `<button type="button" data-direct-side="${side}" class="${side === directSide ? "active" : ""}" aria-pressed="${side === directSide}"><span>${side}</span><small>${directMinutes[side] || defaultMinutes}분</small></button>`).join("")}</div><div class="feeding-amount-stepper direct-time-stepper" role="group" aria-label="${directSide} 직수 시간 조절"><button type="button" data-direct-adjust="-${DIRECT_STEP_MINUTES}" aria-label="${DIRECT_STEP_MINUTES}분 줄이기">−${DIRECT_STEP_MINUTES}</button><output class="feeding-amount-value" aria-live="polite"><strong id="feedingQuickMinutes">${minutes}</strong><span>분</span></output><button type="button" data-direct-adjust="${DIRECT_STEP_MINUTES}" aria-label="${DIRECT_STEP_MINUTES}분 늘리기">+${DIRECT_STEP_MINUTES}</button></div><button type="button" class="feeding-save-button breast" data-preset-index="0"><span><strong id="feedingQuickSaveLabel">${escapeHtml(directSide)} ${minutes}분 기록하기</strong><small>현재 시간으로 바로 저장</small></span></button>`;
+      grid.innerHTML = `<div class="feeding-inputs"><div class="direct-side-options" role="group" aria-label="직수 방향 선택">${Object.entries(DIRECT_DEFAULT_MINUTES).map(([side, defaultMinutes]) => `<button type="button" data-direct-side="${side}" class="${side === directSide ? "active" : ""}" aria-pressed="${side === directSide}"><span>${side}</span><small>${directMinutes[side] || defaultMinutes}분</small></button>`).join("")}</div><div class="feeding-amount-stepper direct-time-stepper" role="group" aria-label="${directSide} 직수 시간 조절"><button type="button" data-direct-adjust="-${DIRECT_STEP_MINUTES}" aria-label="${DIRECT_STEP_MINUTES}분 줄이기">−${DIRECT_STEP_MINUTES}</button><output class="feeding-amount-value" aria-live="polite"><strong id="feedingQuickMinutes">${minutes}</strong><span>분</span></output><button type="button" data-direct-adjust="${DIRECT_STEP_MINUTES}" aria-label="${DIRECT_STEP_MINUTES}분 늘리기">+${DIRECT_STEP_MINUTES}</button></div></div><button type="button" class="feeding-save-button breast" data-preset-index="0"><span><strong id="feedingQuickSaveLabel">${escapeHtml(directSide)} ${minutes}분 기록하기</strong><small>현재 시간으로 바로 저장</small></span></button>`;
       updateDirectMinutes(0);
     } else {
       const ml = bottleAmounts[source];
-      grid.innerHTML = `<div class="feeding-amount-stepper" role="group" aria-label="${SOURCES[source].label} 수유량 조절"><button type="button" data-feeding-adjust="-${BOTTLE_STEP_ML}" aria-label="${BOTTLE_STEP_ML} ml 줄이기">−${BOTTLE_STEP_ML}</button><output class="feeding-amount-value" aria-live="polite"><strong id="feedingQuickAmount">${ml}</strong><span>ml</span></output><button type="button" data-feeding-adjust="${BOTTLE_STEP_ML}" aria-label="${BOTTLE_STEP_ML} ml 늘리기">+${BOTTLE_STEP_ML}</button></div><button type="button" class="feeding-save-button ${source}" data-preset-index="0"><span><strong id="feedingQuickSaveLabel">${ml} ml 기록하기</strong><small>현재 시간으로 바로 저장</small></span></button>`;
+      grid.innerHTML = `<div class="feeding-inputs"><div class="feeding-amount-stepper" role="group" aria-label="${SOURCES[source].label} 수유량 조절"><button type="button" data-feeding-adjust="-${BOTTLE_STEP_ML}" aria-label="${BOTTLE_STEP_ML} ml 줄이기">−${BOTTLE_STEP_ML}</button><output class="feeding-amount-value" aria-live="polite"><strong id="feedingQuickAmount">${ml}</strong><span>ml</span></output><button type="button" data-feeding-adjust="${BOTTLE_STEP_ML}" aria-label="${BOTTLE_STEP_ML} ml 늘리기">+${BOTTLE_STEP_ML}</button></div></div><button type="button" class="feeding-save-button ${source}" data-preset-index="0"><span><strong id="feedingQuickSaveLabel">${ml} ml 기록하기</strong><small>현재 시간으로 바로 저장</small></span></button>`;
       updateBottleAmount(0);
     }
   }
