@@ -126,6 +126,7 @@ test("split care clock renders categorized markers and duration ranges at the ri
   expect(center).toMatch(/aria-haspopup="dialog"/);
   expect(center).toMatch(/\bhidden\b/);
   expect(center).not.toContain("data-care-entry-id");
+  expect(html).toMatch(/<\/button>\s*<div class="care-band-hint">[\s\S]*이모지를 눌러<br><strong>기록 보기/);
   expect(html).not.toMatch(/care-band-(caption|total|unit)/);
   expect(html).toMatch(/class="care-band-period moon"[^>]+y="86"[^>]+aria-hidden="true"/);
   expect(html).toMatch(/class="care-band-period sun"[^>]+y="252"[^>]+aria-hidden="true"/);
@@ -146,6 +147,14 @@ test("split care clock renders categorized markers and duration ranges at the ri
   context.renderDailyCareClock(entries);
   expect(elements["#carePatternContent"].innerHTML).not.toContain('class="care-band-marker formula"');
   expect(elements["#carePatternContent"].innerHTML).toContain("분유 120밀리리터");
+
+  context.renderDailyCareClock(entries.filter((entry) => entry.category === "수면"));
+  expect(elements["#carePatternContent"].innerHTML).toContain("시간별 기록에서<br><strong>기록 보기</strong>");
+  expect(elements["#carePatternContent"].innerHTML).not.toContain("이모지를 누르면");
+
+  context.renderDailyCareClock([]);
+  expect(elements["#carePatternContent"].innerHTML).toContain("<strong>시간 기록 없음</strong>");
+  expect(elements["#carePatternContent"].innerHTML).not.toContain("이모지를 누르면");
 });
 
 test("duration ranges cross midnight, cap at one day, and invalid durations remain instants", () => {

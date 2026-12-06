@@ -111,7 +111,7 @@ window.FAMILY_CONFIG = {
     { name: "lullaby", version: "20261126-lullaby-playback-v2", style: false },
     { name: "english-stories", version: "20261130-painted-sock-v1" },
     { name: "photo-viewer-navigation", version: "20260716-swipe-buttons" },
-    { name: "feeding-pattern-split", version: "20261206-clock-day-night-v1" },
+    { name: "feeding-pattern-split", version: "20261207-clock-idle-hint-v1" },
     { name: "care-time-emphasis", version: "20261206-hourly-collapsed-v1" },
     { name: "care-ring-timeline", version: "20261206-care-day-mode-switch-v1" },
     { name: "care-date-nav-position", version: "20260718-above-timeline-v1", style: false },
