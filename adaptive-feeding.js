@@ -4,24 +4,28 @@
     breast: { hint: "방향과 수유 시간을 선택하세요.", label: "직수", title: "모유 수유", type: "모유" },
     pumped: { hint: "유축모유는 수유량 합계에서 따로 기록해요.", label: "유축모유", title: "유축모유 수유", type: "유축모유" },
     formula: { hint: "아기가 실제로 먹은 분유량을 기록하세요.", label: "분유", title: "분유 수유", type: "분유" },
-    solid: { hint: "음식 이름과 먹은 양을 적어주세요.", label: "이유식", title: "이유식 기록", type: "이유식" },
+    solid: { hint: "음식을 고르고 실제로 먹은 양을 조절하세요.", label: "이유식", title: "이유식 기록", type: "이유식" },
     medicine: { hint: "약 이름과 실제 먹인 양을 단위와 함께 적어주세요.", label: "약", title: "약 복용 기록", type: "" },
   };
   const sourceOrder = Object.keys(SOURCES);
   const careKinds = ["formula", "pumped", "breast", "solid", "sleep", "diaper", "health"];
-  const BOTTLE_DEFAULT_ML = 100;
-  const BOTTLE_STEP_ML = 10;
-  const BOTTLE_MIN_ML = 10;
+  const SOLID_FOODS = ["미음", "소고기 쌀죽"];
+  const SOLID_MAX_ML = 3000;
+  const DEFAULT_VOLUME_ML = 100;
+  const VOLUME_STEP_ML = 10;
+  const MIN_VOLUME_ML = 10;
   const BOTTLE_MAX_ML = 300;
   const DIRECT_DEFAULT_MINUTES = { 왼쪽: 10, 오른쪽: 10, 양쪽: 10 };
   const DIRECT_STEP_MINUTES = 5;
   const DIRECT_MIN_MINUTES = 5;
   const DIRECT_MAX_MINUTES = 120;
   let source = readSource();
-  let bottleAmounts = { pumped: BOTTLE_DEFAULT_ML, formula: BOTTLE_DEFAULT_ML };
+  let volumes;
+  let solidFood;
+  resetQuickVolumes();
   let directSide = "왼쪽";
   let directMinutes = { ...DIRECT_DEFAULT_MINUTES };
-  let entryDrafts = {};
+  let medicineDraft = {};
   let openedContext = null;
 
   function isCurrentQuickContext() {
@@ -64,8 +68,9 @@
     const baby = activeBaby?.();
     return Number(baby?.birthWeight) > 0 ? { kg: Number(baby.birthWeight), label: "출생 몸무게" } : null;
   }
-  function resetBottleAmounts() {
-    bottleAmounts = { pumped: BOTTLE_DEFAULT_ML, formula: BOTTLE_DEFAULT_ML };
+  function resetQuickVolumes() {
+    volumes = { pumped: DEFAULT_VOLUME_ML, formula: DEFAULT_VOLUME_ML, solid: DEFAULT_VOLUME_ML };
+    solidFood = SOLID_FOODS[0];
   }
   function resetDirectMinutes() {
     directSide = "왼쪽";
@@ -76,25 +81,36 @@
     return { weight: latestWeight(), recentCount };
   }
   function bottlePreset(kind) {
-    const ml = bottleAmounts[kind] || BOTTLE_DEFAULT_ML;
+    const ml = volumes[kind];
     return {
       label: `${ml} ml`, note: kind === "pumped" ? "유축모유" : "분유",
       kind, title: SOURCES[kind].title, feedingType: SOURCES[kind].type, feedingMl: ml,
     };
   }
-  function updateBottleAmount(delta) {
-    if (source !== "pumped" && source !== "formula") return;
-    const current = bottleAmounts[source] || BOTTLE_DEFAULT_ML;
-    bottleAmounts[source] = Math.min(BOTTLE_MAX_ML, Math.max(BOTTLE_MIN_ML, current + delta));
-    activeQuickPresets = [bottlePreset(source)];
-    const ml = bottleAmounts[source];
+  function selectSolidFood(name) {
+    if (source !== "solid" || !SOLID_FOODS.includes(name)) return;
+    solidFood = name;
+    document.querySelectorAll("[data-solid-food]").forEach((button) => {
+      const selected = button.dataset.solidFood === name;
+      button.classList.toggle("active", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    });
+    updateVolume(0);
+  }
+  function updateVolume(delta) {
+    if (!(source in volumes)) return;
+    const solid = source === "solid";
+    const max = solid ? SOLID_MAX_ML : BOTTLE_MAX_ML;
+    const ml = Math.min(max, Math.max(MIN_VOLUME_ML, volumes[source] + delta));
+    volumes[source] = ml;
+    activeQuickPresets = presets(source);
     const amount = document.querySelector("#feedingQuickAmount");
     const saveLabel = document.querySelector("#feedingQuickSaveLabel");
     if (amount) amount.textContent = ml;
-    if (saveLabel) saveLabel.textContent = `${ml} ml 기록하기`;
+    if (saveLabel) saveLabel.textContent = solid ? `${solidFood} ${ml}cc 기록하기` : `${ml} ml 기록하기`;
     document.querySelectorAll("[data-feeding-adjust]").forEach((button) => {
       const next = ml + Number(button.dataset.feedingAdjust);
-      button.disabled = next < BOTTLE_MIN_ML || next > BOTTLE_MAX_ML;
+      button.disabled = next < MIN_VOLUME_ML || next > max;
     });
   }
   function directPreset() {
@@ -121,13 +137,17 @@
   }
   function presets(kind) {
     if (kind === "breast") return [directPreset()];
-    if (kind === "solid" || kind === "medicine") {
-      const { name = "", portion = "" } = entryDrafts[kind] || {};
-      const ml = kind === "solid" && /^(\d+)\s*mL$/i.exec(portion.trim());
-      const measured = ml ? Number(ml[1]) : null;
+    if (kind === "solid") {
+      const ml = volumes.solid;
       return [{
-        kind, label: SOURCES[kind].label, title: SOURCES[kind].title,
-        feedingType: SOURCES[kind].type, feedingMl: measured > 0 && measured <= 3000 ? measured : null,
+        kind, label: `${solidFood} ${ml}cc`, title: solidFood,
+        feedingType: "이유식", feedingMl: ml, recordNote: `${solidFood} · ${ml}cc`,
+      }];
+    }
+    if (kind === "medicine") {
+      const { name = "", portion = "" } = medicineDraft;
+      return [{
+        kind, label: SOURCES[kind].label, title: SOURCES[kind].title, feedingType: "",
         recordNote: [name.trim(), portion.trim()].filter(Boolean).join(" · "),
       }];
     }
@@ -136,22 +156,20 @@
   function updateEntryDraft() {
     const name = document.querySelector("#feedingQuickName");
     const portion = document.querySelector("#feedingQuickPortion");
-    entryDrafts[source] = { name: name.value, portion: portion.value };
+    medicineDraft = { name: name.value, portion: portion.value };
     activeQuickPresets = presets(source);
-    // A number alone gives no indication of grams, millilitres or a medication unit.
+    // Keep the medication unit the caregiver entered with the dose.
     const missingUnit = /^[\d.,\s/+−-]+$/.test(portion.value.trim());
     document.querySelector("#quickPresetGrid .feeding-save-button").disabled =
       !name.value.trim() || !portion.value.trim() || missingUnit;
   }
-  function renderEntryForm(grid) {
-    const medication = source === "medicine";
-    const label = medication ? "약 복용" : "이유식";
+  function renderMedicineForm(grid) {
     grid.innerHTML = `<div class="feeding-inputs"><div class="feeding-entry-fields">
-      <label for="feedingQuickName">${medication ? "약 이름" : "음식 이름"}<input id="feedingQuickName" type="text" maxlength="100" autocomplete="off" placeholder="${medication ? "먹인 약 이름" : "먹은 음식 이름"}" required></label>
-      <label for="feedingQuickPortion">${medication ? "먹인 양" : "먹은 양"}<input id="feedingQuickPortion" type="text" maxlength="60" autocomplete="off" placeholder="${medication ? "실제 먹인 양과 단위" : "예: 30g 또는 40mL"}" required></label>
-    </div></div><button type="button" class="feeding-save-button" data-preset-index="0" disabled><span><strong>${label} 기록하기</strong><small>현재 시간으로 바로 저장</small></span></button>`;
-    document.querySelector("#feedingQuickName").value = entryDrafts[source]?.name || "";
-    document.querySelector("#feedingQuickPortion").value = entryDrafts[source]?.portion || "";
+      <label for="feedingQuickName">약 이름<input id="feedingQuickName" type="text" maxlength="100" autocomplete="off" placeholder="먹인 약 이름" required></label>
+      <label for="feedingQuickPortion">먹인 양<input id="feedingQuickPortion" type="text" maxlength="60" autocomplete="off" placeholder="실제 먹인 양과 단위" required></label>
+    </div></div><button type="button" class="feeding-save-button" data-preset-index="0" disabled><span><strong>약 복용 기록하기</strong><small>현재 시간으로 바로 저장</small></span></button>`;
+    document.querySelector("#feedingQuickName").value = medicineDraft.name || "";
+    document.querySelector("#feedingQuickPortion").value = medicineDraft.portion || "";
     updateEntryDraft();
   }
   function installFeedingOptions() {
@@ -179,7 +197,7 @@
       const button = event.target.closest("[data-feeding-source]");
       const adjust = event.target.closest("[data-feeding-adjust]");
       if (button) { setSource(button.dataset.feedingSource); renderQuick(); }
-      if (adjust) { event.preventDefault(); updateBottleAmount(Number(adjust.dataset.feedingAdjust)); }
+      if (adjust) { event.preventDefault(); updateVolume(Number(adjust.dataset.feedingAdjust)); }
       if (event.target.closest("[data-record-weight]")) {
         document.querySelector("#quickLogDialog")?.close(); openGrowthDialog(null, "성장");
         setTimeout(() => document.querySelector("#growthWeight")?.focus(), 100);
@@ -191,7 +209,7 @@
     const dialog = document.querySelector("#quickLogDialog");
     dialog.addEventListener("close", () => {
       if (dialog.open) return;
-      entryDrafts = {};
+      medicineDraft = {};
       openedContext = null;
       if (grid.classList.contains("feeding-entry-form")) {
         grid.replaceChildren();
@@ -213,6 +231,8 @@
     window.addEventListener("familybabychange", closeForContextChange);
     window.addEventListener("familycontextchange", closeForContextChange);
     grid.addEventListener("click", (event) => {
+      const food = event.target.closest("[data-solid-food]");
+      if (food) selectSolidFood(food.dataset.solidFood);
       const side = event.target.closest("[data-direct-side]");
       const adjust = event.target.closest("[data-direct-adjust]");
       if (side) {
@@ -270,15 +290,28 @@
     grid.classList.toggle("direct-feeding", source === "breast");
     grid.classList.toggle("bottle-feeding", bottle);
     grid.classList.toggle("feeding-entry-form", entryForm);
-    if (entryForm) { renderEntryForm(grid); return; }
+    if (source === "medicine") { renderMedicineForm(grid); return; }
     if (source === "breast") {
       const minutes = directMinutes[directSide];
       grid.innerHTML = `<div class="feeding-inputs"><div class="direct-side-options" role="group" aria-label="직수 방향 선택">${Object.entries(DIRECT_DEFAULT_MINUTES).map(([side, defaultMinutes]) => `<button type="button" data-direct-side="${side}" class="${side === directSide ? "active" : ""}" aria-pressed="${side === directSide}"><span>${side}</span><small>${directMinutes[side] || defaultMinutes}분</small></button>`).join("")}</div><div class="feeding-amount-stepper direct-time-stepper" role="group" aria-label="${directSide} 직수 시간 조절"><button type="button" data-direct-adjust="-${DIRECT_STEP_MINUTES}" aria-label="${DIRECT_STEP_MINUTES}분 줄이기">−${DIRECT_STEP_MINUTES}</button><output class="feeding-amount-value" aria-live="polite"><strong id="feedingQuickMinutes">${minutes}</strong><span>분</span></output><button type="button" data-direct-adjust="${DIRECT_STEP_MINUTES}" aria-label="${DIRECT_STEP_MINUTES}분 늘리기">+${DIRECT_STEP_MINUTES}</button></div></div><button type="button" class="feeding-save-button breast" data-preset-index="0"><span><strong id="feedingQuickSaveLabel">${escapeHtml(directSide)} ${minutes}분 기록하기</strong><small>현재 시간으로 바로 저장</small></span></button>`;
       updateDirectMinutes(0);
     } else {
-      const ml = bottleAmounts[source];
-      grid.innerHTML = `<div class="feeding-inputs"><div class="feeding-amount-stepper" role="group" aria-label="${SOURCES[source].label} 수유량 조절"><button type="button" data-feeding-adjust="-${BOTTLE_STEP_ML}" aria-label="${BOTTLE_STEP_ML} ml 줄이기">−${BOTTLE_STEP_ML}</button><output class="feeding-amount-value" aria-live="polite"><strong id="feedingQuickAmount">${ml}</strong><span>ml</span></output><button type="button" data-feeding-adjust="${BOTTLE_STEP_ML}" aria-label="${BOTTLE_STEP_ML} ml 늘리기">+${BOTTLE_STEP_ML}</button></div></div><button type="button" class="feeding-save-button ${source}" data-preset-index="0"><span><strong id="feedingQuickSaveLabel">${ml} ml 기록하기</strong><small>현재 시간으로 바로 저장</small></span></button>`;
-      updateBottleAmount(0);
+      const solid = source === "solid";
+      const unit = solid ? "cc" : "ml";
+      const choices = solid ? `<div class="direct-side-options solid-food-options" role="group" aria-label="음식 선택">
+        ${SOLID_FOODS.map((food) => `<button type="button" data-solid-food="${food}" class="${food === solidFood ? "active" : ""}" aria-pressed="${food === solidFood}">${food}</button>`).join("")}
+      </div>` : "";
+      grid.innerHTML = `<div class="feeding-inputs">${choices}
+        <div class="feeding-amount-stepper" role="group" aria-label="${SOURCES[source].label} 먹은 양 조절">
+          <button type="button" data-feeding-adjust="-${VOLUME_STEP_ML}" aria-label="${VOLUME_STEP_ML} ${unit} 줄이기">−${VOLUME_STEP_ML}</button>
+          <output class="feeding-amount-value" aria-live="polite"><strong id="feedingQuickAmount">${volumes[source]}</strong><span>${unit}</span></output>
+          <button type="button" data-feeding-adjust="${VOLUME_STEP_ML}" aria-label="${VOLUME_STEP_ML} ${unit} 늘리기">+${VOLUME_STEP_ML}</button>
+        </div>
+      </div>
+      <button type="button" class="feeding-save-button ${source}" data-preset-index="0">
+        <span><strong id="feedingQuickSaveLabel"></strong><small>현재 시간으로 바로 저장</small></span>
+      </button>`;
+      updateVolume(0);
     }
   }
 
@@ -296,8 +329,8 @@
     }
     if (!activeBaby()) { openBabyDialog(); toast("아기 프로필을 먼저 만들어주세요"); return; }
     openedContext = { client: state.supabase, user: state.session?.user?.id, household: state.household?.id, baby: state.activeBabyId };
-    entryDrafts = {};
-    resetBottleAmounts(); resetDirectMinutes(); installFeedingOptions(); renderQuick(); dialog?.showModal();
+    medicineDraft = {};
+    resetQuickVolumes(); resetDirectMinutes(); installFeedingOptions(); renderQuick(); dialog?.showModal();
   };
 
   const baseTodaySummary = renderTodayCareSummary;

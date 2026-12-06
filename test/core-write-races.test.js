@@ -426,11 +426,11 @@ test('an escaped quick dialog cannot reopen until its accepted save completes', 
 
 test.each(['수유·이유식', '기저귀'])('adaptive %s opener cannot replace an escaped dialog while its save is pending', async (category) => {
   const response = deferred(), h = quickHarness(() => response.promise);
-  const resetBottleAmounts = vi.fn(), renderQuick = vi.fn(), baseOpenGrowthQuick = vi.fn();
+  const resetQuickVolumes = vi.fn(), renderQuick = vi.fn(), baseOpenGrowthQuick = vi.fn();
   h.dialog.showModal = vi.fn();
   Object.assign(h.context, {
     document: { querySelector: () => ({ showModal: h.dialog.showModal, classList: { remove: vi.fn() }, setAttribute: vi.fn() }) },
-    baseOpenGrowthQuick, activeBaby: () => ({ id: 'baby' }), resetBottleAmounts,
+    baseOpenGrowthQuick, activeBaby: () => ({ id: 'baby' }), resetQuickVolumes,
     resetDirectMinutes: vi.fn(), installFeedingOptions: vi.fn(), renderQuick,
   });
   const adaptive = readFileSync('adaptive-feeding.js', 'utf8');
@@ -438,7 +438,7 @@ test.each(['수유·이유식', '기저귀'])('adaptive %s opener cannot replace
   const pending = h.click(0);
   h.dialog.close();
   h.context.openGrowthQuick(category);
-  expect(resetBottleAmounts).not.toHaveBeenCalled();
+  expect(resetQuickVolumes).not.toHaveBeenCalled();
   expect(renderQuick).not.toHaveBeenCalled();
   expect(baseOpenGrowthQuick).not.toHaveBeenCalled();
   expect(h.dialog.showModal).not.toHaveBeenCalled();
