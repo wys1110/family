@@ -73,6 +73,70 @@
 #growthView .care-band-now-dot { fill: var(--band-formula); }
 #growthView .care-band-now-label { fill: var(--band-surface); stroke: var(--band-formula); stroke-width: 1; }
 #growthView .care-band-now-text { fill: var(--band-ink); font-size: 11px; font-weight: 600; letter-spacing: -.01em; }
+#growthView .care-band-record-time-bg { fill: var(--band-surface); }
+#growthView .care-band-record-time {
+  fill: var(--band-ink);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#growthView .care-band-group-ring {
+  fill: var(--band-surface);
+  stroke: var(--band-sleep);
+  stroke-width: 1.7;
+}
+#growthView .care-band-group-leader {
+  stroke: color-mix(in srgb, var(--band-sleep) 65%, var(--band-surface));
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  fill: none;
+}
+#growthView .care-clock-wrap:has(+ .care-band-time-groups) { margin-bottom: 0; }
+#growthView .care-band-time-groups {
+  margin: 0 0 10px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--band-sleep) 22%, var(--band-surface));
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--band-sleep) 4%, var(--band-surface));
+  color: var(--band-ink);
+}
+#growthView .care-band-record-minute {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 0;
+  text-align: start;
+}
+#growthView .care-band-record-minute + .care-band-record-minute { border-top: 1px solid var(--band-rule); }
+#growthView .care-band-record-minute time {
+  color: color-mix(in srgb, var(--band-sleep) 70%, var(--band-ink));
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}
+#growthView .care-band-record-names {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 5em), 1fr));
+  gap: 3px 8px;
+  font-size: 13px;
+  line-height: 1.75;
+}
+#growthView .care-band-record-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+#growthView .care-band-item-emoji {
+  flex: none;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 15px;
+  line-height: 1;
+}
 #growthView .care-band-feeding { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding-top: 18px; border-top: 1px solid var(--band-rule); }
 #growthView .care-band-feeding article { min-width: 0; }
 #growthView .care-band-feeding article > span, .care-band-other > span { display: flex; align-items: center; gap: 7px; color: var(--band-muted); font-size: 13px; white-space: nowrap; }
