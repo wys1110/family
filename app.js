@@ -1072,7 +1072,12 @@ function bindUi() {
   $("#carePatternCategories").addEventListener("click", toggleCarePatternCategory);
   $("#carePatternDateNav").addEventListener("click", changeCarePatternDate);
   $("#quickPresetGrid").addEventListener("click", saveGrowthPresetFromEvent);
-  $("#quickDetailButton").addEventListener("click", () => { $("#quickLogDialog").close(); openGrowthDialog(null, activeQuickCategory); });
+  $("#quickDetailButton").addEventListener("click", () => {
+    if (quickGrowthSaveInProgress) return;
+    const draft = activeQuickPresets[0];
+    $("#quickLogDialog").close();
+    openGrowthDialog(null, activeQuickCategory, draft?.kind || "", draft?.kind ? draft : null);
+  });
   $("#openPhotoAlbumButton").addEventListener("click", openPhotoAlbum);
   $("#photoAlbumBackButton").addEventListener("click", closePhotoAlbum);
   $("#photoShareButton").addEventListener("click", shareRecentPhoto);
@@ -2613,7 +2618,7 @@ function openGrowthQuick(category) {
 
 async function saveGrowthPresetFromEvent(event) {
   if (quickGrowthSaveInProgress) return;
-  const button = event.target.closest("[data-preset-index]"); if (!button) return;
+  const button = event.target.closest("[data-preset-index]"); if (!button || button.disabled) return;
   const preset = activeQuickPresets[Number(button.dataset.presetIndex)]; if (!preset) return;
   const client = state.supabase, userId = state.session?.user?.id, householdId = state.household?.id;
   const babyId = state.activeBabyId, contextGeneration = bootstrapRequestId;
@@ -2626,7 +2631,7 @@ async function saveGrowthPresetFromEvent(event) {
   const entry = {
     id: uid(), babyId: state.activeBabyId, title: preset.title, date: dateKey(now), time: now.toTimeString().slice(0, 5), category: activeQuickCategory,
     height: null, weight: null, head: null, feedingMl: preset.feedingMl || null, feedingType: preset.feedingType || "", feedingSide: preset.feedingSide || "", feedingMinutes: preset.feedingMinutes || null,
-    sleepMinutes: preset.sleepMinutes || null, temperature: preset.temperature || null, diaperKind: preset.diaperKind || "", note: "", photoPaths: [], photoUrls: [],
+    sleepMinutes: preset.sleepMinutes || null, temperature: preset.temperature || null, diaperKind: preset.diaperKind || "", note: preset.recordNote || "", photoPaths: [], photoUrls: [],
   };
   try {
     if (client && state.session) {
@@ -2660,7 +2665,7 @@ function restoreGrowthPosition(position) {
   const restore = () => { if (current() && !$("#growthDialog").open) window.scrollTo({left: position.x, top: position.y, behavior: "instant"}); };
   restore(); requestAnimationFrame(() => { restore(); requestAnimationFrame(restore); });
 }
-function openGrowthDialog(entry = null, category = "첫 순간", quickKind = "") {
+function openGrowthDialog(entry = null, category = "첫 순간", quickKind = "", quickDraft = null) {
   growthDialogReturnPosition = { x: window.scrollX, y: window.scrollY, view: state.activeView,
     babyId: state.activeBabyId, householdId: state.household?.id, userId: state.session?.user?.id };
   if (!entry && !activeBaby()) { openBabyDialog(); toast("아기 프로필을 먼저 만들어주세요"); return; }
@@ -2670,28 +2675,36 @@ function openGrowthDialog(entry = null, category = "첫 순간", quickKind = "")
   growthPhotoDraft.existingPaths = [...(entry?.photoPaths || [])];
   growthPhotoDraft.existingUrls = [...(entry?.photoUrls || [])];
   $("#growthId").value = entry?.id || "";
-  $("#growthEntryTitle").value = entry?.title || "";
+  $("#growthEntryTitle").value = entry?.title || quickDraft?.title || "";
   $("#growthDate").value = entry?.date || dateKey(new Date());
   $("#growthTime").value = entry?.time || new Date().toTimeString().slice(0, 5);
   $("#growthCategory").value = entry?.category || category;
   $("#growthHeight").value = entry?.height || ""; $("#growthWeight").value = entry?.weight || ""; $("#growthHead").value = entry?.head || "";
-  $("#growthFeedingMl").value = entry?.feedingMl || ""; $("#growthFeedingType").value = entry?.feedingType || ""; $("#growthFeedingSide").value = entry?.feedingSide || ""; $("#growthFeedingMinutes").value = entry?.feedingMinutes || ""; $("#growthSleepMinutes").value = entry?.sleepMinutes || "";
+  const feeding = entry || quickDraft;
+  $("#growthFeedingMl").value = feeding?.feedingMl || "";
+  $("#growthFeedingType").value = feeding?.feedingType || "";
+  $("#growthFeedingSide").value = feeding?.feedingSide || "";
+  $("#growthFeedingMinutes").value = feeding?.feedingMinutes || "";
+  $("#growthSleepMinutes").value = entry?.sleepMinutes || "";
   $("#growthTemperature").value = entry?.temperature || ""; $("#growthDiaperKind").value = entry?.diaperKind || "";
   $("#growthSymptom").value = entry?.category === "건강·병원" ? ["아픔·보챔", "구토", "설사", "기침·콧물", "발진", "발열", "약 복용", "병원 방문", "기타"].find((symptom) => String(entry?.title || "").startsWith(symptom)) || "" : "";
-  $("#growthNote").value = entry?.note || "";
+  $("#growthNote").value = entry?.note || quickDraft?.recordNote || "";
   if (quickKind === "solid") $("#growthFeedingType").value = "이유식";
   if (quickKind === "medicine") $("#growthSymptom").value = "약 복용";
+  if (quickKind === "pumped") $("#growthFeedingType").value = "유축모유";
+  if (quickKind === "formula") $("#growthFeedingType").value = "분유";
   syncGrowthFields(); renderGrowthPhotoPreview();
   $("#deleteGrowthButton").classList.toggle("visible", Boolean(entry));
   const dialog = $("#growthDialog");
   dialog.showModal();
   dialog.scrollTop = 0;
-  focusOnDesktop(quickKind ? "#growthNote" : "#growthEntryTitle");
+  const quickFocus = { breast: "#growthFeedingMinutes", pumped: "#growthFeedingMl", formula: "#growthFeedingMl", solid: "#growthNote", medicine: "#growthNote" };
+  focusOnDesktop(quickFocus[quickKind] || "#growthEntryTitle");
 }
 
 function syncGrowthFields() {
   const category = $("#growthCategory").value;
-  if (!$("#growthId").value && category === "수유·이유식" && $("#growthFeedingType").value !== "이유식" && $("#growthFeedingMinutes").value === "") $("#growthFeedingMinutes").value = 10;
+  if (!$("#growthId").value && category === "수유·이유식" && ["", "모유"].includes($("#growthFeedingType").value) && $("#growthFeedingMinutes").value === "") $("#growthFeedingMinutes").value = 10;
   document.querySelectorAll("[data-growth-fields]").forEach((group) => { group.hidden = group.dataset.growthFields !== category; });
   const placeholders = { "수유·이유식": "예: 분유를 맛있게 먹었어요", "수면": "예: 낮잠을 푹 잤어요", "기저귀": "예: 기저귀 갈았어요", "건강·병원": "예: 예방접종 다녀왔어요", "성장": "예: 한 달 성장 측정", "첫 순간": "예: 처음으로 뒤집었어요" };
   $("#growthEntryTitle").placeholder = placeholders[category] || `오늘의 ${activeBaby()?.name || "아기"}를 적어주세요`;

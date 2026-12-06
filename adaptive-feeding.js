@@ -4,8 +4,10 @@
     breast: { label: "직수", title: "모유 수유", type: "모유" },
     pumped: { label: "유축모유", title: "유축모유 수유", type: "유축모유" },
     formula: { label: "분유", title: "분유 수유", type: "분유" },
+    solid: { label: "이유식", title: "이유식 기록", type: "이유식" },
+    medicine: { label: "약", title: "약 복용 기록", type: "" },
   };
-  const sourceOrder = ["breast", "pumped", "formula"];
+  const sourceOrder = Object.keys(SOURCES);
   const careKinds = ["formula", "pumped", "breast", "solid", "sleep", "diaper", "health"];
   const BOTTLE_DEFAULT_ML = 100;
   const BOTTLE_STEP_ML = 10;
@@ -19,6 +21,15 @@
   let bottleAmounts = { pumped: BOTTLE_DEFAULT_ML, formula: BOTTLE_DEFAULT_ML };
   let directSide = "왼쪽";
   let directMinutes = { ...DIRECT_DEFAULT_MINUTES };
+  let entryDrafts = {};
+  let openedContext = null;
+
+  function isCurrentQuickContext() {
+    return openedContext && openedContext.client === state.supabase
+      && openedContext.user === state.session?.user?.id
+      && openedContext.household === state.household?.id
+      && openedContext.baby === state.activeBabyId;
+  }
 
   function readSource() {
     try { const saved = localStorage.getItem(KEY); return sourceOrder.includes(saved) ? saved : "breast"; }
@@ -68,11 +79,11 @@
     const ml = bottleAmounts[kind] || BOTTLE_DEFAULT_ML;
     return {
       label: `${ml} ml`, note: kind === "pumped" ? "유축모유" : "분유",
-      title: SOURCES[kind].title, feedingType: SOURCES[kind].type, feedingMl: ml,
+      kind, title: SOURCES[kind].title, feedingType: SOURCES[kind].type, feedingMl: ml,
     };
   }
   function updateBottleAmount(delta) {
-    if (source === "breast") return;
+    if (source !== "pumped" && source !== "formula") return;
     const current = bottleAmounts[source] || BOTTLE_DEFAULT_ML;
     bottleAmounts[source] = Math.min(BOTTLE_MAX_ML, Math.max(BOTTLE_MIN_ML, current + delta));
     activeQuickPresets = [bottlePreset(source)];
@@ -90,7 +101,7 @@
     const minutes = directMinutes[directSide] || DIRECT_DEFAULT_MINUTES[directSide];
     return {
       label: `${directSide} ${minutes}분`, note: "직수", title: "모유 수유",
-      feedingType: "모유", feedingSide: directSide, feedingMinutes: minutes,
+      kind: "breast", feedingType: "모유", feedingSide: directSide, feedingMinutes: minutes,
     };
   }
   function updateDirectMinutes(delta) {
@@ -110,7 +121,38 @@
   }
   function presets(kind) {
     if (kind === "breast") return [directPreset()];
+    if (kind === "solid" || kind === "medicine") {
+      const { name = "", portion = "" } = entryDrafts[kind] || {};
+      const ml = kind === "solid" && /^(\d+)\s*mL$/i.exec(portion.trim());
+      const measured = ml ? Number(ml[1]) : null;
+      return [{
+        kind, label: SOURCES[kind].label, title: SOURCES[kind].title,
+        feedingType: SOURCES[kind].type, feedingMl: measured > 0 && measured <= 3000 ? measured : null,
+        recordNote: [name.trim(), portion.trim()].filter(Boolean).join(" · "),
+      }];
+    }
     return [bottlePreset(kind)];
+  }
+  function updateEntryDraft() {
+    const name = document.querySelector("#feedingQuickName");
+    const portion = document.querySelector("#feedingQuickPortion");
+    entryDrafts[source] = { name: name.value, portion: portion.value };
+    activeQuickPresets = presets(source);
+    // A number alone gives no indication of grams, millilitres or a medication unit.
+    const missingUnit = /^[\d.,\s/+−-]+$/.test(portion.value.trim());
+    document.querySelector("#quickPresetGrid .feeding-save-button").disabled =
+      !name.value.trim() || !portion.value.trim() || missingUnit;
+  }
+  function renderEntryForm(grid) {
+    const medication = source === "medicine";
+    const label = medication ? "약 복용" : "이유식";
+    grid.innerHTML = `<div class="feeding-entry-fields">
+      <label for="feedingQuickName">${medication ? "약 이름" : "음식 이름"}<input id="feedingQuickName" type="text" maxlength="100" autocomplete="off" placeholder="${medication ? "먹인 약 이름" : "먹은 음식 이름"}" required></label>
+      <label for="feedingQuickPortion">${medication ? "먹인 양" : "먹은 양"}<input id="feedingQuickPortion" type="text" maxlength="60" autocomplete="off" placeholder="${medication ? "실제 먹인 양과 단위" : "예: 30g 또는 40mL"}" required></label>
+    </div><button type="button" class="feeding-save-button" data-preset-index="0" disabled><span><strong>${label} 기록하기</strong><small>현재 시간으로 바로 저장</small></span></button>`;
+    document.querySelector("#feedingQuickName").value = entryDrafts[source]?.name || "";
+    document.querySelector("#feedingQuickPortion").value = entryDrafts[source]?.portion || "";
+    updateEntryDraft();
   }
   function installFeedingOptions() {
     const select = document.querySelector("#growthFeedingType");
@@ -128,21 +170,12 @@
     wrap = document.createElement("div");
     wrap.id = "feedingQuickTabs";
     wrap.className = "feeding-quick-tabs-wrap";
-    wrap.innerHTML = `<div class="feeding-quick-tabs">${sourceOrder.map((key) => `<button type="button" data-feeding-source="${key}">${SOURCES[key].label}</button>`).join("")}</div>
-      <div class="feeding-entry-shortcuts">
-        <button type="button" data-feeding-entry="solid">이유식</button>
-        <button type="button" data-feeding-entry="medicine">약</button>
+    wrap.innerHTML = `<div class="feeding-quick-tabs" role="group" aria-label="기록 종류">
+        ${sourceOrder.map((key) => `<button type="button" data-feeding-source="${key}"${key === "solid" || key === "medicine" ? ` data-feeding-entry="${key}"` : ""}>${SOURCES[key].label}</button>`).join("")}
       </div><div id="feedingQuickMeta" class="feeding-quick-meta"></div>`;
     grid.before(wrap);
     wrap.addEventListener("click", (event) => {
-      const entry = event.target.closest("[data-feeding-entry]");
-      if (entry) {
-        if (quickGrowthSaveInProgress) return;
-        document.querySelector("#quickLogDialog").close();
-        const kind = entry.dataset.feedingEntry;
-        openGrowthDialog(null, kind === "solid" ? "수유·이유식" : "건강·병원", kind);
-        return;
-      }
+      if (quickGrowthSaveInProgress) return;
       const button = event.target.closest("[data-feeding-source]");
       const adjust = event.target.closest("[data-feeding-adjust]");
       if (button) { setSource(button.dataset.feedingSource); renderQuick(); }
@@ -152,6 +185,33 @@
         setTimeout(() => document.querySelector("#growthWeight")?.focus(), 100);
       }
     });
+    grid.addEventListener("input", (event) => {
+      if (event.target.matches("#feedingQuickName, #feedingQuickPortion")) updateEntryDraft();
+    });
+    const dialog = document.querySelector("#quickLogDialog");
+    dialog.addEventListener("close", () => {
+      if (dialog.open) return;
+      entryDrafts = {};
+      openedContext = null;
+      if (grid.classList.contains("feeding-entry-form")) {
+        grid.replaceChildren();
+        activeQuickPresets = [];
+      }
+    });
+    const closeForContextChange = (event) => {
+      if (!dialog.open || !dialog.classList.contains("feeding-quick-active")) return;
+      if (event.type === "family:auth-user-changed" || !isCurrentQuickContext()) {
+        if (event.type === "click") {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+        dialog.close();
+      }
+    };
+    dialog.addEventListener("click", closeForContextChange, true);
+    window.addEventListener("family:auth-user-changed", closeForContextChange);
+    window.addEventListener("familybabychange", closeForContextChange);
+    window.addEventListener("familycontextchange", closeForContextChange);
     grid.addEventListener("click", (event) => {
       const side = event.target.closest("[data-direct-side]");
       const adjust = event.target.closest("[data-direct-adjust]");
@@ -182,14 +242,28 @@
     const dialog = document.querySelector("#quickLogDialog");
     wrap?.removeAttribute("hidden");
     dialog?.classList.add("feeding-quick-active");
-    dialog?.classList.toggle("feeding-bottle-active", source !== "breast");
-    activeQuickCategory = "수유·이유식";
+    const bottle = source === "pumped" || source === "formula";
+    const entryForm = source === "solid" || source === "medicine";
+    dialog?.classList.toggle("feeding-bottle-active", bottle);
+    activeQuickCategory = source === "medicine" ? "건강·병원" : "수유·이유식";
     activeQuickPresets = presets(source);
-    document.querySelectorAll("[data-feeding-source]").forEach((button) => button.classList.toggle("active", button.dataset.feedingSource === source));
-    document.querySelector("#quickLogTitle").textContent = source === "breast" ? "직수를 바로 기록해요" : `${SOURCES[source].label}를 바로 기록해요`;
-    document.querySelector("#quickLogCopy").textContent = source === "breast" ? `${directSide} 기본 ${DIRECT_DEFAULT_MINUTES[directSide]}분에서 ${DIRECT_STEP_MINUTES}분씩 조절한 뒤 기록하세요.` : `${BOTTLE_DEFAULT_ML} ml에서 시작해 ${BOTTLE_STEP_ML} ml씩 조절한 뒤 기록하세요. 아기의 배고픔·포만 신호와 의료진 안내가 우선이에요.`;
+    document.querySelectorAll("[data-feeding-source]").forEach((button) => {
+      const selected = button.dataset.feedingSource === source;
+      button.classList.toggle("active", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    });
+    document.querySelector("#quickLogTitle").textContent = `${SOURCES[source].label} 기록`;
+    document.querySelector("#quickLogCopy").textContent = {
+      breast: "방향과 수유 시간을 선택하세요.",
+      pumped: "유축모유는 수유량 합계에서 따로 기록해요.",
+      formula: "아기가 실제로 먹은 분유량을 기록하세요.",
+      solid: "음식 이름과 먹은 양을 적어주세요.",
+      medicine: "약 이름과 실제 먹인 양을 단위와 함께 적어주세요.",
+    }[source];
     const meta = document.querySelector("#feedingQuickMeta");
-    if (source === "breast") meta.innerHTML = '<span class="feeding-meta-note">실제 시간은 상세 입력에서 조정할 수 있어요.</span>';
+    meta.hidden = entryForm;
+    if (entryForm) meta.textContent = "";
+    else if (source === "breast") meta.innerHTML = '<span class="feeding-meta-note">실제 시간은 상세 입력에서 조정할 수 있어요.</span>';
     else {
       const info = bottleContext(source);
       meta.innerHTML = info.weight || info.recentCount
@@ -198,7 +272,9 @@
     }
     const grid = document.querySelector("#quickPresetGrid");
     grid.classList.toggle("direct-feeding", source === "breast");
-    grid.classList.toggle("bottle-feeding", source !== "breast");
+    grid.classList.toggle("bottle-feeding", bottle);
+    grid.classList.toggle("feeding-entry-form", entryForm);
+    if (entryForm) { renderEntryForm(grid); return; }
     if (source === "breast") {
       const minutes = directMinutes[directSide];
       grid.innerHTML = `<div class="direct-side-options" role="group" aria-label="직수 방향 선택">${Object.entries(DIRECT_DEFAULT_MINUTES).map(([side, defaultMinutes]) => `<button type="button" data-direct-side="${side}" class="${side === directSide ? "active" : ""}" aria-pressed="${side === directSide}"><span>${side}</span><small>${directMinutes[side] || defaultMinutes}분</small></button>`).join("")}</div><div class="feeding-amount-stepper direct-time-stepper" role="group" aria-label="${directSide} 직수 시간 조절"><button type="button" data-direct-adjust="-${DIRECT_STEP_MINUTES}" aria-label="${DIRECT_STEP_MINUTES}분 줄이기">−${DIRECT_STEP_MINUTES}</button><output class="feeding-amount-value" aria-live="polite"><strong id="feedingQuickMinutes">${minutes}</strong><span>분</span></output><button type="button" data-direct-adjust="${DIRECT_STEP_MINUTES}" aria-label="${DIRECT_STEP_MINUTES}분 늘리기">+${DIRECT_STEP_MINUTES}</button></div><button type="button" class="feeding-save-button breast" data-preset-index="0"><span><strong id="feedingQuickSaveLabel">${escapeHtml(directSide)} ${minutes}분 기록하기</strong><small>현재 시간으로 바로 저장</small></span></button>`;
@@ -218,11 +294,13 @@
     const dialog = document.querySelector("#quickLogDialog");
     if (category !== "수유·이유식") {
       document.querySelector("#feedingQuickTabs")?.setAttribute("hidden", "");
-      document.querySelector("#quickPresetGrid")?.classList.remove("direct-feeding", "bottle-feeding");
+      document.querySelector("#quickPresetGrid")?.classList.remove("direct-feeding", "bottle-feeding", "feeding-entry-form");
       dialog?.classList.remove("feeding-quick-active", "feeding-bottle-active");
       return baseOpenGrowthQuick(category);
     }
     if (!activeBaby()) { openBabyDialog(); toast("아기 프로필을 먼저 만들어주세요"); return; }
+    openedContext = { client: state.supabase, user: state.session?.user?.id, household: state.household?.id, baby: state.activeBabyId };
+    entryDrafts = {};
     resetBottleAmounts(); resetDirectMinutes(); installFeedingOptions(); renderQuick(); dialog?.showModal();
   };
 

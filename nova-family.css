@@ -390,13 +390,82 @@ html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #en
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog .dialog-header .eyebrow { display: none; }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog #quickLogTitle { font-size: 24px; }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog #quickLogCopy { font-size: 13px; line-height: 1.5; }
-html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog .feeding-quick-tabs { background: var(--nova-soft) !important; border: 0 !important; border-radius: 12px; box-shadow: none !important; padding: 4px; }
-html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog :is(.feeding-quick-tabs,.direct-side-options) button { min-height: 44px; border: 1px solid transparent !important; border-radius: 9px; background: transparent !important; color: var(--nova-muted) !important; box-shadow: none !important; }
-html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog :is(.feeding-quick-tabs,.direct-side-options) button.active { background: var(--nova-lilac) !important; color: var(--nova-accent) !important; border-color: var(--nova-accent) !important; }
-html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog .feeding-amount-stepper { padding: 16px 0; border: 0 !important; border-radius: 0; background: transparent !important; box-shadow: none !important; }
-html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog .feeding-amount-stepper > button { min-width: 44px; min-height: 44px; border: 1px solid var(--nova-line) !important; border-radius: 12px; background: var(--nova-soft) !important; color: var(--nova-text) !important; box-shadow: none !important; }
-html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog .feeding-save-button { min-height: 48px; border: 0 !important; border-radius: 12px; background: var(--nova-accent) !important; color: var(--nova-on-accent) !important; box-shadow: none !important; }
-html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog .feeding-save-button :is(small,span) { color: inherit !important; }
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog.feeding-quick-active .feeding-quick-tabs {
+  border: 0 !important;
+  border-radius: 16px;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog.feeding-quick-active .feeding-quick-tabs button:not(.active) {
+  border-color: var(--nova-line) !important;
+  background: var(--nova-soft) !important;
+}
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog.feeding-quick-active .feeding-quick-tabs button,
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog.feeding-quick-active .direct-side-options button {
+  border: 1px solid transparent !important;
+  border-radius: 12px;
+  background: transparent !important;
+  color: var(--nova-muted) !important;
+  box-shadow: none !important;
+  text-shadow: none;
+}
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog.feeding-quick-active .feeding-quick-tabs button.active,
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog.feeding-quick-active .direct-side-options button.active {
+  color: var(--nova-accent) !important;
+  background: var(--nova-card) !important;
+  border-color: var(--nova-accent) !important;
+  font-weight: 750;
+}
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog.feeding-quick-active .feeding-quick-tabs button:focus-visible,
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog.feeding-quick-active .direct-side-options button:focus-visible {
+  outline: 2px solid var(--nova-accent);
+  outline-offset: 1px;
+}
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog.feeding-quick-active .direct-side-options {
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--nova-soft);
+}
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog.feeding-quick-active .direct-side-options button {
+  min-height: 44px;
+  padding: 5px 2px;
+  text-align: center;
+}
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog.feeding-quick-active .feeding-amount-stepper {
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  min-height: 82px;
+  padding: 10px 12px;
+  border: 1px solid var(--nova-line) !important;
+  border-radius: 14px;
+  background: var(--nova-card) !important;
+  box-shadow: none !important;
+}
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog.feeding-quick-active .feeding-amount-stepper > button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 10px;
+  background: var(--nova-soft) !important;
+  color: var(--nova-text) !important;
+  box-shadow: none !important;
+}
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog.feeding-quick-active .feeding-amount-value strong {
+  font-size: clamp(32px, 8vw, 44px);
+}
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog.feeding-quick-active .feeding-save-button {
+  min-height: 52px;
+  padding: 10px 16px;
+  border: 0 !important;
+  border-radius: 12px;
+  background: var(--nova-accent) !important;
+  color: var(--nova-on-accent) !important;
+  box-shadow: none !important;
+}
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog.feeding-quick-active .feeding-save-button::before { content: none; }
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog.feeding-quick-active .feeding-save-button :is(small,span) { color: inherit !important; }
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog.feeding-quick-active .feeding-save-button strong { font-size: 17px; }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog .quick-detail-button { min-height: 44px; border: 0 !important; background: transparent !important; color: var(--nova-muted) !important; box-shadow: none !important; font-size: 14px; }
 
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme] #quickLogDialog .direct-side-options button :is(small,span) { color: inherit !important; }

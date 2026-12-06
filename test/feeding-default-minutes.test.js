@@ -33,7 +33,7 @@ function harness() {
   vm.createContext(context);
   vm.runInContext(section("function quickPresets(", "function openGrowthQuick("), context);
   vm.runInContext(`${adaptive.slice(0, adaptive.indexOf("  const baseTodaySummary"))}
-    globalThis.quickState = { directPreset, bottlePreset, updateDirectMinutes,
+    globalThis.quickState = { directPreset, bottlePreset, updateDirectMinutes, updateEntryDraft, renderQuick,
       selectSide(side) { directSide = side; renderQuick(); }, setSource,
     };
   })();`, context);
@@ -105,6 +105,39 @@ test("meal and medication shortcuts preselect a fresh record without carrying ov
   context.openGrowthDialog(null, "수유·이유식");
   expect(node("#growthSymptom").value).toBe("");
   expect(Number(node("#growthFeedingMinutes").value)).toBe(10);
+});
+
+test.each([
+  ["solid", "쌀미음", "30g", null, "수유·이유식"],
+  ["solid", "쌀미음", "40mL", 40, "수유·이유식"],
+  ["medicine", "약 이름", "반 포", null, "건강·병원"],
+])("inline %s accepts a unit and keeps the same detail when saved or opened for editing", async (kind, name, portion, ml, category) => {
+  const { context, node } = harness();
+  const submit = node("#quickPresetGrid .feeding-save-button");
+  context.quickState.setSource(kind);
+  context.openGrowthQuick("수유·이유식");
+  expect(submit.disabled).toBe(true);
+  node("#feedingQuickName").value = name;
+  node("#feedingQuickPortion").value = "30";
+  context.quickState.updateEntryDraft();
+  expect(submit.disabled).toBe(true);
+  node("#feedingQuickPortion").value = portion;
+  context.quickState.updateEntryDraft();
+  expect(submit.disabled).toBe(false);
+  const draft = context.activeQuickPresets[0];
+  context.openGrowthDialog(null, category, kind, draft);
+  expect(node("#growthNote").value).toBe(`${name} · ${portion}`);
+  expect(node("#growthFeedingMinutes").value).toBe("");
+  submit.dataset = { presetIndex: "0" };
+  await context.saveGrowthPresetFromEvent({ target: { closest: () => submit } });
+  expect(context.state.growthEntries.at(-1)).toMatchObject({
+    category, title: kind === "solid" ? "이유식 기록" : "약 복용 기록",
+    feedingMl: ml, note: `${name} · ${portion}`, feedingMinutes: null,
+  });
+  context.openGrowthQuick("수유·이유식");
+  expect(node("#feedingQuickName").value).toBe("");
+  expect(node("#feedingQuickPortion").value).toBe("");
+  expect(submit.disabled).toBe(true);
 });
 
 test.each([37, 10, null, 0])("editing preserves stored minutes %s and the recorded clock time", (minutes) => {
