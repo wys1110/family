@@ -1,3 +1,9 @@
+const careClockPeriodSize = 22;
+const careClockPeriods = [
+  { name: "moon", x: 180, y: 97, icon: '<path class="care-band-period-fill" d="M20 15A9 9 0 0 1 9 4 9 9 0 1 0 20 15Z"></path>' },
+  { name: "sun", x: 180, y: 263, icon: '<circle class="care-band-period-fill" cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"></path>' },
+];
+
 function careRecordEmoji(entry, type) {
   if (type === "health" && readGrowthMedication(entry)) return "💊";
   return type === "diaper" ? String(entry.diaperKind || "").includes("대변") ? "💩" : String(entry.diaperKind || "").includes("소변") ? "💧" : "🧷"
@@ -58,7 +64,8 @@ function careClockEmojiLayout(records) {
     const positions = [0, -9, 9, -16, 16, -23, 23].flatMap((offset) =>
       radii.map((radius) => clockPoint(angle + offset, radius)));
     const point = positions.find((p) =>
-      groups.every((group) => Math.hypot(p.x - group.point.x, p.y - group.point.y) >= 26.9));
+      careClockPeriods.every(({ x, y }) => Math.hypot(p.x - x, p.y - y) >= careClockPeriodSize / 2 + 14)
+      && groups.every((group) => Math.hypot(p.x - group.point.x, p.y - group.point.y) >= 26.9));
     if (point) {
       groups.push({ point, records: [record] });
       continue;
@@ -274,6 +281,8 @@ function careDurationSector(start, duration) {
       const inner = clockPoint(hour * 15, 69), outer = clockPoint(hour * 15, hour % 6 === 0 ? 75 : 72);
       return `<line class="care-band-tick" x1="${inner.x.toFixed(1)}" y1="${inner.y.toFixed(1)}" x2="${outer.x.toFixed(1)}" y2="${outer.y.toFixed(1)}"></line>`;
     }).join("");
+    const periodMarkers = careClockPeriods.map(({ name, x, y, icon }) =>
+      `<svg class="care-band-period ${name}" x="${x - careClockPeriodSize / 2}" y="${y - careClockPeriodSize / 2}" width="${careClockPeriodSize}" height="${careClockPeriodSize}" viewBox="0 0 24 24" aria-hidden="true"><circle class="care-band-period-background" cx="12" cy="12" r="12"></circle>${icon}</svg>`).join("");
     const feedingMetric = (type, label, value, unit) => `<article class="${type}"><span><i aria-hidden="true"></i>${label}</span><strong>${value}<small>${unit}</small></strong></article>`;
     const otherMetric = (type, label, value) => `<span class="${type}"><i aria-hidden="true"></i>${label} ${value}</span>`;
     const total = ml(formulaMl);
@@ -286,7 +295,7 @@ function careDurationSector(start, duration) {
           <svg class="care-clock care-band-dial" viewBox="10 10 340 340" role="group" aria-label="${date.getMonth() + 1}월 ${date.getDate()}일 24시간 돌봄 패턴, 분유 ${total}밀리리터, 유축 ${ml(pumpedMl)}밀리리터, 직수 ${breastMinutes}분, 수면 ${sleepTotal}분, 이유식 ${count("solid")}회, 기저귀 ${count("diaper")}회, 건강 ${count("health")}회. 00시는 위, 06시는 오른쪽, 12시는 아래, 18시는 왼쪽. 이모지를 누르면 기록 내용을 볼 수 있고, 가운데를 누르면 수정할 수 있어요. 채운 구간은 시간 범위.">
             <defs><linearGradient id="careClockDayNight" x1="0" y1="0" x2="0" y2="1"><stop class="care-band-night-color"></stop><stop class="care-band-transition-color" offset=".5"></stop><stop class="care-band-day-color" offset="1"></stop></linearGradient></defs>
             <circle class="care-band-track" cx="180" cy="180" r="108.5"></circle>
-            ${records.map((record) => record.range).join("")}${ticks}${currentTimeMarker}${markers.join("")}
+            ${records.map((record) => record.range).join("")}${ticks}${currentTimeMarker}${periodMarkers}${markers.join("")}
             <text class="care-band-hour" x="180" y="24" text-anchor="middle">00</text><text class="care-band-hour" x="340" y="184" text-anchor="middle">06</text><text class="care-band-hour" x="180" y="344" text-anchor="middle">12</text><text class="care-band-hour" x="20" y="184" text-anchor="middle">18</text>
           </svg>
           <button type="button" class="care-band-selection" aria-haspopup="dialog" aria-controls="growthDialog" hidden><span class="care-band-selection-label"></span><span class="care-band-selection-detail"></span></button>

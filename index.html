@@ -315,8 +315,8 @@
 
           <section class="growth-insight-row" id="growthInsightRow"></section>
 
-          <section class="growth-section" aria-labelledby="growthTitle">
-            <div class="section-heading"><div><p class="eyebrow">성장 타임라인</p><h2 id="growthTitle"><span class="storybook-heading-icon" aria-hidden="true">💛</span>소중한 기록</h2></div><span id="growthCount" class="count-badge"></span></div>
+          <details class="growth-section growth-list-disclosure" aria-labelledby="growthTitle">
+            <summary class="section-heading"><strong id="growthTitle">최근 기록</strong><span id="growthCount" class="count-badge"></span></summary>
             <div class="growth-filter-bar" id="growthFilterBar">
               <button type="button" class="active" data-growth-filter="all">전체</button>
               <button type="button" data-growth-filter="today">오늘</button>
@@ -331,7 +331,7 @@
             </div>
             <p id="growthFilterStatus" class="record-filter-status" role="status"></p>
             <div id="growthList" class="growth-list"></div>
-          </section>
+          </details>
 
           </div>
 

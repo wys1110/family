@@ -236,11 +236,32 @@ html[data-family-theme="night"] .growth-inline-chart { background: color-mix(in 
   .growth-inline-point circle { transition: none; }
 }
 
-.growth-inline-history { margin-top: 18px; padding-top: 18px; border-top: 1px solid color-mix(in srgb, var(--label) 9%, transparent); }
-.growth-inline-history > header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:12px; }
-.growth-inline-history h4 { margin:0; font-size:17px; line-height:1.25; }
-.growth-inline-history p { margin:4px 0 0; color:var(--secondary); font-size:10px; line-height:1.45; }
-.growth-inline-history > header > span { flex:0 0 auto; margin:0; padding:5px 8px; border-radius:999px; color:var(--secondary); background:var(--surface-2); font-size:10px; font-weight:750; line-height:1; }
+.growth-inline-history { margin-top: 14px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--label) 9%, transparent); }
+.growth-list-disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-bottom: 0;
+  cursor: pointer;
+  list-style: none;
+}
+.growth-list-disclosure > summary::-webkit-details-marker { display: none; }
+.growth-list-disclosure > summary > strong { font-size: 17px; line-height: 1.25; }
+.growth-list-disclosure > summary > span { margin-inline-start: auto; }
+.growth-list-disclosure > summary::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin: 0 4px 4px 1px;
+  border: solid var(--secondary);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.growth-list-disclosure[open] > summary { margin-bottom: 10px; }
+.growth-list-disclosure[open] > summary::after { transform: rotate(225deg); margin-block: 4px 0; }
+.growth-inline-history > summary > span { flex:0 0 auto; padding:5px 8px; border-radius:999px; color:var(--secondary); background:var(--surface-2); font-size:10px; font-weight:750; line-height:1; }
 .growth-inline-history-list { display:grid; gap:8px; }
 .growth-inline-history-row { display:grid; grid-template-columns:82px minmax(0,1fr) auto; align-items:center; gap:10px; width:100%; min-height:72px; padding:10px 11px; border:1px solid color-mix(in srgb,var(--label) 9%,transparent); border-radius:17px; color:var(--label); background:color-mix(in srgb,var(--surface) 92%,transparent); text-align:left; }
 .growth-inline-history-row time { display:grid; gap:3px; margin:0; color:var(--label); font-size:11px; font-weight:760; line-height:1.25; font-variant-numeric:tabular-nums; }

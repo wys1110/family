@@ -22,9 +22,9 @@
 
   const originalRenderDailyCareClock = renderDailyCareClock;
   renderDailyCareClock = function renderDailyCareClockWithLargeTimes(entries) {
-    originalRenderDailyCareClock(entries);
-
     const content = document.querySelector("#carePatternContent");
+    const wasOpen = content?.querySelector(".care-time-list")?.open ?? false;
+    originalRenderDailyCareClock(entries);
     if (!content) return;
 
     const items = entries
@@ -35,14 +35,14 @@
 
     if (!items.length) return;
 
-    const timeline = document.createElement("section");
+    const timeline = document.createElement("details");
     timeline.className = "care-time-list";
-    timeline.setAttribute("aria-label", "시간별 돌봄 기록");
+    timeline.open = wasOpen;
     timeline.innerHTML = `
-      <div class="care-time-list-heading">
+      <summary class="care-time-list-heading">
         <strong>시간별 기록</strong>
         <span>${items.length}개</span>
-      </div>
+      </summary>
       <div class="care-time-list-items">
         ${items.map(({ entry, type }) => {
           const [label, detail] = careCopy(entry, type);
