@@ -143,7 +143,7 @@ window.FAMILY_CONFIG = {
     { name: "notification-center", version: "20261112-event-save-context-v3" },
     { name: "family-onboarding", version: "20260830-auth-recovery-v2" },
     { name: "family-search", version: "20260805-family-search-v1" },
-    { name: "adaptive-feeding", version: "20261206-medication-editor-v1" },
+    { name: "adaptive-feeding", version: "20261206-medicine-choices-v1" },
     { name: "feeding-quick-unified", version: "20261206-diaper-choice-v1" },
     { name: "care-entry-edit-fix", version: "20260915-growth-performance-v1" },
     { name: "feeding-stepper-fix", version: "20260717-button-handler-v1", style: false },

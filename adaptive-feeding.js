@@ -5,11 +5,12 @@
     pumped: { hint: "유축모유는 수유량 합계에서 따로 기록해요.", label: "유축모유", title: "유축모유 수유", type: "유축모유" },
     formula: { hint: "아기가 실제로 먹은 분유량을 기록하세요.", label: "분유", title: "분유 수유", type: "분유" },
     solid: { hint: "음식을 고르고 실제로 먹은 양을 조절하세요.", label: "이유식", title: "이유식 기록", type: "이유식" },
-    medicine: { hint: "최근 약을 고르거나 약 이름을 입력하세요.", label: "약", title: "약 복용 기록", type: "" },
+    medicine: { hint: "약 이름을 고르거나 직접 입력하세요.", label: "약", title: "약 복용 기록", type: "" },
   };
   const sourceOrder = Object.keys(SOURCES);
   const careKinds = ["formula", "pumped", "breast", "solid", "sleep", "diaper", "health"];
   const SOLID_FOODS = ["미음", "소고기 쌀죽"];
+  const MEDICINE_EXAMPLES = ["지사제", "해열제"];
   const SOLID_MAX_ML = 3000;
   const DEFAULT_VOLUME_ML = 100;
   const VOLUME_STEP_ML = 10;
@@ -173,7 +174,7 @@
     return names;
   }
 
-  function selectRecentMedicine(name) {
+  function selectMedicineName(name) {
     if (source !== "medicine") return;
     const field = document.querySelector("#feedingQuickName");
     if (field.value.trim() !== name) document.querySelector("#feedingQuickPortion").value = "";
@@ -188,20 +189,21 @@
     activeQuickPresets = presets(source);
     const button = document.querySelector("#quickPresetGrid .feeding-save-button");
     button.disabled = !name.trim();
-    document.querySelector("#medicineSaveHint").textContent = !name.trim() ? "약 이름을 입력하거나 최근 약을 고르세요"
+    document.querySelector("#medicineSaveHint").textContent = !name.trim() ? "약 이름을 선택하거나 입력하세요"
       : growthMedicationDoseHasNoUnit(portion.trim()) ? "단위 미입력으로 저장" : "현재 시간으로 바로 저장";
-    document.querySelectorAll("[data-recent-medicine]").forEach((item) => {
-      item.setAttribute("aria-pressed", String(item.dataset.recentMedicine === name.trim()));
+    document.querySelectorAll("[data-medicine-choice]").forEach((item) => {
+      item.setAttribute("aria-pressed", String(item.dataset.medicineChoice === name.trim()));
     });
   }
 
   function renderMedicineForm(grid) {
-    const names = recentMedicineNames();
-    const recents = names.length ? `<div class="recent-medicines" role="group" aria-label="최근 기록한 약">
-      <span>최근 기록한 약</span><div>${names.map((name) => `<button type="button" data-recent-medicine="${escapeHtml(name)}" aria-pressed="false">${escapeHtml(name)}</button>`).join("")}</div>
-    </div>` : "";
-    grid.innerHTML = `<div class="feeding-inputs">${recents}<div class="feeding-entry-fields">
-      <label for="feedingQuickName">약 이름<input id="feedingQuickName" type="text" maxlength="100" autocomplete="off" placeholder="먹인 약 이름" required></label>
+    const recentNames = recentMedicineNames().filter((name) => !MEDICINE_EXAMPLES.includes(name.normalize("NFKC")));
+    const names = [...MEDICINE_EXAMPLES, ...recentNames];
+    const choices = `<div class="medicine-choices" role="group" aria-label="약 이름 빠른 선택">
+      <span>약 이름 빠른 선택</span><div>${names.map((name) => `<button type="button" data-medicine-choice="${escapeHtml(name)}" aria-pressed="false">${escapeHtml(name)}</button>`).join("")}</div>
+    </div>`;
+    grid.innerHTML = `<div class="feeding-inputs">${choices}<div class="feeding-entry-fields">
+      <label for="feedingQuickName">약 이름 또는 종류<input id="feedingQuickName" type="text" maxlength="100" autocomplete="off" placeholder="먹인 약 이름" required></label>
       <label for="feedingQuickPortion">먹인 양 (선택)<input id="feedingQuickPortion" type="text" maxlength="60" autocomplete="off" placeholder="예: 2 mL, 반 포"></label>
     </div></div><button type="button" class="feeding-save-button" data-preset-index="0" disabled><span><strong>약 복용 기록하기</strong><small id="medicineSaveHint"></small></span></button>`;
     document.querySelector("#feedingQuickName").value = medicineDraft.name || "";
@@ -267,8 +269,8 @@
     window.addEventListener("familybabychange", closeForContextChange);
     window.addEventListener("familycontextchange", closeForContextChange);
     grid.addEventListener("click", (event) => {
-      const recent = event.target.closest("[data-recent-medicine]");
-      if (recent && !quickGrowthSaveInProgress) selectRecentMedicine(recent.dataset.recentMedicine);
+      const medicine = event.target.closest("[data-medicine-choice]");
+      if (medicine && !quickGrowthSaveInProgress) selectMedicineName(medicine.dataset.medicineChoice);
       const food = event.target.closest("[data-solid-food]");
       if (food) selectSolidFood(food.dataset.solidFood);
       const side = event.target.closest("[data-direct-side]");

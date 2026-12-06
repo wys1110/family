@@ -38,7 +38,7 @@ function harness() {
   vm.runInContext(section("function readGrowthMedication(", "function restoreGrowthPosition("), context);
   vm.runInContext(`${adaptive.slice(0, adaptive.indexOf("  const baseTodaySummary"))}
     globalThis.quickState = { directPreset, bottlePreset, updateDirectMinutes, updateEntryDraft, renderQuick,
-      recentMedicineNames, selectRecentMedicine,
+      recentMedicineNames, selectMedicineName,
       selectSide(side) { directSide = side; renderQuick(); }, setSource, selectSolidFood, updateVolume,
     };
   })();`, context);
@@ -258,6 +258,36 @@ test("medication details recover a renamed record and retain its note and amount
   expect(node("#growthTime").value).toBe("13:20");
 });
 
+test("medicine name shortcuts appear without history and save the selected name once without an amount", async () => {
+  const { context, node } = harness();
+  const grid = node("#quickPresetGrid");
+  const submit = node("#quickPresetGrid .feeding-save-button");
+  context.quickState.setSource("medicine");
+  context.openGrowthQuick("수유·이유식");
+  expect(grid.innerHTML).toContain('data-medicine-choice="지사제"');
+  expect(grid.innerHTML).toContain('data-medicine-choice="해열제"');
+  expect(submit.disabled).toBe(true);
+
+  context.quickState.selectMedicineName("지사제");
+  node("#feedingQuickPortion").value = "1포";
+  context.quickState.updateEntryDraft();
+  context.quickState.selectMedicineName("해열제");
+  expect(node("#feedingQuickName").value).toBe("해열제");
+  expect(node("#feedingQuickPortion").value).toBe("");
+  expect(submit.disabled).toBe(false);
+  expect(context.state.growthEntries).toHaveLength(0);
+
+  submit.dataset = { presetIndex: "0" };
+  await context.saveGrowthPresetFromEvent({ target: { closest: () => submit } });
+  expect(context.state.growthEntries).toHaveLength(1);
+  expect(context.state.growthEntries[0]).toMatchObject({
+    category: "건강·병원", title: "약 복용 · 해열제", note: "약 이름: 해열제",
+  });
+  context.openGrowthQuick("수유·이유식");
+  expect(grid.innerHTML.match(/data-medicine-choice="해열제"/g)).toHaveLength(1);
+  expect(node("#feedingQuickName").value).toBe("");
+});
+
 test("a long medicine name fits the database title limit and survives in recent medicines", async () => {
   const { context, node } = harness();
   const name = "가".repeat(70);
@@ -298,7 +328,7 @@ test("recent medicine choices show up to five distinct names for this child in n
   node("#feedingQuickName").value = "이전 선택";
   node("#feedingQuickPortion").value = "1포";
   context.quickState.updateEntryDraft();
-  context.quickState.selectRecentMedicine(special);
+  context.quickState.selectMedicineName(special);
   expect(node("#feedingQuickName").value).toBe(special);
   expect(node("#feedingQuickPortion").value).toBe("");
   expect(context.activeQuickPresets[0].recordNote).toBe(`약 이름: ${special}`);
