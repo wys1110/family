@@ -2220,12 +2220,15 @@ function toggleCarePatternCategory(event) {
 }
 
 function changeCarePatternDate(event) {
-  const button = event.target.closest("[data-pattern-day]");
+  const button = event.target.closest("[data-pattern-day], [data-pattern-today]");
   if (!button || carePatternView !== "day") return;
-  const next = addDays(carePatternDate, Number(button.dataset.patternDay));
-  if (next > dateKey(new Date())) return;
+  const today = dateKey(new Date());
+  const returnToToday = button.hasAttribute("data-pattern-today");
+  const next = returnToToday ? today : addDays(carePatternDate, Number(button.dataset.patternDay));
+  if (next > today || next === carePatternDate) return;
   carePatternDate = next;
   renderCarePattern(activeBabyEntries());
+  if (returnToToday) $("#carePatternDateLabel").focus({ preventScroll: true });
 }
 
 function renderCarePattern(entries) {
@@ -2241,6 +2244,9 @@ function renderCarePattern(entries) {
   });
   const dateNav = $("#carePatternDateNav");
   dateNav.hidden = carePatternView !== "day";
+  const showTodayButton = !dateNav.hidden && carePatternDate < dateKey(new Date());
+  dateNav.querySelector("[data-pattern-today]").hidden = !showTodayButton;
+  dateNav.classList.toggle("can-return-today", showTodayButton);
   if (carePatternView === "day") renderDailyCareClock(entries);
   else if (carePatternView === "week") renderWeeklyCarePattern(entries);
   else renderCareIntervals(entries);

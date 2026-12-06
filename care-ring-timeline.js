@@ -206,12 +206,9 @@
   };
 
   renderCarePattern = function renderCarePatternWithDayMode(entries) {
-    ensureDayModeControl();
-    ensureSleepControls({ activate: true });
-
-    const result = baseRenderCarePattern(entries);
     updateDayModeControl();
-    return result;
+    ensureSleepControls({ activate: true });
+    return baseRenderCarePattern(entries);
   };
 
   const carePatternContent = document.querySelector("#carePatternContent");

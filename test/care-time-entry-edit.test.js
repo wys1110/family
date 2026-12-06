@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import { expect, test } from "vitest";
 
 const script = readFileSync("care-time-emphasis.js", "utf8");
@@ -26,4 +27,64 @@ test("수유 기록은 시계 타임라인을 기본으로 열고, 기존 선형
   expect(clockMode).toContain('saved : "clock"');
   expect(clockMode).toContain('>시계 타임라인</button>');
   expect(clockMode).toContain('data-care-day-mode="timeline"');
+});
+
+test("the daily renderer uses the new mode before rendering without depending on focus", () => {
+  const adaptive = readFileSync("adaptive-feeding.js", "utf8");
+  const modeStart = clockMode.indexOf("  renderCarePattern = function renderCarePatternWithDayMode");
+  const modeEnd = clockMode.indexOf("\n\n  const carePatternContent", modeStart);
+  const adaptiveStart = adaptive.indexOf("  renderDailyCareClock = function adaptiveDailyCarePattern");
+  const adaptiveEnd = adaptive.indexOf("\n\n  renderWeeklyCarePattern", adaptiveStart);
+  const append = [];
+  let mode = "timeline";
+  let pressed = "clock";
+  const context = vm.createContext({
+    document: {
+      activeElement: null,
+      querySelector: () => pressed === "timeline" ? {} : null,
+    },
+    localStorage: { getItem: () => "clock" },
+    ensureSleepControls() {},
+    ensureDayModeControl() {},
+    updateDayModeControl: () => { pressed = mode; },
+    baseRenderCarePattern(entries) { return context.renderDailyCareClock(entries); },
+    baseDailyCarePattern: () => append.push("clock"),
+    renderAdaptiveDailyTimeline: () => append.push("timeline"),
+    window: { FAMILY_DATA: { splitSleepEntries: (items) => items } },
+  });
+  vm.runInContext(clockMode.slice(modeStart, modeEnd) + adaptive.slice(adaptiveStart, adaptiveEnd), context);
+  context.renderCarePattern([]);
+  mode = "clock";
+  context.renderCarePattern([]);
+  mode = "timeline";
+  context.renderCarePattern([]);
+  expect(append).toEqual(["timeline", "clock", "timeline"]);
+});
+
+test("return to today renders the local current day and leaves other patterns alone", () => {
+  const app = readFileSync("app.js", "utf8");
+  const first = app.indexOf("function changeCarePatternDate");
+  const last = app.indexOf("\n\nfunction renderCarePattern", first);
+  const label = { focus: (settings) => rendered.push(settings) };
+  const rendered = [];
+  const rows = [{ id: "growth-fixture" }];
+  const button = { hasAttribute: (name) => name === "data-pattern-today" };
+  const event = { target: { closest: () => button } };
+  const context = vm.createContext({
+    carePatternView: "week",
+    carePatternDate: "2026-12-02",
+    dateKey: () => "2026-12-06",
+    activeBabyEntries: () => rows,
+    renderCarePattern: (entries) => rendered.push(entries),
+    $: () => label,
+  });
+  vm.runInContext(app.slice(first,last), context);
+  context.changeCarePatternDate(event);
+  expect(rendered).toEqual([]);
+  context.carePatternView = "day";
+  context.changeCarePatternDate(event);
+  expect(context.carePatternDate).toBe("2026-12-06");
+  expect(rendered).toEqual([rows, { preventScroll: true }]);
+  context.changeCarePatternDate(event);
+  expect(rendered).toHaveLength(2);
 });
