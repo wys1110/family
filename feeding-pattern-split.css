@@ -51,7 +51,7 @@
 #growthView .care-band-night-color { stop-color: var(--theme-care-band-night); }
 #growthView .care-band-transition-color { stop-color: var(--theme-care-band-transition); }
 #growthView .care-band-day-color { stop-color: var(--theme-care-band-day); }
-#growthView .care-band-track { fill: none; stroke: url(#careClockDayNight); stroke-width: 52; stroke-opacity: .46; }
+#growthView .care-band-track { fill: none; stroke: url(#careClockDayNight); stroke-width: 83; stroke-opacity: .46; }
 #growthView .care-band-card .formula { --band-color: var(--band-formula); }
 #growthView .care-band-card .pumped { --band-color: var(--band-pumped); }
 #growthView .care-band-card .breast { --band-color: var(--band-breast); }
@@ -61,34 +61,37 @@
 #growthView .care-band-card .health { --band-color: var(--band-health); }
 #growthView .care-band-range { fill: var(--band-color); fill-opacity: .88; stroke: var(--band-surface); stroke-width: 1; stroke-opacity: .9; }
 #growthView .care-band-tick { stroke: var(--band-muted); stroke-opacity: .5; stroke-width: 1; }
-#growthView .care-band-hour, .care-band-caption { fill: var(--band-muted); font-size: 14px; font-weight: 500; }
+#growthView .care-band-hour, #growthView .care-band-caption { fill: var(--band-muted); font-size: 12px; font-weight: 500; }
 #growthView .care-band-total { fill: var(--band-ink); font-weight: 650; letter-spacing: -.025em; }
 #growthView .care-band-unit { fill: var(--band-muted); font-size: 15px; font-weight: 450; letter-spacing: 0; }
-#growthView .care-band-period { fill: none; stroke: var(--band-formula); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-#growthView .care-band-period-background, #growthView .care-band-record-background { fill: var(--band-surface); stroke: none; }
-#growthView .care-band-record-symbol { fill: var(--band-ink); font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; font-size: 20px; }
-#growthView .care-band-period-fill { fill: var(--band-formula); fill-opacity: .16; }
+#growthView .care-band-marker { cursor: pointer; }
+#growthView .care-band-marker:focus-visible { outline: none; }
+#growthView .care-band-record-background { fill: var(--band-surface); stroke: transparent; stroke-width: 2; }
+#growthView .care-band-marker:not([data-record-count="1"]) .care-band-record-background { stroke: var(--band-color); }
+#growthView .care-band-marker[aria-pressed="true"] .care-band-record-background,
+#growthView .care-band-marker:focus-visible .care-band-record-background { stroke: var(--band-sleep); stroke-width: 3; }
+#growthView .care-band-record-symbol {
+  fill: var(--band-ink);
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 18px;
+  pointer-events: none;
+}
+#growthView .care-band-selection {
+  position: absolute;
+  top: 58.5%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 42%;
+  color: var(--band-ink);
+  text-align: center;
+  font-size: clamp(10px, 3vw, 12px);
+  font-weight: 600;
+  line-height: 1.4;
+  pointer-events: none;
+}
 #growthView .care-band-current-time { pointer-events: none; }
 #growthView .care-band-now-guide { stroke: var(--band-formula); stroke-width: 1.2; stroke-linecap: round; stroke-dasharray: 2 4; stroke-opacity: .66; }
 #growthView .care-band-now-dot { fill: var(--band-formula); }
-#growthView .care-band-now-label { fill: var(--band-surface); stroke: var(--band-formula); stroke-width: 1; }
-#growthView .care-band-now-text { fill: var(--band-ink); font-size: 11px; font-weight: 600; letter-spacing: -.01em; }
-#growthView .care-band-record-time-bg { fill: var(--band-surface); }
-#growthView .care-band-record-time {
-  fill: var(--band-ink);
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-#growthView .care-band-outer-record {
-  fill: var(--band-surface);
-  stroke: color-mix(in srgb, var(--band-color) 30%, var(--band-rule));
-  stroke-width: 1;
-}
-#growthView .care-band-record-anchor {
-  fill: var(--band-muted);
-  opacity: .55;
-}
 #growthView .care-band-feeding { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding-top: 18px; border-top: 1px solid var(--band-rule); }
 #growthView .care-band-feeding article { min-width: 0; }
 #growthView .care-band-feeding article > span, .care-band-other > span { display: flex; align-items: center; gap: 7px; color: var(--band-muted); font-size: 13px; white-space: nowrap; }
