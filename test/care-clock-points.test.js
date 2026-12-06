@@ -150,10 +150,14 @@ test("duration ranges cross midnight, cap at one day, and invalid durations rema
   expect(html).toContain('class="care-band-range breast" data-start="1410" data-duration="90"');
   expect(html).toContain('class="care-band-range breast" data-start="120" data-duration="1"');
   expect(html).toContain('class="care-band-range breast" data-start="600" data-duration="1440"');
-  expect(html).toContain('<g class="care-band-marker breast" data-start="1410" transform="translate(187.3 68.2)">');
-  expect(html).toContain('<g class="care-band-marker breast" data-start="120" transform="translate(236.2 83.1)">');
+  // The overnight feed's midpoint is beside the 01:00 instant; its row keeps the actual 23:30 start.
+  const crowdedTime = (start) => html.match(new RegExp(`class="care-band-record-minute" data-start="${start}">([\\s\\S]*?)</div></div>`))?.[1] || "";
+  expect(crowdedTime(1410)).toMatch(/>23:30<\/time>[\s\S]*🤱/);
+  expect(crowdedTime(60)).toMatch(/>01:00<\/time>[\s\S]*💤/);
+  const twoOClock = crowdedTime(120);
+  expect(twoOClock).toContain("02:00</time>");
+  for (const type of ["🤱", "💤"]) expect(twoOClock).toContain(type);
   expect(html).toContain('<g class="care-band-marker breast" data-start="600" transform="translate(124.0 83.0)">');
-  expect((html.match(/class="care-band-marker breast"/g) || [])).toHaveLength(3);
   const rangePath = (type) => html.match(new RegExp(`<path class="care-band-range ${type}"[^>]* d="([^"]+)"`))?.[1];
   const overnight = rangePath("breast");
   const overnightSegments = overnight?.match(/^M([\d.-]+) ([\d.-]+) A137 137 0 0 1 ([\d.-]+) ([\d.-]+) L([\d.-]+) ([\d.-]+) A87 87 0 0 0 ([\d.-]+) ([\d.-]+) Z$/);
@@ -172,7 +176,7 @@ test("duration ranges cross midnight, cap at one day, and invalid durations rema
   expect(fullRing).toBe("M180 43 A137 137 0 1 1 180 317 A137 137 0 1 1 180 43 M180 93 A87 87 0 1 0 180 267 A87 87 0 1 0 180 93");
   expect((fullRing.match(/A137 137 0 1 1/g) || [])).toHaveLength(2);
   expect((fullRing.match(/A87 87 0 1 0/g) || [])).toHaveLength(2);
-  expect((html.match(/class="care-band-marker sleep"/g) || [])).toHaveLength(3);
+  expect(html).toContain('<g class="care-band-marker sleep" data-start="180"');
   expect(html).not.toContain("24:00");
   expect(html).toContain("12:30 건강 &lt;img src=x onerror=alert(1)&gt;");
   expect(html).not.toContain("<img src=x onerror=alert(1)>");
