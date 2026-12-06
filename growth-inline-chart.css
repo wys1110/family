@@ -4,6 +4,12 @@
   min-width: 0;
 }
 
+/* The inner card owns the finish so the legacy white shell cannot show in its corners. */
+#growthView #growthInsightRow:has(> .growth-inline-card) {
+  background: transparent !important;
+  border: 0 !important;
+}
+
 #growthInsightRow .growth-inline-card {
   --inline-growth-border: color-mix(in srgb, var(--label) 9%, transparent);
   width: 100%;
@@ -276,24 +282,43 @@ html[data-family-theme="night"] .growth-inline-chart { background: color-mix(in 
 
 .growth-load-more { width: 100%; min-height: 44px; margin: 12px 0; border: 1px solid var(--separator); border-radius: 12px; background: var(--surface); color: var(--label); }
 
-/* Values remain outside the plot so a selected point never covers another series. */
-#growthInsightRow .growth-inline-inspector { margin-bottom: 12px; }
+/* Each measurement has its own plot. The selected record still supplies all three readings. */
+#growthInsightRow .growth-inline-card--charts { max-width: 640px; }
+.growth-inline-card--charts .growth-inline-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.growth-inline-card--charts .growth-inline-title h3 { font-size: clamp(19px, 5vw, 28px); }
+.growth-inline-card--charts .growth-inline-actions { width: auto; }
+.growth-inline-card--charts .growth-inline-actions button { min-height: 44px; padding-inline: 10px; }
 #growthInsightRow .growth-inline-inspector-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #growthInsightRow .growth-inline-inspector-heading time { color: var(--secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
 #growthInsightRow .growth-inline-inspector-heading button { min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: var(--blue); font-size: 12px; }
-#growthInsightRow .growth-inline-readings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-#growthInsightRow .growth-inline-readings > div { min-width: 0; }
-#growthInsightRow .growth-inline-readings span { display: flex; align-items: center; gap: 5px; margin: 0 0 6px; color: var(--secondary); font-size: 12px; white-space: nowrap; }
-#growthInsightRow .growth-inline-readings i { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; background: var(--metric-color); }
-#growthInsightRow .growth-inline-readings strong { display: block; color: var(--label); font-size: clamp(18px, 5vw, 25px); font-variant-numeric: tabular-nums; line-height: 1.3; white-space: nowrap; }
-#growthInsightRow .growth-inline-readings small { margin-left: 3px; color: var(--secondary); font-size: 11px; font-weight: 500; }
-.growth-inline-axis-unit { fill: var(--secondary); font-size: 11px; font-weight: 700; }
+.growth-inline-charts { display: grid; gap: 8px; margin-top: 7px; }
+.growth-inline-metric {
+  min-width: 0;
+  padding: 10px 12px 5px;
+  border: 1px solid color-mix(in srgb, var(--metric-color) 18%, var(--separator));
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--metric-color) 4%, var(--surface));
+}
+.growth-inline-metric-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.growth-inline-metric-heading h4 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; font-weight: 720; }
+.growth-inline-metric-heading i { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: var(--metric-color); }
+.growth-inline-metric-heading strong { color: var(--label); font-size: 23px; font-weight: 780; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.growth-inline-metric-heading small { margin-left: 3px; color: var(--secondary); font-size: 12px; font-weight: 600; }
+.growth-inline-metric .growth-inline-svg { margin-top: 4px; }
+.growth-inline-metric .growth-inline-line { stroke: var(--metric-color); stroke-width: 2.25; filter: none; pointer-events: none; }
+.growth-inline-metric .growth-inline-point circle:not(.growth-inline-hit) { fill: var(--surface); stroke: var(--metric-color); stroke-width: 2; filter: none; pointer-events: none; }
+.growth-inline-metric .growth-inline-point[aria-pressed="true"] circle:not(.growth-inline-hit),
+.growth-inline-metric .growth-inline-point:focus-visible circle:not(.growth-inline-hit) { r: 5.5px; fill: var(--metric-color); stroke: var(--surface); stroke-width: 1.75; }
+.growth-inline-metric .growth-inline-point:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.growth-inline-metric .growth-inline-milestone text { font-size: 10px; }
+.growth-inline-metric-empty { display: grid; min-height: 75px; place-content: center; margin: 0; color: var(--secondary); font-size: 12px; }
+.growth-inline-chart-guide { margin: 10px 0 0; color: var(--secondary); font-size: 11px; text-align: center; }
 .growth-inline-crosshair { stroke: var(--secondary); stroke-width: 1; stroke-dasharray: 4 4; pointer-events: none; }
 .growth-inline-point[aria-pressed="true"] circle:not(.growth-inline-hit) { r: 6.5px; stroke-width: 4; }
 .growth-inline-inspector-heading button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 
 .growth-inline-point:focus { outline: none; }
 .growth-inline-point:focus-visible circle:not(.growth-inline-hit) { r: 7.5px; stroke-width: 5; }
-#growthInsightRow .growth-inline-grid text { fill: var(--secondary); font-size: 14px; }
-#growthInsightRow .growth-inline-date,
-#growthInsightRow .growth-inline-axis-unit { font-size: 14px; }
+#growthInsightRow .growth-inline-metric .growth-inline-grid text,
+#growthInsightRow .growth-inline-metric .growth-inline-date { fill: var(--secondary); font-size: 10.5px; }
+#growthInsightRow .growth-inline-metric .growth-inline-grid line { stroke: var(--separator); stroke-dasharray: 2 3; }

@@ -47,7 +47,7 @@
 #growthView .care-band-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 #growthView .care-band-heading strong { font-size: 17px; font-weight: 700; line-height: 1.4; letter-spacing: -.025em; }
 #growthView .care-band-heading > span { flex: none; color: var(--band-muted); font-size: 12px; }
-#growthView .care-band-card .care-clock-wrap { width: 100%; max-width: 320px; margin: 16px auto 8px; padding: 0; }
+#growthView .care-band-card .care-clock-wrap { width: 100%; max-width: 320px; margin: 16px auto 8px; padding: 0; touch-action: manipulation; }
 #growthView .care-band-night-color { stop-color: var(--theme-care-band-night); }
 #growthView .care-band-transition-color { stop-color: var(--theme-care-band-transition); }
 #growthView .care-band-day-color { stop-color: var(--theme-care-band-day); }

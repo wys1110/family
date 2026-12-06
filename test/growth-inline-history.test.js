@@ -4,7 +4,6 @@ import { describe, expect, test } from "vitest";
 
 const script = readFileSync("growth-inline-chart.js", "utf8");
 const css = readFileSync("growth-inline-chart.css", "utf8");
-const visual = readFileSync("growth-inline-visual-polish.css", "utf8");
 const polish = readFileSync("growth-edit-sheet-polish.css", "utf8");
 const index = readFileSync("index.html", "utf8");
 const config = readFileSync("config.js", "utf8");
@@ -98,7 +97,8 @@ function createHarness(entries, initialBaby = { id: "baby-1", name: "아기", bi
 }
 
 const datedEntry = (id, date, weight = 4) => ({ id, date, time: "08:00", weight, height: 55, head: 36 });
-const markers = (markup) => [...markup.matchAll(/<g class="growth-inline-milestone" data-milestone="([^"]+)" data-date="([^"]+)"[^>]*>([\s\S]*?)<\/g>/g)]
+const charts = (markup) => [...markup.matchAll(/<svg class="growth-inline-svg"[\s\S]*?<\/svg>/g)].map(([svg]) => svg);
+const markers = (markup) => [...(charts(markup)[0] || "").matchAll(/<g class="growth-inline-milestone" data-milestone="([^"]+)" data-date="([^"]+)"[^>]*>([\s\S]*?)<\/g>/g)]
   .map(([, label, date, body]) => ({ label, date, body }));
 const pointX = (markup, id) => Number(markup.match(new RegExp(`<g class="growth-inline-point[^>]*data-growth-chart-entry="${id}"[^>]*>[\\s\\S]*?<circle cx="([^"]+)"`))?.[1]);
 
@@ -188,30 +188,34 @@ describe("inline growth measurement history", () => {
     expect(milestoneLabels).toHaveLength(2);
     const rows = milestoneLabels.map(({ body }) => Number(body.match(/<text[^>]*y="([^"]+)"/)[1]));
     expect(rows[1]).toBeGreaterThan(rows[0]);
-    expect(markup).toContain('aria-label="키·몸무게·머리둘레 성장 변화 그래프 · 왼쪽 cm, 오른쪽 kg · 100일 2020.04.09 · 돌 2021.01.01"');
+    for (const chart of charts(markup)) expect(chart).toContain(' · 100일 2020.04.09 · 돌 2021.01.01"');
   });
 
-  test("shows all three lines, a shared cm scale, and a separate kg scale", () => {
+  test("shows three graphs in order with individual units and scales on the same date axis", () => {
     const markup = createHarness([datedEntry("a", "2026-07-01"), { ...datedEntry("b", "2026-08-01", 6), height: 60, head: 40 }]).markup();
-    for (const key of ["height", "weight", "head"]) expect(markup).toContain(`growth-inline-line--${key}`);
-    expect(markup).not.toContain("growth-metric-tabs");
-    expect(markup).toContain('class="weight-axis"');
-    expect(markup).toContain("왼쪽 cm, 오른쪽 kg");
-    const y = (key) => Number(markup.match(new RegExp(`growth-inline-point--${key}[^>]*data-growth-chart-entry="b"[^>]*>[\\s\\S]*?cy="([^"]+)"`))[1]);
-    expect(y("height")).toBeLessThan(y("head"));
+    const panels = charts(markup);
+    const metrics = [["height", "키", "cm", "55"], ["weight", "몸무게", "kg", "4"], ["head", "머리둘레", "cm", "36"]];
+    expect(panels).toHaveLength(metrics.length);
+    for (const [index, [key, label, unit, tick]] of metrics.entries()) {
+      expect(panels[index]).toContain(`growth-inline-line--${key}`);
+      expect(panels[index]).toContain(`aria-label="${label} 측정 추이 (${unit})"`);
+      expect(panels[index]).toContain(`>${tick}</text>`);
+      expect(pointX(panels[index], "b")).toBe(pointX(panels[0], "b"));
+    }
   });
 
   test("selects a point without editing and shows only that record's values", () => {
     const entries = [datedEntry("full", "2026-07-01"), { id: "partial", date: "2026-08-01", time: "12:30", weight: 6.2 }];
     const harness = createHarness(entries);
-    const readings = () => harness.markup().match(/class="growth-inline-readings">([\s\S]*?)<\/div>\s*<\/div>/)[1];
-    expect(readings()).toContain("6.2");
-    expect((readings().match(/—/g) || [])).toHaveLength(2);
-    expect(readings()).not.toContain("55");
+    const readings = () => [...harness.markup().matchAll(/class="growth-inline-metric-heading">[\s\S]*?<strong>([\s\S]*?)<\/strong>/g)]
+      .map(([, reading]) => reading);
+    expect(readings()).toContain("6.2<small>kg</small>");
+    expect(readings().filter((value) => value === "—")).toHaveLength(2);
+    expect(readings()).not.toContain("55<small>cm</small>");
     harness.click("point", "full"); harness.flushFrame();
     expect(harness.dialogCalls).toEqual([]);
     expect(harness.markup()).toContain("2026.07.01 · 08:00");
-    expect(readings()).toContain("55");
+    expect(readings()).toContain("55<small>cm</small>");
     expect(harness.markup()).toMatch(/data-growth-inline-entry="full">기록 수정/);
     expect(harness.focusCalls()).toBe(1);
     harness.click("entry", "full");
@@ -297,19 +301,16 @@ describe("inline growth measurement history", () => {
     expect(script).not.toContain('data-growth-inline-action="edit"');
     expect(polish).toContain('#growthDialog[data-simple-category="성장"] [data-growth-fields="성장"]');
     expect(config).toContain('{ name: "growth-edit-sheet-polish", version: "20260722-measurement-focus-v2", script: false }');
-    expect(config).toContain('{ name: "growth-inline-chart", version: "20261206-collapsed-measurements-v1" }');
+    expect(config).toContain('{ name: "growth-inline-chart", version: "20261207-stacked-growth-v1" }');
     expect(config).toContain('{ name: "growth-inline-visual-polish", version: "20260722-header-meta-v2", script: false }');
     expect(config).toContain('{ name: "growth-inline-approved-polish", version: "20260722-legend-stack-v1", script: false }');
   });
 
-  test("aligns the latest date and add action on one header row", () => {
+  test("places the add action beside the heading and groups selected date with edit action", () => {
     const harness = createHarness([entry("latest", 18)]);
-    expect(harness.markup()).toMatch(/class="growth-inline-meta"[\s\S]*?<time[^>]*>[^<]+<\/time>[\s\S]*?class="growth-inline-actions"/);
-    expect(css).toMatch(/\.growth-inline-meta\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*space-between;/s);
-    expect(css).toMatch(/\.growth-inline-actions\s*\{[^}]*width:\s*auto;/s);
-    expect(visual).toContain(".growth-inline-meta time");
-    expect(visual).not.toContain(".growth-inline-title time");
-    expect(visual).toMatch(/@media \(max-width: 620px\)[\s\S]*?\.growth-inline-actions\s*\{[^}]*width:\s*auto;/s);
+    expect(harness.markup()).toMatch(/class="growth-inline-header">[\s\S]*?<h3>[\s\S]*?기록 추가[\s\S]*?class="growth-inline-inspector-heading"[^>]*>\s*<time[^>]*>[^<]+<\/time>\s*<button[^>]*>기록 수정/);
+    expect(css).toMatch(/\.growth-inline-card--charts \.growth-inline-header\s*\{[^}]*display:\s*flex;/s);
+    expect(css).toMatch(/\.growth-inline-charts\s*\{[^}]*display:\s*grid;[^}]*gap:/s);
   });
 });
 
