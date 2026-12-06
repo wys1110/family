@@ -93,6 +93,7 @@ function createHarness(entries, initialBaby = { id: "baby-1", name: "아기", bi
       .map((match) => match[1]),
     markup: () => markup,
     triggerMutation: () => mutationCallback(),
+    toggleHistory: (open) => listeners.toggle({ target: { matches: (selector) => selector === ".growth-inline-history", open } }),
   };
 }
 
@@ -102,6 +103,20 @@ const markers = (markup) => [...markup.matchAll(/<g class="growth-inline-milesto
 const pointX = (markup, id) => Number(markup.match(new RegExp(`<g class="growth-inline-point[^>]*data-growth-chart-entry="${id}"[^>]*>[\\s\\S]*?<circle cx="([^"]+)"`))?.[1]);
 
 describe("inline growth measurement history", () => {
+  test("keeps the chart visible and both record lists collapsed initially", () => {
+    const harness = createHarness([entry("e1", 1), entry("e2", 2)]);
+    expect(harness.markup()).toMatch(/class="growth-inline-svg"[\s\S]*<details class="growth-inline-history growth-list-disclosure" aria-labelledby="growthInlineHistoryTitle">/);
+    expect(index).toContain('<details class="growth-section growth-list-disclosure" aria-labelledby="growthTitle">');
+    harness.toggleHistory(true);
+    harness.click("point", "e1");
+    harness.flushFrame();
+    expect(harness.markup()).toContain('aria-labelledby="growthInlineHistoryTitle" open>');
+    harness.toggleHistory(false);
+    harness.click("point", "e2");
+    harness.flushFrame();
+    expect(harness.markup()).toContain('aria-labelledby="growthInlineHistoryTitle">');
+  });
+
   test("places measurements and visible milestones on an elapsed-date scale", () => {
     const harness = createHarness([
       datedEntry("early", "2025-03-30"),
@@ -282,7 +297,7 @@ describe("inline growth measurement history", () => {
     expect(script).not.toContain('data-growth-inline-action="edit"');
     expect(polish).toContain('#growthDialog[data-simple-category="성장"] [data-growth-fields="성장"]');
     expect(config).toContain('{ name: "growth-edit-sheet-polish", version: "20260722-measurement-focus-v2", script: false }');
-    expect(config).toContain('{ name: "growth-inline-chart", version: "20261018-direct-action-icons-v1" }');
+    expect(config).toContain('{ name: "growth-inline-chart", version: "20261206-collapsed-measurements-v1" }');
     expect(config).toContain('{ name: "growth-inline-visual-polish", version: "20260722-header-meta-v2", script: false }');
     expect(config).toContain('{ name: "growth-inline-approved-polish", version: "20260722-legend-stack-v1", script: false }');
   });

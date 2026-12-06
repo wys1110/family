@@ -14,6 +14,39 @@ test("원형 시계 아래 시간별 기록을 수정 가능한 버튼으로 렌
   expect(script).not.toContain('<article class="care-time-row ${type}">');
 });
 
+test("시간별 기록을 기본으로 접고, 같은 화면을 다시 그릴 때 펼친 상태를 유지한다", () => {
+  let disclosure;
+  const content = {
+    querySelector: () => disclosure,
+    appendChild: (node) => { disclosure = node; },
+  };
+  const context = vm.createContext({
+    renderDailyCareClock: () => { disclosure = undefined; },
+    renderGrowth() {},
+    document: {
+      querySelector: () => content,
+      createElement: (tagName) => ({ tagName }),
+    },
+    carePatternDate: "2026-12-06",
+    growthCareType: () => "formula",
+    carePatternCategories: new Set(["formula"]),
+    careRecordEmoji: () => "🍼",
+    escapeHtml: (value) => value,
+  });
+  const entries = [{ id: "demo-entry", date: "2026-12-06", time: "08:30", feedingMl: 100 }];
+  vm.runInContext(script, context);
+
+  context.renderDailyCareClock(entries);
+  expect(disclosure).toMatchObject({ tagName: "details", open: false });
+  expect(disclosure.innerHTML).toContain('<summary class="care-time-list-heading">');
+  expect(disclosure.innerHTML).toContain('data-care-entry-id="demo-entry"');
+
+  disclosure.open = true;
+  context.renderDailyCareClock(entries);
+  expect(disclosure.open).toBe(true);
+  expect(disclosure.innerHTML).toContain("08:30");
+});
+
 test("시간별 기록 버튼은 모바일 터치와 키보드 포커스 피드백을 제공한다", () => {
   expect(style).toContain("width:100%");
   expect(style).toContain("touch-action:manipulation");

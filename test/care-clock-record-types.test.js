@@ -110,11 +110,15 @@ function clockContext(categories) {
 }
 
 function timeList(categories, records = entries) {
-  const content = { innerHTML: "clock", appended: [], appendChild(element) { this.appended.push(element); } };
+  const content = {
+    innerHTML: "clock", appended: [],
+    querySelector: () => null,
+    appendChild(element) { this.appended.push(element); },
+  };
   const context = {
     carePatternDate: "2000-01-01", carePatternCategories: new Set(categories), growthCareType: null,
     renderDailyCareClock() { content.innerHTML = "clock"; }, renderGrowth() {}, formatDuration: (minutes) => `${minutes}분`, escapeHtml,
-    document: { querySelector: () => content, createElement: () => ({ setAttribute() {} }) },
+    document: { querySelector: () => content, createElement: () => ({}) },
   };
   vm.createContext(context);
   vm.runInContext(`${medicationReader}\n${recordEmoji}\n${typeOf}\ngrowthCareType = typeOf;\n${emphasis}`, context);

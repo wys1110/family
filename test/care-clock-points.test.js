@@ -52,6 +52,23 @@ ${emojiHelper}`, context);
   }
 });
 
+test("crowded midnight and midday records leave room for the moon and sun", () => {
+  const context = {};
+  vm.createContext(context);
+  vm.runInContext(`${pointHelper}\n${emojiHelper}`, context);
+  const records = Array.from({ length: 56 }, (_, index) => ({
+    start: ((index < 28 ? 0 : 720) + (index % 28) - 14 + 1440) % 1440,
+  }));
+  const periods = vm.runInContext("careClockPeriods", context);
+  const groups = context.careClockEmojiLayout(records);
+  expect(groups.flatMap(({ records }) => records)).toHaveLength(records.length);
+  for (const { point } of groups) {
+    for (const { x, y } of periods) {
+      expect(Math.hypot(point.x - x, point.y - y)).toBeGreaterThanOrEqual(25);
+    }
+  }
+});
+
 test("split care clock renders categorized markers and duration ranges at the right times", () => {
   const elements = {
     "#carePatternDateLabel": {},
@@ -110,6 +127,8 @@ test("split care clock renders categorized markers and duration ranges at the ri
   expect(center).toMatch(/\bhidden\b/);
   expect(center).not.toContain("data-care-entry-id");
   expect(html).not.toMatch(/care-band-(caption|total|unit)/);
+  expect(html).toMatch(/class="care-band-period moon"[^>]+y="86"[^>]+aria-hidden="true"/);
+  expect(html).toMatch(/class="care-band-period sun"[^>]+y="252"[^>]+aria-hidden="true"/);
   expect(html).toContain("<strong>120<small>mL</small></strong>");
   for (const symbol of ["🍼", "🧷", "🩺", "🤱"]) expect(html).toContain(`aria-hidden="true">${symbol}</text>`);
   expect(html).toContain('aria-label="18:00 건강"');

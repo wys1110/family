@@ -15,11 +15,36 @@
 }
 
 .care-time-list-heading {
-  display:flex;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto 12px;
+  gap:8px;
   align-items:center;
-  justify-content:space-between;
-  margin-bottom:5px;
+  min-height:44px;
   padding:0 2px;
+  list-style:none;
+  cursor:pointer;
+  touch-action:manipulation;
+}
+
+.care-time-list-heading::-webkit-details-marker { display:none; }
+
+.care-time-list-heading::after {
+  content:"";
+  justify-self:center;
+  width:7px;
+  height:7px;
+  border-right:1.5px solid currentColor;
+  border-bottom:1.5px solid currentColor;
+  color:var(--secondary);
+  transform:rotate(45deg);
+}
+
+.care-time-list[open] > .care-time-list-heading::after { transform:rotate(225deg); }
+
+.care-time-list-heading:focus-visible {
+  outline:2px solid var(--blue);
+  outline-offset:2px;
+  border-radius:8px;
 }
 
 .care-time-list-heading strong {
@@ -36,6 +61,7 @@
 .care-time-list-items {
   display:grid;
   gap:4px;
+  margin-top:5px;
 }
 
 .care-time-row {

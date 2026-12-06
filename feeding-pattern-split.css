@@ -62,6 +62,9 @@
 #growthView .care-band-range { fill: var(--band-color); fill-opacity: .88; stroke: var(--band-surface); stroke-width: 1; stroke-opacity: .9; }
 #growthView .care-band-tick { stroke: var(--band-muted); stroke-opacity: .5; stroke-width: 1; }
 #growthView .care-band-hour { fill: var(--band-muted); font-size: 12px; font-weight: 500; }
+#growthView .care-band-period { fill: none; stroke: var(--band-formula); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+#growthView .care-band-period-background { fill: var(--band-surface); stroke: none; }
+#growthView .care-band-period-fill { fill: var(--band-formula); fill-opacity: .16; }
 #growthView .care-band-marker { cursor: pointer; }
 #growthView .care-band-marker:focus-visible { outline: none; }
 #growthView .care-band-record-background { fill: var(--band-surface); stroke: transparent; stroke-width: 2; }

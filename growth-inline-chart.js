@@ -14,6 +14,7 @@
   let rendering = false;
   let lastSignature = "";
   let historyExpanded = false;
+  let historyOpen = false;
   let selectedEntryId = "";
   let pointFocusPending = "";
   let historyToggleFocusPending = false;
@@ -91,11 +92,11 @@
       ? `<button type="button" class="growth-inline-history-toggle" data-growth-inline-history-toggle aria-expanded="${historyExpanded}">${historyExpanded ? "최근 기록만 보기" : `전체 기록 보기 (${ordered.length})`}</button>`
       : "";
     return `
-      <section class="growth-inline-history" aria-labelledby="growthInlineHistoryTitle">
-        <header><div><h4 id="growthInlineHistoryTitle">측정 기록</h4><p>최근 기록부터 확인하고 수정할 수 있어요.</p></div><span>${ordered.length}개</span></header>
+      <details class="growth-inline-history growth-list-disclosure" aria-labelledby="growthInlineHistoryTitle"${historyOpen ? " open" : ""}>
+        <summary><strong id="growthInlineHistoryTitle">측정 기록</strong><span>${ordered.length}개</span></summary>
         <div class="growth-inline-history-list">${rows}</div>
         <div class="growth-inline-history-footer">${toggle}<button type="button" data-growth-inline-action="add"><span class="growth-inline-action-icon" aria-hidden="true">🌱</span>새 측정 기록</button></div>
-      </section>`;
+      </details>`;
   };
 
   const smoothPath = (points) => {
@@ -322,6 +323,10 @@
     const entry = measurementEntries().find((item) => String(item.id) === String(entryId));
     if (entry && typeof openGrowthDialog === "function") openGrowthDialog(entry);
   };
+
+  insightRow.addEventListener("toggle", (event) => {
+    if (event.target.matches(".growth-inline-history")) historyOpen = event.target.open;
+  }, true);
 
   insightRow.addEventListener("click", (event) => {
     const chartPoint = event.target.closest("[data-growth-chart-entry]");

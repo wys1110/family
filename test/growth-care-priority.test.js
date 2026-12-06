@@ -9,7 +9,7 @@ describe('growth care priority', () => {
     const pattern = index.indexOf('<section class="care-pattern-section"');
     expect(pattern).toBeGreaterThan(-1);
     expect(pattern).toBeLessThan(index.indexOf('<section class="recent-photo-section recent-photo-featured"'));
-    expect(pattern).toBeLessThan(index.indexOf('<section class="growth-section"'));
+    expect(pattern).toBeLessThan(index.indexOf('<details class="growth-section growth-list-disclosure"'));
   });
 
   test('keeps the care summary open without a collapse control', () => {

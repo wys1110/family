@@ -144,7 +144,7 @@
   gap: 14px;
 }
 
-#quickLogDialog .recent-medicines > span {
+#quickLogDialog .medicine-choices > span {
   display: block;
   margin-bottom: 6px;
   color: var(--label);
@@ -152,14 +152,14 @@
   font-weight: 650;
 }
 
-#quickLogDialog .recent-medicines > div {
+#quickLogDialog .medicine-choices > div {
   display: flex;
   gap: 6px;
   overflow-x: auto;
   padding: 2px;
 }
 
-#quickLogDialog .recent-medicines button {
+#quickLogDialog .medicine-choices button {
   flex: 0 0 auto;
   max-width: 100%;
   min-height: 44px;
@@ -172,7 +172,7 @@
   font-size: 14px;
 }
 
-#quickLogDialog .recent-medicines button[aria-pressed="true"] {
+#quickLogDialog .medicine-choices button[aria-pressed="true"] {
   border-color: var(--nova-accent, var(--blue));
   color: var(--nova-accent, var(--blue));
 }
@@ -217,7 +217,7 @@
   opacity: .48;
 }
 
-@media (min-width: 480px) {
+@media (min-width: 375px) {
   #quickLogDialog .feeding-entry-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
