@@ -15,6 +15,38 @@ function careClockRecordName(record) {
   return record.label;
 }
 
+function careClockRecordDetail({ entry, type, emoji }) {
+  const positive = (value) => Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : 0;
+  const volume = positive(entry.feedingMl);
+  if (type === "solid") {
+    // Quick records store cc in a structured note. Older notes can instead contain a measured weight.
+    const portion = String(entry.note || "").trim().match(/^[^\d\r\n]{0,80}?(\d+(?:\.\d+)?)\s*(cc|mL|g)$/i);
+    if (portion && positive(portion[1])) {
+      const unit = portion[2].toLowerCase();
+      if (unit === "g" || !volume || Number(portion[1]) === volume) {
+        return `${portion[1]}${unit === "ml" ? "mL" : unit}`;
+      }
+    }
+  }
+  if (["formula", "pumped", "solid"].includes(type)) return volume ? `${volume.toLocaleString("ko-KR")}mL` : "";
+  if (type === "breast") {
+    const side = ["왼쪽", "오른쪽", "양쪽"].includes(entry.feedingSide) ? entry.feedingSide : "";
+    const minutes = positive(entry.feedingMinutes);
+    return [side, minutes ? formatDuration(minutes) : ""].filter(Boolean).join(" ");
+  }
+  if (emoji === "💊") {
+    const title = String(entry.title || "");
+    const note = String(entry.note || "").trim();
+    const legacy = title === "약 복용 기록" ? note.match(/^([^\r\n·]+) · ([^\r\n·]+)$/) : null;
+    const name = note.match(/^약 이름:[ \t]*(.+)$/m)?.[1]
+      || (title.startsWith("약 복용 · ") ? title.slice("약 복용 · ".length) : legacy?.[1]);
+    const dose = note.match(/^먹인 양:[ \t]*(.+)$/m)?.[1] || legacy?.[2];
+    return [name?.trim(), dose?.trim()].filter(Boolean).join(" · ");
+  }
+  const temperature = type === "health" ? positive(entry.temperature) : 0;
+  return temperature ? `${temperature}°C` : "";
+}
+
 function careClockEmojiLayout(records) {
   const groups = [];
   const seenStarts = new Set();
@@ -75,7 +107,7 @@ function bindCareClockSelection(content, groups) {
     active.setAttribute("aria-pressed", "true");
     const record = records[index];
     const position = records.length > 1 ? ` · ${index + 1}/${records.length}` : "";
-    output.textContent = `${record.entry.time} ${careClockRecordName(record)}${position}`;
+    output.textContent = [`${record.entry.time} ${careClockRecordName(record)}${position}`, careClockRecordDetail(record)].filter(Boolean).join("\n");
   }
 
   dial.addEventListener("click", select);
@@ -233,25 +265,23 @@ function careDurationSector(start, duration) {
     const feedingMetric = (type, label, value, unit) => `<article class="${type}"><span><i aria-hidden="true"></i>${label}</span><strong>${value}<small>${unit}</small></strong></article>`;
     const otherMetric = (type, label, value) => `<span class="${type}"><i aria-hidden="true"></i>${label} ${value}</span>`;
     const total = ml(formulaMl);
-    const totalSize = total.length > 6 ? 27 : total.length > 4 ? 34 : 42;
     const currentTimeMarker = carePatternDate === today ? careCurrentTimeMarker(new Date()) : "";
     const content = document.querySelector("#carePatternContent");
     content.innerHTML = `
       <section class="care-band-card" aria-label="${dayLabel} 수유 합계">
         <header class="care-band-heading"><strong>${dayLabel} 수유 합계</strong><span>${date.getMonth() + 1}월 ${date.getDate()}일</span></header>
         <div class="care-clock-wrap">
-          <svg class="care-clock care-band-dial" viewBox="10 10 340 340" role="group" aria-label="${date.getMonth() + 1}월 ${date.getDate()}일 24시간 돌봄 패턴, 총 수유량 ${total}밀리리터, 분유 ${ml(formulaMl)}밀리리터, 유축 ${ml(pumpedMl)}밀리리터, 직수 ${breastMinutes}분, 수면 ${sleepTotal}분, 이유식 ${count("solid")}회, 기저귀 ${count("diaper")}회, 건강 ${count("health")}회. 00시는 위, 06시는 오른쪽, 12시는 아래, 18시는 왼쪽. 이모지를 누르면 시각과 기록 종류를 읽을 수 있어요. 채운 구간은 시간 범위.">
+          <svg class="care-clock care-band-dial" viewBox="10 10 340 340" role="group" aria-label="${date.getMonth() + 1}월 ${date.getDate()}일 24시간 돌봄 패턴, 분유 ${total}밀리리터, 유축 ${ml(pumpedMl)}밀리리터, 직수 ${breastMinutes}분, 수면 ${sleepTotal}분, 이유식 ${count("solid")}회, 기저귀 ${count("diaper")}회, 건강 ${count("health")}회. 00시는 위, 06시는 오른쪽, 12시는 아래, 18시는 왼쪽. 이모지를 누르면 시각과 기록 내용을 읽을 수 있어요. 채운 구간은 시간 범위.">
             <defs><linearGradient id="careClockDayNight" x1="0" y1="0" x2="0" y2="1"><stop class="care-band-night-color"></stop><stop class="care-band-transition-color" offset=".5"></stop><stop class="care-band-day-color" offset="1"></stop></linearGradient></defs>
             <circle class="care-band-track" cx="180" cy="180" r="108.5"></circle>
             ${records.map((record) => record.range).join("")}${ticks}${currentTimeMarker}${markers.join("")}
             <text class="care-band-hour" x="180" y="24" text-anchor="middle">00</text><text class="care-band-hour" x="340" y="184" text-anchor="middle">06</text><text class="care-band-hour" x="180" y="344" text-anchor="middle">12</text><text class="care-band-hour" x="20" y="184" text-anchor="middle">18</text>
-            <text class="care-band-caption" x="180" y="159" text-anchor="middle">분유 수유량</text><text class="care-band-total" x="180" y="196" text-anchor="middle" style="font-size:${totalSize}px">${total}<tspan class="care-band-unit" dx="4">mL</tspan></text>
           </svg>
           <output class="care-band-selection" aria-live="polite"></output>
         </div>
         <div class="care-band-feeding">${feedingMetric("formula", "분유", ml(formulaMl), "mL")}${feedingMetric("pumped", "유축", ml(pumpedMl), "mL")}${feedingMetric("breast", "직수", Math.round(breastMinutes).toLocaleString("ko-KR"), "분")}</div>
         <div class="care-band-other">${otherMetric("sleep", "수면", formatDuration(sleepTotal))}${otherMetric("diaper", "기저귀", `${count("diaper")}회`)}${otherMetric("solid", "이유식", `${count("solid")}회`)}${count("health") ? otherMetric("health", "건강", `${count("health")}회`) : ""}</div>
-        <p class="care-band-guide">${clockItems.length ? "이모지를 누르면 기록 시각을 볼 수 있어요." : "이 날짜에는 시간 기록이 없어요."}</p>
+        <p class="care-band-guide">${clockItems.length ? "이모지를 누르면 가운데에 기록이 표시돼요." : "이 날짜에는 시간 기록이 없어요."}</p>
       </section>`;
     bindCareClockSelection(content, groups);
   };

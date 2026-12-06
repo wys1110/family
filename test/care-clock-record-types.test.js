@@ -139,7 +139,7 @@ test("daily clock and editable time list share all care record types and categor
   for (const symbol of ["🍼", "🥛", "🥣", "🩺"]) expect(html).toContain(`aria-hidden="true">${symbol}</text>`);
   expect(html).not.toContain('class="care-band-range pumped"');
   expect(html).toContain('aria-label="선택한 날 수유 합계"');
-  expect(html).toContain("총 수유량 120밀리리터");
+  expect(html).toContain("분유 120밀리리터");
   expect(html).not.toContain("숨김");
   expect(html).not.toContain("다른 날짜");
 
@@ -160,7 +160,7 @@ test("daily clock and editable time list share all care record types and categor
   clock.context.renderDailyCareClock(entries);
   expect(clock.content.innerHTML).not.toContain('class="care-band-marker pumped"');
   expect(clock.content.innerHTML).toContain('class="care-band-marker breast"');
-  expect(clock.content.innerHTML).toContain("총 수유량 120밀리리터");
+  expect(clock.content.innerHTML).toContain("분유 120밀리리터");
   expect(clock.content.innerHTML).toContain("유축 90밀리리터");
   clock.context.carePatternCategories.delete("breast");
   clock.context.renderDailyCareClock(entries);
@@ -267,7 +267,7 @@ function expectClearClock(html, markers) {
   }
 }
 
-test("a solitary emoji reveals its time and kind when activated and clears when pressed again", () => {
+test("a solitary emoji reveals its time, kind, and recorded amount before clearing", () => {
   const clock = clockContext(["formula", "diaper"]);
   clock.context.renderDailyCareClock([{ ...entries[0], time: "02:10" }]);
   const html = clock.content.innerHTML;
@@ -275,14 +275,33 @@ test("a solitary emoji reveals its time and kind when activated and clears when 
   expect(markers).toEqual([expect.objectContaining({ start: 130, time: "02:10", emoji: "🍼", count: 1 })]);
   expectClearClock(html, markers);
   expect(clock.selection.textContent).toBe("");
-  expect(clock.press(0, "Enter")).toBe("02:10 분유");
+  expect(clock.press(0, "Enter")).toBe("02:10 분유\n120mL");
   expect(clock.markerNodes[0].getAttribute("aria-pressed")).toBe("true");
   expect(clock.press(0, " ")).toBe("");
   expect(clock.markerNodes[0].getAttribute("aria-pressed")).toBe("false");
-  expect(clock.press(0)).toBe("02:10 분유");
+  expect(clock.press(0)).toBe("02:10 분유\n120mL");
   clock.context.renderDailyCareClock([{ ...entries[5], time: "04:10", diaperKind: "대변" }]);
   expect(clock.selection.textContent).toBe("");
   expect(clock.press(0)).toBe("04:10 대변");
+});
+
+test("selected records show saved quantities in their units, with no guessed amount", () => {
+  for (const [entry, result] of [
+    [entries[1], "03:00 유축모유\n90mL"],
+    [entries[2], "06:00 직수\n왼쪽 18분"],
+    [{ ...entries[3], note: "미음 · 60cc" }, "09:00 이유식\n60cc"],
+    [{ ...entries[3], note: "미음 · 50cc" }, "09:00 이유식\n60mL"],
+    [{ ...entries[3], feedingMl: null, note: "쌀미음 30g" }, "09:00 이유식\n30g"],
+    [{ ...entries[3], feedingMl: null, note: "먹은 양 기억 안 남" }, "09:00 이유식"],
+    [entries[6], "18:00 건강\n37.4°C"],
+    [{ ...entries[6], title: "약 복용 · 검수약", note: "약 이름: 검수약\n먹인 양: 2 mL\n기타 합성 메모" }, "18:00 약\n검수약 · 2 mL"],
+    [{ ...entries[6], title: "약 복용 기록", note: "이전 검수약 · 반 포" }, "18:00 약\n이전 검수약 · 반 포"],
+  ]) {
+    const clock = clockContext(["pumped", "breast", "solid", "health"]);
+    clock.context.renderDailyCareClock([entry]);
+    expect(clock.selection.textContent).toBe("");
+    expect(clock.press(0)).toBe(result);
+  }
 });
 
 test("five simultaneous records and a nearby different time each have an emoji inside the band", () => {
@@ -306,11 +325,11 @@ test("five simultaneous records and a nearby different time each have an emoji i
     expect(pairs(545)).toEqual([["09:05", "💩"]]);
     expect(markers.every((marker) => marker.count === 1)).toBe(true);
     expect(clock.press(markers.findIndex(({ start }) => start === 545))).toBe("09:05 대변");
-    expect(clock.press(markers.findIndex(({ emoji }) => emoji === "💊"))).toBe("09:00 약");
+    expect(clock.press(markers.findIndex(({ emoji }) => emoji === "💊"))).toBe("09:00 약\n검수약");
     expectClearClock(html, markers);
     expect(html).not.toContain("개별 복용 메모");
     expect(html).toContain('class="care-band-range sleep" data-start="720" data-duration="90"');
-    expect(html).toContain("총 수유량 120밀리리터");
+    expect(html).toContain("분유 120밀리리터");
   }
 });
 

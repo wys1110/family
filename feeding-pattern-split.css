@@ -61,9 +61,7 @@
 #growthView .care-band-card .health { --band-color: var(--band-health); }
 #growthView .care-band-range { fill: var(--band-color); fill-opacity: .88; stroke: var(--band-surface); stroke-width: 1; stroke-opacity: .9; }
 #growthView .care-band-tick { stroke: var(--band-muted); stroke-opacity: .5; stroke-width: 1; }
-#growthView .care-band-hour, #growthView .care-band-caption { fill: var(--band-muted); font-size: 12px; font-weight: 500; }
-#growthView .care-band-total { fill: var(--band-ink); font-weight: 650; letter-spacing: -.025em; }
-#growthView .care-band-unit { fill: var(--band-muted); font-size: 15px; font-weight: 450; letter-spacing: 0; }
+#growthView .care-band-hour { fill: var(--band-muted); font-size: 12px; font-weight: 500; }
 #growthView .care-band-marker { cursor: pointer; }
 #growthView .care-band-marker:focus-visible { outline: none; }
 #growthView .care-band-record-background { fill: var(--band-surface); stroke: transparent; stroke-width: 2; }
@@ -78,15 +76,21 @@
 }
 #growthView .care-band-selection {
   position: absolute;
-  top: 58.5%;
+  top: 50%;
   left: 50%;
-  transform: translateX(-50%);
-  width: 42%;
+  transform: translate(-50%, -50%);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  width: 33%;
   color: var(--band-ink);
   text-align: center;
-  font-size: clamp(10px, 3vw, 12px);
+  font-size: clamp(11px, 3.4vw, 14px);
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.35;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
   pointer-events: none;
 }
 #growthView .care-band-current-time { pointer-events: none; }

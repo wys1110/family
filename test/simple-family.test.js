@@ -50,6 +50,7 @@ function fixture() {
   const profile=add(journal,'section','baby-profile-card');profile.dataset.wallpaperSurface='growth';const wallpaper=add(profile,'div','wallpaper-actions');const remove=add(wallpaper,'button');remove.dataset.wallpaperRemove='growth';
   const timer=add(journal,'section','','careTimerCard'),running=add(timer,'div','','careTimerRunning');running.hidden=true;
   const block=add(timer,'div','care-quick-block');const sources={};
+  const actionGroup=add(timer,'div','compact-primary-actions');add(actionGroup,'button','','addEventButton');
   for(const [name,attr,value]of [['sleep','compactSleep',''],['feed','growthQuick','수유·이유식'],['diaper','growthQuick','기저귀']]){const b=add(block,'button');b.dataset[attr]=value;b.textContent=name==='sleep'?'수면 시작':name;b.addEventListener('click',vi.fn());sources[name]=b;}
   add(journal,'section','compact-today');add(journal,'section','growth-section');add(journal,'div','','growthRecordFilters');add(journal,'section','care-pattern-section');add(journal,'section','integrated-care-summary');add(journal,'section','','growthInsightRow');
   const state={activeView:'calendar',activeBabyId:'synthetic',babies:[{id:'synthetic'}]},events={},observers=[];
@@ -113,7 +114,12 @@ test('the bottom Today button reveals the calendar when the to-do list is select
   expect(calendarPanel.hidden).toBe(false);
 });
 test('quick records reuse sources and follow pending and family context states',()=>{
-  const f=fixture(),quick=f.document.querySelector('[data-quick="sleep"]');quick.click();expect(f.sources.sleep.listeners.click[0]).toHaveBeenCalledOnce();
+  const f=fixture(),quick=f.document.querySelector('[data-quick="sleep"]');
+  const timer=f.document.querySelector('#careTimerCard');
+  expect(timer.querySelector('.care-quick-block').hidden).toBe(true);
+  expect(timer.querySelector('.compact-primary-actions').hidden).toBe(true);
+  expect(timer.querySelector('.simple-record-tools')).toBeNull();
+  quick.click();expect(f.sources.sleep.listeners.click[0]).toHaveBeenCalledOnce();
   f.sources.sleep.disabled=true;f.sources.sleep.textContent='수면 끝';f.observers.find(o=>o.target.id==='careTimerCard').fn();expect(quick.disabled).toBe(true);expect(quick.textContent).toBe('수면 끝');quick.click();expect(f.sources.sleep.listeners.click[0]).toHaveBeenCalledOnce();
   f.state.babies=[];f.events.familycontextchange();expect(f.document.querySelector('.simple-quick').hidden).toBe(true);
 });

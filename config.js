@@ -111,8 +111,8 @@ window.FAMILY_CONFIG = {
     { name: "lullaby", version: "20261126-lullaby-playback-v2", style: false },
     { name: "english-stories", version: "20261130-painted-sock-v1" },
     { name: "photo-viewer-navigation", version: "20260716-swipe-buttons" },
-    { name: "feeding-pattern-split", version: "20261206-clock-wide-band-v1" },
-    { name: "care-time-emphasis", version: "20261012-hourly-record-emojis-v1" },
+    { name: "feeding-pattern-split", version: "20261206-compact-growth-details-v1" },
+    { name: "care-time-emphasis", version: "20261206-compact-growth-details-v1" },
     { name: "care-ring-timeline", version: "20261206-care-day-mode-switch-v1" },
     { name: "care-date-nav-position", version: "20260718-above-timeline-v1", style: false },
     { name: "care-pattern-view-mode", version: "20260717-day-mode-v2", script: false },
@@ -199,7 +199,7 @@ window.FAMILY_CONFIG = {
     { name: "family-sleep", version: "20261112-record-isolation-v1", style: false },
     { name: "live-sleep-pattern", version: "20261106-live-sleep-v1", style: false },
     { name: "growth-swipe-delete", version: "20261031-all-record-lists-v2" },
-    { name: "nova-family", version: "20261206-diaper-choice-v1" },
+    { name: "nova-family", version: "20261206-compact-growth-details-v1" },
     { name: "travel-sharing", version: "20261129-travel-comments-v1", style: false },
     { name: "travel-data", version: "20261129-upcoming-plans-v1", style: false },
     { name: "travel-comments", version: "20261129-travel-comments-v1", style: false },
@@ -208,7 +208,7 @@ window.FAMILY_CONFIG = {
     { name: "parenting-history", version: "20261117-account-isolation-v1", style: false },
     { name: "parenting-assistant", version: "20261117-account-isolation-v1" },
     { name: "travel", version: "20261129-upcoming-plans-v1" },
-    { name: "simple-family", version: "20261206-growth-chart-visible-v1" },
+    { name: "simple-family", version: "20261206-compact-growth-details-v1" },
   ];
 
   const deferredGroups = {
