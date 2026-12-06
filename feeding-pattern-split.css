@@ -77,6 +77,31 @@
   font-size: 18px;
   pointer-events: none;
 }
+#growthView .care-band-hint {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: 36%;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  color: var(--band-muted);
+  text-align: center;
+  line-height: 1.28;
+  pointer-events: none;
+}
+#growthView .care-band-selection:not([hidden]) + .care-band-hint { display: none; }
+#growthView .care-band-hint svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#growthView .care-band-hint span { font-size: clamp(12px, 3.5vw, 14px); font-weight: 600; }
+#growthView .care-band-hint strong { color: var(--band-ink); font-weight: 720; }
 #growthView .care-band-selection {
   position: absolute;
   top: 50%;
