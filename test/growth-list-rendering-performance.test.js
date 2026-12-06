@@ -16,7 +16,7 @@ function harness() {
   const state = { activeView: 'growth', activeBabyId: 'baby', growthFilter: 'all', growthCategory: '', growthFrom: '', growthTo: '', growthEntries: Array.from({ length: 250 }, (_, i) => ({ id: String(i), babyId: 'baby', date: '2026-10-13', time: `${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}`, category: i % 2 ? '수면' : '성장', title: `entry${i}` })) };
   const context = { state, $, document: { createElement: element }, window: { scrollY: 42, scrollTo: vi.fn(), addEventListener: (name, fn) => handlers.set(name, fn) }, activeBaby: () => ({ name: '아기' }), activeBabyEntries: () => state.growthEntries.filter(entry => entry.babyId === state.activeBabyId), growthListContext: '', growthListLimit: 100, escapeHtml: String, parseDate: key => new Date(`${key}T12:00:00`), dateKey: () => '2026-10-13', growthEntryMeta: () => '', openGrowthDialog: vi.fn(), renderGrowth: vi.fn(), renderCalendar: vi.fn(), renderAgenda: vi.fn(), renderUpcomingEvents: vi.fn() };
   vm.createContext(context);
-  for (const [name, end] of [['renderGrowthList', 'activeBaby'], ['filterGrowthEntries', 'selectBabyFromEvent']]) {
+  for (const [name, end] of [['renderGrowthList', 'activeBaby'], ['filterGrowthEntries', 'selectBabyFromEvent'], ['readGrowthMedication', 'restoreGrowthPosition']]) {
     const start = source.indexOf(`function ${name}(`);
     expect(start, `${name} must exist`).toBeGreaterThan(-1);
     vm.runInContext(source.slice(start, source.indexOf(`function ${end}(`, start)), context);

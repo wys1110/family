@@ -1,5 +1,5 @@
 function careRecordEmoji(entry, type) {
-  if (type === "health" && (entry.title === "약 복용 기록" || String(entry.title || "").startsWith("약 복용 · "))) return "💊";
+  if (type === "health" && readGrowthMedication(entry)) return "💊";
   return type === "diaper" ? String(entry.diaperKind || "").includes("대변") ? "💩" : String(entry.diaperKind || "").includes("소변") ? "💧" : "🧷"
     : { formula: "🍼", pumped: "🥛", breast: "🤱", solid: "🥣", sleep: "💤", health: "🩺" }[type];
 }
@@ -35,13 +35,8 @@ function careClockRecordDetail({ entry, type, emoji }) {
     return [side, minutes ? formatDuration(minutes) : ""].filter(Boolean).join(" ");
   }
   if (emoji === "💊") {
-    const title = String(entry.title || "");
-    const note = String(entry.note || "").trim();
-    const legacy = title === "약 복용 기록" ? note.match(/^([^\r\n·]+) · ([^\r\n·]+)$/) : null;
-    const name = note.match(/^약 이름:[ \t]*(.+)$/m)?.[1]
-      || (title.startsWith("약 복용 · ") ? title.slice("약 복용 · ".length) : legacy?.[1]);
-    const dose = note.match(/^먹인 양:[ \t]*(.+)$/m)?.[1] || legacy?.[2];
-    return [name?.trim(), dose?.trim()].filter(Boolean).join(" · ");
+    const medication = readGrowthMedication(entry);
+    return [medication?.name, medication?.portion].filter(Boolean).join(" · ");
   }
   const temperature = type === "health" ? positive(entry.temperature) : 0;
   return temperature ? `${temperature}°C` : "";
@@ -83,6 +78,9 @@ function bindCareClockSelection(content, groups) {
   const dial = content.querySelector?.(".care-band-dial");
   if (!dial) return;
   const output = content.querySelector(".care-band-selection");
+  const label = output.querySelector(".care-band-selection-label");
+  const detail = output.querySelector(".care-band-selection-detail");
+  const announcement = content.querySelector(".care-band-selection-announcement");
   let active = null;
   let index = -1;
 
@@ -90,7 +88,12 @@ function bindCareClockSelection(content, groups) {
     active?.setAttribute("aria-pressed", "false");
     active = null;
     index = -1;
-    output.textContent = "";
+    output.hidden = true;
+    delete output.dataset.careEntryId;
+    output.removeAttribute("aria-label");
+    label.textContent = "";
+    detail.textContent = "";
+    announcement.textContent = "";
   }
 
   function select(event) {
@@ -107,7 +110,16 @@ function bindCareClockSelection(content, groups) {
     active.setAttribute("aria-pressed", "true");
     const record = records[index];
     const position = records.length > 1 ? ` · ${index + 1}/${records.length}` : "";
-    output.textContent = [`${record.entry.time} ${careClockRecordName(record)}${position}`, careClockRecordDetail(record)].filter(Boolean).join("\n");
+    label.textContent = `${record.entry.time} ${careClockRecordName(record)}${position}`;
+    detail.textContent = careClockRecordDetail(record);
+    const description = [label.textContent, detail.textContent].filter(Boolean).join(" ");
+    const id = String(record.entry.id ?? "");
+    output.disabled = !id;
+    if (id) output.dataset.careEntryId = id;
+    else delete output.dataset.careEntryId;
+    output.setAttribute("aria-label", id ? `${description} 기록 수정` : description);
+    output.hidden = false;
+    announcement.textContent = description;
   }
 
   dial.addEventListener("click", select);
@@ -271,17 +283,18 @@ function careDurationSector(start, duration) {
       <section class="care-band-card" aria-label="${dayLabel} 수유 합계">
         <header class="care-band-heading"><strong>${dayLabel} 수유 합계</strong><span>${date.getMonth() + 1}월 ${date.getDate()}일</span></header>
         <div class="care-clock-wrap">
-          <svg class="care-clock care-band-dial" viewBox="10 10 340 340" role="group" aria-label="${date.getMonth() + 1}월 ${date.getDate()}일 24시간 돌봄 패턴, 분유 ${total}밀리리터, 유축 ${ml(pumpedMl)}밀리리터, 직수 ${breastMinutes}분, 수면 ${sleepTotal}분, 이유식 ${count("solid")}회, 기저귀 ${count("diaper")}회, 건강 ${count("health")}회. 00시는 위, 06시는 오른쪽, 12시는 아래, 18시는 왼쪽. 이모지를 누르면 시각과 기록 내용을 읽을 수 있어요. 채운 구간은 시간 범위.">
+          <svg class="care-clock care-band-dial" viewBox="10 10 340 340" role="group" aria-label="${date.getMonth() + 1}월 ${date.getDate()}일 24시간 돌봄 패턴, 분유 ${total}밀리리터, 유축 ${ml(pumpedMl)}밀리리터, 직수 ${breastMinutes}분, 수면 ${sleepTotal}분, 이유식 ${count("solid")}회, 기저귀 ${count("diaper")}회, 건강 ${count("health")}회. 00시는 위, 06시는 오른쪽, 12시는 아래, 18시는 왼쪽. 이모지를 누르면 기록 내용을 볼 수 있고, 가운데를 누르면 수정할 수 있어요. 채운 구간은 시간 범위.">
             <defs><linearGradient id="careClockDayNight" x1="0" y1="0" x2="0" y2="1"><stop class="care-band-night-color"></stop><stop class="care-band-transition-color" offset=".5"></stop><stop class="care-band-day-color" offset="1"></stop></linearGradient></defs>
             <circle class="care-band-track" cx="180" cy="180" r="108.5"></circle>
             ${records.map((record) => record.range).join("")}${ticks}${currentTimeMarker}${markers.join("")}
             <text class="care-band-hour" x="180" y="24" text-anchor="middle">00</text><text class="care-band-hour" x="340" y="184" text-anchor="middle">06</text><text class="care-band-hour" x="180" y="344" text-anchor="middle">12</text><text class="care-band-hour" x="20" y="184" text-anchor="middle">18</text>
           </svg>
-          <output class="care-band-selection" aria-live="polite"></output>
+          <button type="button" class="care-band-selection" aria-haspopup="dialog" aria-controls="growthDialog" hidden><span class="care-band-selection-label"></span><span class="care-band-selection-detail"></span></button>
+          <span class="care-band-selection-announcement" role="status"></span>
         </div>
         <div class="care-band-feeding">${feedingMetric("formula", "분유", ml(formulaMl), "mL")}${feedingMetric("pumped", "유축", ml(pumpedMl), "mL")}${feedingMetric("breast", "직수", Math.round(breastMinutes).toLocaleString("ko-KR"), "분")}</div>
         <div class="care-band-other">${otherMetric("sleep", "수면", formatDuration(sleepTotal))}${otherMetric("diaper", "기저귀", `${count("diaper")}회`)}${otherMetric("solid", "이유식", `${count("solid")}회`)}${count("health") ? otherMetric("health", "건강", `${count("health")}회`) : ""}</div>
-        <p class="care-band-guide">${clockItems.length ? "이모지를 누르면 가운데에 기록이 표시돼요." : "이 날짜에는 시간 기록이 없어요."}</p>
+        <p class="care-band-guide">${clockItems.length ? "이모지로 기록을 보고, 가운데를 눌러 수정할 수 있어요." : "이 날짜에는 시간 기록이 없어요."}</p>
       </section>`;
     bindCareClockSelection(content, groups);
   };

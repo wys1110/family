@@ -147,31 +147,13 @@
     if (kind === "medicine") {
       const name = (medicineDraft.name || "").trim();
       const portion = (medicineDraft.portion || "").trim();
-      const shownDose = doseHasNoUnit(portion) ? `${portion} (단위 미입력)` : portion;
-      const title = `약 복용 · ${name}`;
+      const medication = growthMedicationFields(name, portion);
       return [{
         kind, label: name || SOURCES[kind].label,
-        title: name && Array.from(title).length <= 60 ? title : SOURCES[kind].title, feedingType: "",
-        recordNote: [name && `약 이름: ${name}`, shownDose && `먹인 양: ${shownDose}`].filter(Boolean).join("\n"),
+        title: medication.title, feedingType: "", recordNote: medication.note,
       }];
     }
     return [bottlePreset(kind)];
-  }
-  function doseHasNoUnit(dose) {
-    return /^[0-9.,\s/⁄+−–~-]+$/.test(dose.normalize("NFKC"));
-  }
-
-  function recordedMedicineName(entry) {
-    if (entry.category !== "건강·병원") return "";
-    const title = String(entry.title || "");
-    const note = String(entry.note || "").trim();
-    if (title !== SOURCES.medicine.title && !title.startsWith("약 복용 · ")) return "";
-    const firstLine = note.split("\n", 1)[0];
-    if (firstLine.startsWith("약 이름: ")) return firstLine.slice("약 이름: ".length).trim();
-    if (title.startsWith("약 복용 · ")) return title.slice("약 복용 · ".length).trim();
-    // Older quick records stored both fields in the note as “name · portion”.
-    const separator = firstLine.indexOf(" · ");
-    return separator > 0 ? firstLine.slice(0, separator).trim() : "";
   }
 
   function recentMedicineNames() {
@@ -181,7 +163,7 @@
     records.sort((a, b) => stamp(b) - stamp(a));
     const seen = new Set(), names = [];
     for (const entry of records) {
-      const name = recordedMedicineName(entry);
+      const name = readGrowthMedication(entry)?.name || "";
       const key = name.normalize("NFKC").replace(/\s+/g, " ").toLowerCase();
       if (!key || name.length > 100 || seen.has(key)) continue;
       seen.add(key);
@@ -207,7 +189,7 @@
     const button = document.querySelector("#quickPresetGrid .feeding-save-button");
     button.disabled = !name.trim();
     document.querySelector("#medicineSaveHint").textContent = !name.trim() ? "약 이름을 입력하거나 최근 약을 고르세요"
-      : doseHasNoUnit(portion.trim()) ? "단위 미입력으로 저장" : "현재 시간으로 바로 저장";
+      : growthMedicationDoseHasNoUnit(portion.trim()) ? "단위 미입력으로 저장" : "현재 시간으로 바로 저장";
     document.querySelectorAll("[data-recent-medicine]").forEach((item) => {
       item.setAttribute("aria-pressed", String(item.dataset.recentMedicine === name.trim()));
     });

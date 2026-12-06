@@ -10,12 +10,16 @@ const recordEmoji = splitSource.slice(0, splitSource.indexOf("\n\n(() => {"));
 const dailyClock = splitSource.slice(splitSource.indexOf("  renderDailyCareClock = function renderSplitDailyCareClock"), splitSource.indexOf("\n\n  renderWeeklyCarePattern"));
 const app = read("app.js");
 const clockPoint = app.slice(app.indexOf("function clockPoint("), app.indexOf("\n\nfunction renderDailyCareClock"));
+const medicationReader = app.slice(app.indexOf("function readGrowthMedication("), app.indexOf("\n\nfunction restoreGrowthPosition("));
 const emphasis = read("care-time-emphasis.js");
 const intakeSource = read("daily-intake-summary.js");
 const dailyTotals = intakeSource.slice(intakeSource.indexOf("  function feedingKind"), intakeSource.indexOf("\n\n  function metric"));
 const compactSource = read("compact-family.js");
 const summaryStart = compactSource.indexOf("  const renderSummary = () => {");
 const renderSummary = compactSource.slice(summaryStart, compactSource.indexOf("\n  const previousRender", summaryStart));
+const ringSource = read("care-ring-timeline.js");
+const entryEditorStart = ringSource.indexOf("  const openCareEntryEditor = (event) => {");
+const entryEditor = ringSource.slice(entryEditorStart, ringSource.indexOf("\n\n", entryEditorStart));
 const escapeHtml = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 const rowFor = (html, id) => html.match(new RegExp(`<button\\b(?=[^>]*data-care-entry-id="${id}")[\\s\\S]*?<\\/button>`))?.[0] || "";
 const entries = [
@@ -32,7 +36,27 @@ const entries = [
 
 function clockContext(categories) {
   const listeners = new Map();
-  const selection = { textContent: "" };
+  const label = { textContent: "" };
+  const detail = { textContent: "", hidden: true };
+  const announcement = { textContent: "" };
+  const selectionFields = {
+    ".care-band-selection-label": label,
+    ".care-band-selection-detail": detail,
+    ".care-band-selection-announcement": announcement,
+  };
+  const opened = [];
+  const selection = {
+    get textContent() { return [label.textContent, detail.textContent].filter(Boolean).join("\n"); },
+    querySelector: (selector) => selectionFields[selector],
+    setAttribute(attribute, value) { this[attribute] = String(value); },
+    removeAttribute(attribute) {
+      if (attribute === "data-care-entry-id") delete this.dataset.careEntryId;
+      else delete this[attribute];
+    },
+    closest(selector) { return selector === "[data-care-entry-id]" && this.dataset.careEntryId ? this : null; },
+    hidden: true,
+    dataset: {},
+  };
   const markerNodes = [];
   const dial = {
     addEventListener: (event, handler) => listeners.set(event, handler),
@@ -43,11 +67,13 @@ function clockContext(categories) {
       : markerNodes,
   };
   const content = {
-    querySelector: (selector) => ({ ".care-band-dial": dial, ".care-band-selection": selection })[selector],
+    querySelector: (selector) => ({ ".care-band-dial": dial, ".care-band-selection": selection, ...selectionFields })[selector],
     get innerHTML() { return this.markup; },
     set innerHTML(markup) {
       this.markup = markup;
-      selection.textContent = "";
+      selection.hidden = true;
+      delete selection.dataset.careEntryId;
+      label.textContent = detail.textContent = announcement.textContent = "";
       markerNodes.length = 0;
       for (const marker of clockMarkers(markup)) {
         const attributes = new Map([["aria-pressed", "false"], ["data-marker-index", marker.index]]);
@@ -68,15 +94,19 @@ function clockContext(categories) {
     document: { querySelector: (selector) => elements[selector] },
     parseDate: (day) => new Date(`${day}T12:00:00`), dateKey: (date) => date.toISOString().slice(0, 10),
     formatDuration: (minutes) => `${minutes}분`, escapeHtml, activeBaby: () => null,
+    state: { growthEntries: entries }, openGrowthDialog: (entry) => opened.push(entry), toast() {},
   };
   vm.createContext(context);
-  vm.runInContext(`${recordEmoji}\n${typeOf}\ngrowthCareType = typeOf;\n${clockPoint}\n${dailyClock}`, context);
+  vm.runInContext(`${medicationReader}\n${recordEmoji}\n${typeOf}\ngrowthCareType = typeOf;\n${clockPoint}\n${dailyClock}\n${entryEditor}\nthis.editCareEntry = openCareEntryEditor;`, context);
   const press = (position, key) => {
     const event = { target: markerNodes[position], key, preventDefault() {} };
     listeners.get(key === undefined ? "click" : "keydown")(event);
     return selection.textContent;
   };
-  return { context, content, markerNodes, press, selection };
+  const editSelected = () => {
+    if (!selection.hidden && !selection.disabled) context.editCareEntry({ target: selection });
+  };
+  return { context, content, markerNodes, press, selection, opened, editSelected };
 }
 
 function timeList(categories, records = entries) {
@@ -87,7 +117,7 @@ function timeList(categories, records = entries) {
     document: { querySelector: () => content, createElement: () => ({ setAttribute() {} }) },
   };
   vm.createContext(context);
-  vm.runInContext(`${recordEmoji}\n${typeOf}\ngrowthCareType = typeOf;\n${emphasis}`, context);
+  vm.runInContext(`${medicationReader}\n${recordEmoji}\n${typeOf}\ngrowthCareType = typeOf;\n${emphasis}`, context);
   context.renderDailyCareClock(records);
   return content.appended[0].innerHTML;
 }
@@ -275,14 +305,66 @@ test("a solitary emoji reveals its time, kind, and recorded amount before cleari
   expect(markers).toEqual([expect.objectContaining({ start: 130, time: "02:10", emoji: "🍼", count: 1 })]);
   expectClearClock(html, markers);
   expect(clock.selection.textContent).toBe("");
+  expect(clock.selection.hidden).toBe(true);
+  expect(clock.selection.dataset.careEntryId).toBeUndefined();
   expect(clock.press(0, "Enter")).toBe("02:10 분유\n120mL");
   expect(clock.markerNodes[0].getAttribute("aria-pressed")).toBe("true");
+  expect(clock.selection.hidden).toBe(false);
+  expect(clock.selection.dataset.careEntryId).toBe("f");
+  expect(clock.selection["aria-label"]).toContain("기록 수정");
   expect(clock.press(0, " ")).toBe("");
   expect(clock.markerNodes[0].getAttribute("aria-pressed")).toBe("false");
+  expect(clock.selection.hidden).toBe(true);
+  expect(clock.selection.dataset.careEntryId).toBeUndefined();
   expect(clock.press(0)).toBe("02:10 분유\n120mL");
   clock.context.renderDailyCareClock([{ ...entries[5], time: "04:10", diaperKind: "대변" }]);
   expect(clock.selection.textContent).toBe("");
   expect(clock.press(0)).toBe("04:10 대변");
+});
+
+test("the center opens the selected original record, and a day or filter change clears it", () => {
+  const clock = clockContext(["formula", "health"]);
+  const formula = { ...entries[0], time: "09:00" };
+  const health = { ...entries[6], time: "09:00" };
+  const medicine = { ...health, id: "med-legacy", title: "약 복용 기록", note: "급히 남긴 설사약 · 반 포" };
+  const nextDay = { ...formula, id: "next-day", date: "2000-01-02" };
+  const records = [formula, health, medicine, nextDay];
+  clock.context.state.growthEntries = records;
+  clock.context.renderDailyCareClock(records);
+  clock.editSelected();
+  expect(clock.opened).toEqual([]);
+  const markers = clockMarkers(clock.content.innerHTML);
+  clock.press(markers.findIndex(({ emoji }) => emoji === "💊"));
+  expect(clock.selection.textContent).toBe("09:00 약\n급히 남긴 설사약 · 반 포");
+  clock.editSelected();
+  expect(clock.opened).toEqual([medicine]);
+  clock.press(markers.findIndex(({ emoji }) => emoji === "🩺"));
+  expect(clock.selection.dataset.careEntryId).toBe("h<&");
+  clock.editSelected();
+  expect(clock.opened).toEqual([medicine, health]);
+
+  clock.context.carePatternCategories.delete("health");
+  clock.context.renderDailyCareClock(records);
+  expect(clock.selection.hidden).toBe(true);
+  expect(clock.selection.dataset.careEntryId).toBeUndefined();
+  clock.editSelected();
+  expect(clock.opened).toHaveLength(2);
+  clock.press(0);
+  expect(clock.selection.dataset.careEntryId).toBe(formula.id);
+  clock.context.carePatternDate = nextDay.date;
+  clock.context.renderDailyCareClock(records);
+  expect(clock.selection.hidden).toBe(true);
+  expect(clock.selection.dataset.careEntryId).toBeUndefined();
+  clock.press(0);
+  clock.editSelected();
+  expect(clock.opened).toEqual([medicine, health, nextDay]);
+
+  clock.context.renderDailyCareClock([{ ...nextDay, id: undefined }]);
+  expect(clock.press(0)).toBe("09:00 분유\n120mL");
+  expect(clock.selection.disabled).toBe(true);
+  expect(clock.selection.dataset.careEntryId).toBeUndefined();
+  clock.editSelected();
+  expect(clock.opened).toHaveLength(3);
 });
 
 test("selected records show saved quantities in their units, with no guessed amount", () => {
@@ -384,6 +466,25 @@ test("simultaneous health records show their own familiar icons and escape marku
   for (const record of records) expect(rowFor(list, record.id)).toContain("18:00");
 });
 
+test("a recorded medicine name and portion survive generic titles in both clock and list", () => {
+  const clock = clockContext(["health"]);
+  const diarrhea = { ...entries[6], id: "diarrhea", title: "건강 기록", note: "약 이름: 설사약 <예시>\n먹인 양: 반 포\n가족 메모" };
+  const fever = { ...entries[6], id: "fever", title: "약 복용 기록", note: "약 이름: 열약" };
+  const records = [diarrhea, fever];
+  clock.context.state.growthEntries = records;
+  clock.context.renderDailyCareClock(records);
+  const markers = clockMarkers(clock.content.innerHTML);
+  expect(markers.map(({ emoji }) => emoji)).toEqual(["💊", "💊"]);
+  const selected = markers.map((_, index) => clock.press(index));
+  expect(selected).toEqual(expect.arrayContaining(["18:00 약\n설사약 <예시> · 반 포", "18:00 약\n열약"]));
+  expect(selected.join("\n")).not.toContain("가족 메모");
+
+  const list = timeList(["health"], records);
+  expect(rowFor(list, diarrhea.id)).toContain("<strong>약</strong><small>설사약 &lt;예시&gt; · 반 포</small>");
+  expect(rowFor(list, fever.id)).toContain("<strong>약</strong><small>열약</small>");
+  expect(list).not.toMatch(/가족 메모|<예시>/);
+});
+
 test("the live guide keeps time across a full rotation and disappears on a past date", () => {
   const clock = clockContext(["formula"]);
   let minute = 0;
@@ -410,7 +511,9 @@ test("the live guide keeps time across a full rotation and disappears on a past 
 
 test("eighty records on one minute stay reachable within the clock and respect filters", () => {
   const clock = clockContext(["health"]);
-  const records = Array.from({ length: 80 }, (_, index) => ({ ...entries[6], id: `dense-${index}`, time: "12:00", title: `합성 <기록-${index}>` }));
+  const records = Array.from({ length: 80 }, (_, index) => ({
+    ...entries[6], id: `dense-${index}`, time: "12:00", title: `합성 <기록-${index}>`, temperature: (3600 + index) / 100,
+  }));
   clock.context.renderDailyCareClock(records);
   const html = clock.content.innerHTML;
   const markers = clockMarkers(html);
@@ -421,10 +524,21 @@ test("eighty records on one minute stay reachable within the clock and respect f
   const packedIndex = markers.findIndex((marker) => marker.count > 1);
   expect(packedIndex).toBeGreaterThanOrEqual(0);
   const packedCount = markers[packedIndex].count;
-  const details = Array.from({ length: packedCount }, () => clock.press(packedIndex));
+  clock.context.state.growthEntries = records;
+  const details = Array.from({ length: packedCount }, () => {
+    const result = clock.press(packedIndex);
+    const selectedId = clock.selection.dataset.careEntryId;
+    clock.editSelected();
+    expect(clock.opened.at(-1)?.id).toBe(selectedId);
+    expect(result).toContain(`${clock.opened.at(-1).temperature}°C`);
+    return result;
+  });
   expect(details.every((detail) => /12:00 건강/.test(detail))).toBe(true);
   expect(new Set(details).size).toBe(packedCount);
+  expect(new Set(clock.opened).size).toBe(packedCount);
   expect(clock.press(packedIndex)).toBe("");
+  expect(clock.selection.hidden).toBe(true);
+  expect(clock.selection.dataset.careEntryId).toBeUndefined();
   const list = timeList(["health"], records);
   for (const record of records) expect(rowFor(list, record.id)).toContain(escapeHtml(record.title));
   clock.context.carePatternCategories.clear();
@@ -432,6 +546,28 @@ test("eighty records on one minute stay reachable within the clock and respect f
   expect(clock.selection.textContent).toBe("");
   expect(clockMarkers(clock.content.innerHTML)).toEqual([]);
   expectClearClock(clock.content.innerHTML, []);
+});
+
+test("cycling to an inspectable record without an ID never retains the previous editor target", () => {
+  const clock = clockContext(["formula"]);
+  const records = Array.from({ length: 80 }, (_, index) => ({
+    ...entries[0], id: index === 79 ? undefined : `formula-${index}`, time: "12:00", feedingMl: index + 1,
+  }));
+  clock.context.state.growthEntries = records;
+  clock.context.renderDailyCareClock(records);
+  const markers = clockMarkers(clock.content.innerHTML);
+  const readings = markers.flatMap(({ count }, index) => {
+    const states = [];
+    for (let i = 0; i < count; i += 1) {
+      const description = clock.press(index);
+      const { disabled, dataset: { careEntryId } } = clock.selection;
+      states.push({ description, disabled, careEntryId });
+    }
+    return states;
+  });
+  expect(readings.filter(({ disabled }) => disabled)).toEqual([
+    { description: expect.stringMatching(/\n80mL$/), disabled: true, careEntryId: undefined },
+  ]);
 });
 
 test("a saturated day keeps every minute inspectable without expanding the clock", () => {

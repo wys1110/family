@@ -79,19 +79,39 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
+  display: grid;
+  place-content: center;
+  gap: 3px;
+  width: 35%;
+  min-height: 44px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 12px;
+  color: var(--band-ink);
+  background: transparent;
+  text-align: center;
+  line-height: 1.2;
+  cursor: pointer;
+}
+#growthView .care-band-selection:focus-visible { outline: 2px solid var(--band-sleep); outline-offset: 2px; }
+#growthView .care-band-selection:active { background: color-mix(in srgb, var(--band-sleep) 10%, var(--band-surface)); }
+#growthView .care-band-selection-label,
+#growthView .care-band-selection-detail {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  width: 33%;
-  color: var(--band-ink);
-  text-align: center;
-  font-size: clamp(11px, 3.4vw, 14px);
-  font-weight: 600;
-  line-height: 1.35;
-  white-space: pre-line;
   overflow-wrap: anywhere;
-  pointer-events: none;
+}
+#growthView .care-band-selection-label { font-size: clamp(14px, 3.8vw, 17px); font-weight: 650; }
+#growthView .care-band-selection-detail { font-size: clamp(17px, 4.9vw, 22px); font-weight: 700; }
+#growthView .care-band-selection-detail:empty { display: none; }
+#growthView .care-band-selection-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 #growthView .care-band-current-time { pointer-events: none; }
 #growthView .care-band-now-guide { stroke: var(--band-formula); stroke-width: 1.2; stroke-linecap: round; stroke-dasharray: 2 4; stroke-opacity: .66; }

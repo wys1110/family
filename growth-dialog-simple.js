@@ -27,6 +27,14 @@
   const defaultNotePlaceholder = note.placeholder;
   const feedingType = document.querySelector("#growthFeedingType");
   const symptom = document.querySelector("#growthSymptom");
+  const medicationFields = document.createElement("div");
+  medicationFields.className = "form-row";
+  medicationFields.hidden = true;
+  medicationFields.innerHTML = `<label>약 이름 또는 종류<input id="growthMedicationName" type="text" maxlength="100" placeholder="예: 설사약, 열약" disabled></label>
+    <label>먹인 양 <small>선택</small><input id="growthMedicationPortion" type="text" maxlength="60" placeholder="단위와 함께 입력" disabled></label>`;
+  symptom.closest("label").after(medicationFields);
+  const medicationName = medicationFields.querySelector("#growthMedicationName");
+  const medicationPortion = medicationFields.querySelector("#growthMedicationPortion");
   const photoFieldset = form.querySelector(".photo-fieldset");
   const whenRow = form.querySelector(".growth-when-row");
 
@@ -73,13 +81,18 @@
     dialog.classList.toggle("routine-growth-record", routine);
     dialog.classList.toggle("general-growth-record", !routine);
     dialog.dataset.simpleCategory = category;
+    medicationFields.hidden = !medicine;
+    medicationName.disabled = !medicine;
+    medicationName.required = medicine;
+    medicationPortion.disabled = !medicine;
+    if (titleLabel) titleLabel.hidden = medicine;
     document.querySelector("#growthFeedingSide").closest("label").hidden = solid;
     document.querySelector("#growthFeedingMinutes").closest("label").hidden = solid;
     const temperature = document.querySelector("#growthTemperature");
     temperature.closest("label").hidden = medicine && !temperature.value;
     noteLabel.classList.toggle("growth-optional-field", !solid && !medicine);
-    noteCaption.textContent = solid ? "음식 이름·먹은 양" : medicine ? "약 이름·먹인 양" : "오늘의 이야기";
-    note.placeholder = solid ? "예: 쌀미음 30g" : medicine ? "약 이름과 실제 먹인 양을 단위와 함께 적어주세요" : defaultNotePlaceholder;
+    noteCaption.textContent = solid ? "음식 이름·먹은 양" : medicine ? "메모" : "오늘의 이야기";
+    note.placeholder = solid ? "예: 쌀미음 30g" : medicine ? "필요한 내용이 있으면 적어주세요" : defaultNotePlaceholder;
 
     optionalToggle.hidden = !routine;
     const heading = document.querySelector("#growthDialogTitle");

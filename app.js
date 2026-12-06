@@ -1998,7 +1998,10 @@ function renderGrowthList(allEntries = activeBabyEntries()) {
     const original = entry.photoUrls?.[previewIndex];
     const preview = entry.photoThumbnailUrls?.[previewIndex] || original;
     const meta = growthEntryMeta(entry);
-    return `<button class="growth-entry ${preview ? "has-photo" : ""}" data-id="${entry.id}">${preview ? `<img class="growth-thumbnail" src="${escapeHtml(preview)}" data-original-src="${escapeHtml(original)}" alt="" loading="lazy" />` : `<span class="growth-date"><strong>${parseDate(entry.date).getDate()}</strong>${parseDate(entry.date).getMonth() + 1}월</span>`}<span class="growth-body"><i>${escapeHtml(entry.category)}${entry.time ? ` · ${escapeHtml(entry.time)}` : ""}</i><strong>${escapeHtml(entry.title)}</strong><small>${escapeHtml(entry.note || meta || "기록 보기")}</small></span>${entry.photoPaths?.length ? `<span class="photo-count"><b>${entry.photoPaths.length}</b> photos</span>` : `<span class="growth-arrow">›</span>`}</button>`;
+    const medication = readGrowthMedication(entry);
+    const title = medication?.name ? `약 복용 · ${medication.name}` : entry.title;
+    const detail = medication ? [medication.portion && `먹인 양: ${medication.portion}`, medication.memo].filter(Boolean).join("\n") : entry.note;
+    return `<button class="growth-entry ${preview ? "has-photo" : ""}" data-id="${entry.id}">${preview ? `<img class="growth-thumbnail" src="${escapeHtml(preview)}" data-original-src="${escapeHtml(original)}" alt="" loading="lazy" />` : `<span class="growth-date"><strong>${parseDate(entry.date).getDate()}</strong>${parseDate(entry.date).getMonth() + 1}월</span>`}<span class="growth-body"><i>${escapeHtml(entry.category)}${entry.time ? ` · ${escapeHtml(entry.time)}` : ""}</i><strong>${escapeHtml(title)}</strong><small>${escapeHtml(detail || meta || "기록 보기")}</small></span>${entry.photoPaths?.length ? `<span class="photo-count"><b>${entry.photoPaths.length}</b> photos</span>` : `<span class="growth-arrow">›</span>`}</button>`;
   }).join("");
   if (entries.length > growthListLimit) {
     const more = document.createElement("button"); more.type = "button"; more.className = "growth-load-more";
@@ -2702,6 +2705,40 @@ function defaultGrowthTitle(category) {
   return ({ "수유·이유식": "수유 기록", "수면": "수면 기록", "기저귀": "기저귀 기록", "건강·병원": "건강 기록", "성장": "성장 측정", "첫 순간": "새로운 첫 순간", "놀이": "오늘의 놀이", "기타": `${name} 기록` })[category] || `${name} 기록`;
 }
 
+function readGrowthMedication(entry) {
+  if (entry?.category !== "건강·병원") return null;
+  const title = String(entry.title || "").trim();
+  const memo = String(entry.note || "").trim();
+  const lines = memo.split(/\r?\n/);
+  const nameLine = /^약 이름:[ \t]*(.*)$/.exec(lines[0]);
+  const titleName = title.startsWith("약 복용 · ") ? title.slice("약 복용 · ".length).trim() : "";
+  if (!nameLine && !titleName && !["약 복용", "약 복용 기록"].includes(title)) return null;
+  if (nameLine) {
+    const doseLine = /^먹인 양:[ \t]*(.*)$/.exec(lines[1] || "");
+    const memoStart = doseLine ? 2 : 1;
+    return { name: nameLine[1].trim() || titleName, portion: doseLine?.[1].trim() || "", memo: lines.slice(lines[memoStart] === "" ? memoStart + 1 : memoStart).join("\n") };
+  }
+  if (titleName) return { name: titleName, portion: "", memo };
+  // Earlier quick records used “name · portion”. Other unstructured text is kept as a memo.
+  const legacy = /^([^\r\n·]+) · ([^\r\n·]+)$/.exec(memo);
+  return legacy ? { name: legacy[1].trim(), portion: legacy[2].trim(), memo: "" } : { name: "", portion: "", memo };
+}
+
+function growthMedicationDoseHasNoUnit(dose) {
+  return /^[0-9.,\s/⁄+−–~-]+$/.test(dose.normalize("NFKC"));
+}
+
+function growthMedicationFields(name, portion, memo = "") {
+  const title = `약 복용 · ${name}`;
+  const dose = portion.replace(/\s*\(단위 미입력\)$/, "").trim();
+  const shownDose = growthMedicationDoseHasNoUnit(dose) ? `${dose} (단위 미입력)` : dose;
+  const fields = [name && `약 이름: ${name}`, shownDose && `먹인 양: ${shownDose}`].filter(Boolean).join("\n");
+  return {
+    title: name && Array.from(title).length <= 60 ? title : "약 복용 기록",
+    note: [fields, memo].filter(Boolean).join("\n\n"),
+  };
+}
+
 function restoreGrowthPosition(position) {
   const current = () => position && state.activeView === position.view && state.activeBabyId === position.babyId
     && state.household?.id === position.householdId && state.session?.user?.id === position.userId;
@@ -2732,7 +2769,18 @@ function openGrowthDialog(entry = null, category = "첫 순간", quickKind = "",
   $("#growthSleepMinutes").value = entry?.sleepMinutes || "";
   $("#growthTemperature").value = entry?.temperature || ""; $("#growthDiaperKind").value = (entry || quickDraft)?.diaperKind || "";
   $("#growthSymptom").value = entry?.category === "건강·병원" ? ["아픔·보챔", "구토", "설사", "기침·콧물", "발진", "발열", "약 복용", "병원 방문", "기타"].find((symptom) => String(entry?.title || "").startsWith(symptom)) || "" : "";
-  $("#growthNote").value = entry?.note || quickDraft?.recordNote || "";
+  const medicationName = $("#growthMedicationName");
+  const medicationPortion = $("#growthMedicationPortion");
+  const medication = readGrowthMedication(entry || (quickKind === "medicine" ? {
+    category: "건강·병원", title: quickDraft?.title, note: quickDraft?.recordNote,
+  } : null));
+  if (medicationName) medicationName.value = medication?.name || "";
+  if (medicationPortion) medicationPortion.value = medication?.portion.replace(/\s*\(단위 미입력\)$/, "") || "";
+  $("#growthNote").value = medication && medicationName ? medication.memo : entry?.note || quickDraft?.recordNote || "";
+  if (medication) {
+    $("#growthSymptom").value = "약 복용";
+    if (medicationName) $("#growthEntryTitle").value = "";
+  }
   if (quickKind === "solid") $("#growthFeedingType").value = "이유식";
   if (quickKind === "medicine") $("#growthSymptom").value = "약 복용";
   if (quickKind === "pumped") $("#growthFeedingType").value = "유축모유";
@@ -2743,7 +2791,7 @@ function openGrowthDialog(entry = null, category = "첫 순간", quickKind = "",
   dialog.showModal();
   dialog.scrollTop = 0;
   const quickFocus = { breast: "#growthFeedingMinutes", pumped: "#growthFeedingMl", formula: "#growthFeedingMl", solid: "#growthNote", medicine: "#growthNote", diaper: "#growthDiaperKind" };
-  focusOnDesktop(quickFocus[quickKind] || "#growthEntryTitle");
+  focusOnDesktop($("#growthSymptom").value === "약 복용" && medicationName ? "#growthMedicationName" : quickFocus[quickKind] || "#growthEntryTitle");
 }
 
 function syncGrowthFields() {
@@ -2995,10 +3043,21 @@ async function saveGrowthEntry(event) {
     if (state.supabase && !state.household) { $("#growthDialog").close(); return toast("먼저 가족 공간을 만들어주세요"); }
     const category = $("#growthCategory").value;
     const symptom = category === "건강·병원" ? $("#growthSymptom").value : "";
+    const medicationName = symptom === "약 복용" ? $("#growthMedicationName") : null;
+    if (medicationName && !medicationName.value.trim()) {
+      medicationName.focus();
+      return toast("약 이름이나 종류를 입력해 주세요");
+    }
+    const note = $("#growthNote").value.trim();
+    const medication = medicationName ? growthMedicationFields(
+      medicationName.value.trim(), $("#growthMedicationPortion").value.trim(), note,
+    ) : null;
     const solid = category === "수유·이유식" && $("#growthFeedingType").value === "이유식";
     const existing = state.growthEntries.find((item) => item.id === $("#growthId").value);
+    const title = medication?.title || $("#growthEntryTitle").value.trim()
+      || (symptom ? `${symptom} 기록` : solid ? "이유식 기록" : defaultGrowthTitle(category));
     const entry = {
-    id: $("#growthId").value || uid(), babyId: existing?.babyId || state.activeBabyId, createdAt: existing ? existing.createdAt : new Date().toISOString(), title: $("#growthEntryTitle").value.trim() || (symptom ? `${symptom} 기록` : solid ? "이유식 기록" : defaultGrowthTitle(category)),
+    id: $("#growthId").value || uid(), babyId: existing?.babyId || state.activeBabyId, createdAt: existing ? existing.createdAt : new Date().toISOString(), title,
     date: $("#growthDate").value, time: $("#growthTime").value, category,
     height: category === "성장" ? numberOrNull($("#growthHeight").value) : null,
     weight: category === "성장" ? numberOrNull($("#growthWeight").value) : null,
@@ -3010,7 +3069,7 @@ async function saveGrowthEntry(event) {
     sleepMinutes: category === "수면" ? numberOrNull($("#growthSleepMinutes").value) : null,
     temperature: category === "건강·병원" ? numberOrNull($("#growthTemperature").value) : null,
     diaperKind: category === "기저귀" ? $("#growthDiaperKind").value : "",
-    note: $("#growthNote").value.trim(), photoPaths: [...growthPhotoDraft.existingPaths], photoUrls: [...growthPhotoDraft.existingUrls],
+    note: medication?.note ?? note, photoPaths: [...growthPhotoDraft.existingPaths], photoUrls: [...growthPhotoDraft.existingUrls],
     };
     let uploadedPaths = [];
     if (client && userId) {
