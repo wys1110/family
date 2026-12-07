@@ -133,7 +133,8 @@
   height: auto;
   min-width: 0;
   overflow: visible;
-  touch-action: manipulation;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
 }
 
 .growth-inline-grid line {

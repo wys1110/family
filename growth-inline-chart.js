@@ -18,6 +18,10 @@
   let selectedEntryId = "";
   let pointFocusPending = "";
   let historyToggleFocusPending = false;
+  let chartGesture = null;
+
+  const plotLeft = 33;
+  const plotRight = 284;
 
   const escapeText = (value = "") => String(value).replace(/[&<>'"]/g, (character) => ({
     "&": "&amp;",
@@ -48,6 +52,11 @@
   };
 
   const dayNumber = (date) => Date.parse(`${date}T00:00:00Z`) / 86400000;
+
+  const chartX = (day, firstDay, lastDay) => {
+    const fraction = firstDay === lastDay ? 0.5 : (day - firstDay) / (lastDay - firstDay);
+    return plotLeft + fraction * (plotRight - plotLeft);
+  };
 
   const babyMilestones = () => {
     const birthDate = typeof activeBaby === "function" ? activeBaby()?.birthDate : "";
@@ -129,15 +138,12 @@
 
   const chartSvg = (entries, selected, metricKey, metric, values) => {
     const width = 300;
-    const left = 33, right = 284, top = 11, bottom = 83;
-    const plotWidth = right - left;
+    const left = plotLeft, right = plotRight, top = 11, bottom = 83;
     const first = entries[0].date;
     const last = entries.at(-1).date;
     const firstDay = dayNumber(first);
     const lastDay = dayNumber(last);
-    const xForDay = (day) => firstDay === lastDay
-      ? left + plotWidth / 2
-      : left + ((day - firstDay) / (lastDay - firstDay)) * plotWidth;
+    const xForDay = (day) => chartX(day, firstDay, lastDay);
     const milestones = babyMilestones().filter(({ day }) => day >= firstDay && day <= lastDay)
       .map((milestone) => ({ ...milestone, date: new Date(milestone.day * 86400000).toISOString().slice(0, 10) }));
     const stackedMilestones = milestones.length === 2 && xForDay(milestones[1].day) - xForDay(milestones[0].day) < 48;
@@ -254,7 +260,7 @@
           <div class="growth-inline-charts">
             ${Object.entries(metrics).map(([key, metric]) => metricChart(chartEntries, selected, key, metric)).join("")}
           </div>
-          <p class="growth-inline-chart-guide">점을 누르면 해당 날짜의 측정값을 볼 수 있어요.</p>
+          <p class="growth-inline-chart-guide">점을 누르거나 좌우로 움직여 측정값을 볼 수 있어요.</p>
         </section>
         ${historyRows(entries)}
       </article>
@@ -281,6 +287,66 @@
     const entry = measurementEntries().find((item) => String(item.id) === String(entryId));
     if (entry && typeof openGrowthDialog === "function") openGrowthDialog(entry);
   };
+
+  insightRow.addEventListener("pointerdown", (event) => {
+    const svg = event.target.closest(".growth-inline-svg");
+    if (!svg || !event.isPrimary || event.button !== 0) return;
+    const matrix = svg.getScreenCTM();
+    const entries = measurementEntries().slice(-90);
+    if (!matrix || !entries.length) return;
+
+    const firstDay = dayNumber(entries[0].date);
+    const lastDay = dayNumber(entries.at(-1).date);
+    const points = entries.map((entry) => ({
+      id: String(entry.id),
+      x: matrix.a * chartX(dayNumber(entry.date), firstDay, lastDay) + matrix.e,
+    }));
+    chartGesture = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, points, dragging: false };
+  });
+
+  insightRow.addEventListener("pointermove", (event) => {
+    const gesture = chartGesture;
+    if (!gesture || event.pointerId !== gesture.pointerId) return;
+    if (!(event.buttons & 1)) {
+      chartGesture = null;
+      return;
+    }
+    if (!gesture.dragging) {
+      const horizontal = Math.abs(event.clientX - gesture.x);
+      const vertical = Math.abs(event.clientY - gesture.y);
+      if (Math.max(horizontal, vertical) < 7) return;
+      if (vertical >= horizontal) {
+        chartGesture = null;
+        return;
+      }
+      // Capture on the container, which survives chart rendering.
+      insightRow.setPointerCapture(event.pointerId);
+      gesture.dragging = true;
+    }
+
+    let closest = null;
+    let closestDistance = Infinity;
+    for (const point of gesture.points) {
+      const distance = Math.abs(point.x - event.clientX);
+      if (distance < closestDistance || (distance === closestDistance && point.id === selectedEntryId)) {
+        closest = point;
+        closestDistance = distance;
+      }
+    }
+    if (!closest || closest.id === selectedEntryId) return;
+    selectedEntryId = closest.id;
+    pointFocusPending = "";
+    queueRender();
+  });
+
+  const finishGesture = (event) => {
+    if (chartGesture?.pointerId === event.pointerId) chartGesture = null;
+  };
+  insightRow.addEventListener("pointerup", finishGesture);
+  insightRow.addEventListener("pointercancel", finishGesture);
+  insightRow.addEventListener("lostpointercapture", (event) => {
+    if (event.target === insightRow) finishGesture(event);
+  });
 
   insightRow.addEventListener("toggle", (event) => {
     if (event.target.matches(".growth-inline-history")) historyOpen = event.target.open;
