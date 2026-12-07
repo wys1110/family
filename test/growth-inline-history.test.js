@@ -24,10 +24,12 @@ function createHarness(entries, initialBaby = { id: "baby-1", name: "아기", bi
   let markup = "";
   let baby = initialBaby;
   let focusCalls = 0;
+  let capturedPointer = null;
   let mutationCallback = null;
 
   const insightRow = {
     addEventListener(type, listener) { listeners[type] = listener; },
+    setPointerCapture(pointerId) { capturedPointer = pointerId; },
     querySelector(selector) {
       if (selector === ".growth-inline-card") return markup.includes("growth-inline-card") ? {} : null;
       if (selector.startsWith(".growth-inline-point--")) return { focus: () => { focusCalls += 1; } };
@@ -82,6 +84,18 @@ function createHarness(entries, initialBaby = { id: "baby-1", name: "아기", bi
 
   return {
     click,
+    chartPointer: (type, clientX, clientY) => listeners[type]({
+      target: { closest: (selector) => selector === ".growth-inline-svg"
+        ? { getScreenCTM: () => ({ a: 1, e: 0 }) }
+        : null },
+      isPrimary: true,
+      button: 0,
+      buttons: 1,
+      pointerId: 1,
+      clientX,
+      clientY,
+    }),
+    capturedPointer: () => capturedPointer,
     keyPoint: (id, key) => listeners.keydown({ key, preventDefault() {}, target: { closest: () => ({ dataset: { growthChartEntry: id, growthPointMetric: "weight" } }) } }),
     dialogCalls,
     entries,
@@ -103,6 +117,37 @@ const markers = (markup) => [...(charts(markup)[0] || "").matchAll(/<g class="gr
 const pointX = (markup, id) => Number(markup.match(new RegExp(`<g class="growth-inline-point[^>]*data-growth-chart-entry="${id}"[^>]*>[\\s\\S]*?<circle cx="([^"]+)"`))?.[1]);
 
 describe("inline growth measurement history", () => {
+  test("selects the nearest date while held even when one chart has no reading for it", () => {
+    const first = entry("first", 1);
+    const middle = { ...entry("middle", 2), height: null };
+    const latest = entry("latest", 3);
+    const harness = createHarness([first, middle, latest]);
+
+    harness.chartPointer("pointerdown", 284, 45);
+    harness.chartPointer("pointermove", 157, 46);
+    harness.flushFrame();
+    expect(harness.capturedPointer()).toBe(1);
+    expect(charts(harness.markup()).every((chart) => chart.includes('x1="158.50" x2="158.50"'))).toBe(true);
+    harness.click("entry", "middle");
+    expect(harness.dialogCalls).toEqual([[middle]]);
+
+    harness.chartPointer("pointermove", 35, 47);
+    harness.flushFrame();
+    expect(harness.markup()).toContain('data-growth-inline-entry="first">기록 수정');
+    harness.chartPointer("pointerup", 35, 47);
+  });
+
+  test("leaves vertical movement to scrolling without selecting", () => {
+    const harness = createHarness([entry("first", 1), entry("latest", 3)]);
+    const original = harness.markup();
+
+    harness.chartPointer("pointerdown", 284, 45);
+    harness.chartPointer("pointermove", 281, 60);
+    harness.chartPointer("pointermove", 33, 70);
+    expect(harness.capturedPointer()).toBeNull();
+    expect(harness.markup()).toBe(original);
+  });
+
   test("keeps the chart visible and both record lists collapsed initially", () => {
     const harness = createHarness([entry("e1", 1), entry("e2", 2)]);
     expect(harness.markup()).toMatch(/class="growth-inline-svg"[\s\S]*<details class="growth-inline-history growth-list-disclosure" aria-labelledby="growthInlineHistoryTitle">/);
@@ -301,7 +346,7 @@ describe("inline growth measurement history", () => {
     expect(script).not.toContain('data-growth-inline-action="edit"');
     expect(polish).toContain('#growthDialog[data-simple-category="성장"] [data-growth-fields="성장"]');
     expect(config).toContain('{ name: "growth-edit-sheet-polish", version: "20260722-measurement-focus-v2", script: false }');
-    expect(config).toContain('{ name: "growth-inline-chart", version: "20261207-stacked-growth-v1" }');
+    expect(config).toContain('{ name: "growth-inline-chart", version: "20261207-growth-chart-drag-v1" }');
     expect(config).toContain('{ name: "growth-inline-visual-polish", version: "20260722-header-meta-v2", script: false }');
     expect(config).toContain('{ name: "growth-inline-approved-polish", version: "20260722-legend-stack-v1", script: false }');
   });
