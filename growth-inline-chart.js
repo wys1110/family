@@ -20,8 +20,8 @@
   let historyToggleFocusPending = false;
   let chartGesture = null;
 
-  const plotLeft = 33;
-  const plotRight = 284;
+  const plotLeft = 38;
+  const plotRight = 282;
 
   const escapeText = (value = "") => String(value).replace(/[&<>'"]/g, (character) => ({
     "&": "&amp;",
@@ -125,20 +125,39 @@
     return path;
   };
 
-  const scaleBounds = (values, minimumSpan) => {
+  const scaleBounds = (values, minimumSpan, intervals) => {
+    if (!values.length) return null;
     const min = Math.min(...values);
     const max = Math.max(...values);
-    const halfSpan = Math.max(max - min, minimumSpan) / 2;
-    const magnitude = 10 ** Math.floor(Math.log10(halfSpan));
-    const step = ([1, 2, 2.5, 5].find((factor) => factor >= halfSpan / magnitude) || 10) * magnitude;
+    const minimumStep = Math.max(max - min, minimumSpan) / intervals;
+    const magnitude = 10 ** Math.floor(Math.log10(minimumStep));
+    const step = [1, 2, 2.5, 5, 10, 20].map((factor) => factor * magnitude)
+      .find((candidate) => candidate >= minimumStep && (Math.floor(min / candidate) + intervals) * candidate >= max);
     const lower = Math.floor(min / step) * step;
-    const upper = Math.max(lower + step * 2, Math.ceil(max / step) * step);
+    const upper = lower + step * intervals;
     return { lower, upper };
   };
 
-  const chartSvg = (entries, selected, metricKey, metric, values) => {
-    const width = 300;
-    const left = plotLeft, right = plotRight, top = 11, bottom = 83;
+  const chartSeries = (metricKey, points, selected) => {
+    const metric = metrics[metricKey];
+    const path = smoothPath(points);
+    const dots = points.map(({ entry, value, x, y }) => {
+      const time = entry.time ? ` ${escapeText(entry.time)}` : "";
+      return `<g class="growth-inline-point growth-inline-point--${metricKey}" data-growth-chart-entry="${escapeText(entry.id)}" data-growth-point-metric="${metricKey}" role="button" tabindex="0" aria-pressed="${String(entry.id) === String(selected.id)}" aria-label="${escapeText(formatDate(entry.date, true))}${time} ${metric.label} ${escapeText(formatValue(value, metricKey))} 측정값 보기">
+        <circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="4"></circle>
+        <circle class="growth-inline-hit" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="14"></circle>
+      </g>`;
+    }).join("");
+    return `<g style="--metric-color:${metric.color}">
+      ${path ? `<path class="growth-inline-line growth-inline-line--${metricKey}" d="${path}"></path>` : ""}
+      ${dots}
+    </g>`;
+  };
+
+  const chartSvg = (entries, selected) => {
+    const width = 320;
+    const left = plotLeft, right = plotRight, top = 24, bottom = 160;
+    const intervals = 4;
     const first = entries[0].date;
     const last = entries.at(-1).date;
     const firstDay = dayNumber(first);
@@ -148,26 +167,45 @@
       .map((milestone) => ({ ...milestone, date: new Date(milestone.day * 86400000).toISOString().slice(0, 10) }));
     const stackedMilestones = milestones.length === 2 && xForDay(milestones[1].day) - xForDay(milestones[0].day) < 48;
     const milestoneRows = stackedMilestones ? 2 : Number(milestones.length > 0);
-    const height = 110 + milestoneRows * 19;
+    const height = bottom + 27 + milestoneRows * 19;
 
-    const { lower, upper } = scaleBounds(values.map(({ value }) => value), metric.unit === "kg" ? 0.5 : 2);
-    const yForValue = (value) => bottom - (value - lower) / (upper - lower) * (bottom - top);
-    const points = values.map(({ entry, value }) => ({
-      entry, value, x: xForDay(dayNumber(entry.date)), y: yForValue(value),
-    }));
-    const grid = [upper, (upper + lower) / 2, lower].map((value) => {
-      const y = yForValue(value).toFixed(2);
-      const label = value.toLocaleString("ko-KR", { maximumFractionDigits: metric.decimals });
+    const valuesByMetric = Object.keys(metrics).map((key) => [key, entries.flatMap((entry) => {
+      const value = numberValue(entry[key]);
+      return value === null ? [] : [{ entry, value }];
+    })]);
+    const valuesForUnit = (unit) => valuesByMetric.flatMap(([key, values]) =>
+      metrics[key].unit === unit ? values.map(({ value }) => value) : []);
+    const scales = {
+      cm: scaleBounds(valuesForUnit("cm"), 2, intervals),
+      kg: scaleBounds(valuesForUnit("kg"), 0.5, intervals),
+    };
+    const tickLabel = (scale, ratio) =>
+      (scale.upper - ratio * (scale.upper - scale.lower)).toLocaleString("ko-KR", { maximumFractionDigits: 2 });
+    const grid = Array.from({ length: intervals + 1 }, (_, index) => {
+      const ratio = index / intervals;
+      const y = top + ratio * (bottom - top);
       return `<g class="growth-inline-grid"><line x1="${left}" y1="${y}" x2="${right}" y2="${y}"></line>
-        <text x="${left - 7}" y="${Number(y) + 3}">${escapeText(label)}</text></g>`;
+        ${scales.cm ? `<text x="${left - 7}" y="${y + 3}">${tickLabel(scales.cm, ratio)}</text>` : ""}
+        ${scales.kg ? `<text class="weight-axis" x="${right + 7}" y="${y + 3}">${tickLabel(scales.kg, ratio)}</text>` : ""}</g>`;
+    }).join("");
+    const series = valuesByMetric.map(([key, values]) => {
+      if (!values.length) return "";
+      const { lower, upper } = scales[metrics[key].unit];
+      const points = values.map(({ entry, value }) => ({
+        entry,
+        value,
+        x: xForDay(dayNumber(entry.date)),
+        y: bottom - (value - lower) / (upper - lower) * (bottom - top),
+      }));
+      return chartSeries(key, points, selected);
     }).join("");
     const dates = first === last ? [[first, "middle"]] : [[first, "start"], [last, "end"]];
     const dateLabels = dates.map(([date, anchor]) =>
-      `<text class="growth-inline-date" x="${xForDay(dayNumber(date)).toFixed(2)}" y="103" text-anchor="${anchor}">${escapeText(formatDate(date))}</text>`).join("");
+      `<text class="growth-inline-date" x="${xForDay(dayNumber(date)).toFixed(2)}" y="${bottom + 18}" text-anchor="${anchor}">${escapeText(formatDate(date))}</text>`).join("");
     const milestoneMarkers = milestones.map(({ label, day, date }, index) => {
       const x = xForDay(day).toFixed(2);
       const labelX = Math.max(left + 19, Math.min(right - 19, Number(x)));
-      const labelY = 120 + (stackedMilestones ? index * 19 : 0);
+      const labelY = bottom + 35 + (stackedMilestones ? index * 19 : 0);
       return `<g class="growth-inline-milestone" data-milestone="${label}" data-date="${date}">
         <title>${label} · ${escapeText(formatDate(date, true))}</title>
         <line x1="${x}" y1="${top}" x2="${x}" y2="${bottom + 4}"></line>
@@ -175,36 +213,22 @@
         <text x="${labelX.toFixed(2)}" y="${labelY}">${label}</text>
       </g>`;
     }).join("");
-    const path = smoothPath(points);
-    const dots = points.map(({ entry, value, x, y }) => {
-      const time = entry.time ? ` ${escapeText(entry.time)}` : "";
-      return `<g class="growth-inline-point growth-inline-point--${metricKey}" data-growth-chart-entry="${escapeText(entry.id)}" data-growth-point-metric="${metricKey}" role="button" tabindex="0" aria-pressed="${String(entry.id) === String(selected.id)}" aria-label="${escapeText(formatDate(entry.date, true))}${time} ${metric.label} ${escapeText(formatValue(value, metricKey))} 측정값 보기">
-        <circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="4"></circle>
-        <circle class="growth-inline-hit" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="14"></circle>
-      </g>`;
-    }).join("");
     const selectedX = xForDay(dayNumber(selected.date)).toFixed(2);
-    return `<svg class="growth-inline-svg" viewBox="0 0 ${width} ${height}" role="group" aria-label="${metric.label} 측정 추이 (${metric.unit})${milestones.map(({ label, date }) => ` · ${label} ${formatDate(date, true)}`).join("")}">
+    const axisLabels = `${scales.cm ? " · 왼쪽 cm" : ""}${scales.kg ? " · 오른쪽 kg" : ""}`;
+    return `<svg class="growth-inline-svg" viewBox="0 0 ${width} ${height}" role="group" aria-label="키·몸무게·머리둘레 측정 추이${axisLabels}${milestones.map(({ label, date }) => ` · ${label} ${formatDate(date, true)}`).join("")}">
+      ${scales.cm ? `<text class="growth-inline-axis-unit" x="${left - 7}" y="11" text-anchor="end">cm</text>` : ""}
+      ${scales.kg ? `<text class="growth-inline-axis-unit growth-inline-axis-unit--weight" x="${right + 7}" y="11">kg</text>` : ""}
       ${grid}${milestoneMarkers}
       <line class="growth-inline-crosshair" x1="${selectedX}" x2="${selectedX}" y1="${top}" y2="${bottom}"></line>
-      ${path ? `<path class="growth-inline-line growth-inline-line--${metricKey}" d="${path}"></path>` : ""}
-      ${dots}${dateLabels}
+      ${series}${dateLabels}
     </svg>`;
   };
 
-  const metricChart = (entries, selected, metricKey, metric) => {
-    const values = entries.flatMap((entry) => {
-      const value = numberValue(entry[metricKey]);
-      return value === null ? [] : [{ entry, value }];
-    });
-    return `<section class="growth-inline-metric" data-growth-metric="${metricKey}" style="--metric-color:${metric.color}" aria-label="${metric.label} 그래프">
-      <header class="growth-inline-metric-heading">
-        <h4><i aria-hidden="true"></i>${metric.label}</h4>
-        <strong>${escapeText(formatValue(selected[metricKey], metricKey, false))}${numberValue(selected[metricKey]) === null ? "" : `<small>${metric.unit}</small>`}</strong>
-      </header>
-      ${values.length ? chartSvg(entries, selected, metricKey, metric, values) : `<p class="growth-inline-metric-empty">${metric.label} 측정값 없음</p>`}
-    </section>`;
-  };
+  const metricReading = (selected, key, metric) =>
+    `<div class="growth-inline-metric-heading" data-growth-metric="${key}" style="--metric-color:${metric.color}">
+      <span><i aria-hidden="true"></i>${metric.label}</span>
+      <strong>${escapeText(formatValue(selected[key], key, false))}${numberValue(selected[key]) === null ? "" : `<small>${metric.unit}</small>`}</strong>
+    </div>`;
 
   const signatureFor = (entries) => {
     const baby = typeof activeBaby === "function" ? activeBaby() : null;
@@ -252,15 +276,16 @@
             <button type="button" class="primary" data-growth-inline-action="add"><span class="growth-inline-action-icon" aria-hidden="true">🌱</span> 기록 추가</button>
           </div>
         </header>
-        <section aria-label="성장 변화">
+        <section class="growth-inline-chart" aria-label="성장 변화">
           <div class="growth-inline-inspector-heading" aria-live="polite" aria-atomic="true">
             <time datetime="${escapeText(selected.date)}${selected.time ? `T${escapeText(selected.time)}` : ""}">${escapeText(formatDate(selected.date, true))}${selected.time ? ` · ${escapeText(selected.time)}` : ""}</time>
             <button type="button" data-growth-inline-entry="${escapeText(selected.id)}">기록 수정</button>
           </div>
-          <div class="growth-inline-charts">
-            ${Object.entries(metrics).map(([key, metric]) => metricChart(chartEntries, selected, key, metric)).join("")}
+          <div class="growth-inline-readings" aria-live="polite" aria-atomic="true">
+            ${Object.entries(metrics).map(([key, metric]) => metricReading(selected, key, metric)).join("")}
           </div>
-          <p class="growth-inline-chart-guide">점을 누르거나 좌우로 움직여 측정값을 볼 수 있어요.</p>
+          ${chartSvg(chartEntries, selected)}
+          <p class="growth-inline-chart-guide">좌우로 밀거나 점을 눌러 확인</p>
         </section>
         ${historyRows(entries)}
       </article>
