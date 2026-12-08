@@ -16,9 +16,9 @@
   let historyExpanded = false;
   let historyOpen = false;
   let selectedEntryId = "";
-  let pointFocusPending = "";
   let historyToggleFocusPending = false;
   let chartGesture = null;
+  let plotRecords = new Map();
 
   const plotLeft = 38;
   const plotRight = 282;
@@ -53,9 +53,29 @@
 
   const dayNumber = (date) => Date.parse(`${date}T00:00:00Z`) / 86400000;
 
-  const chartX = (day, firstDay, lastDay) => {
-    const fraction = firstDay === lastDay ? 0.5 : (day - firstDay) / (lastDay - firstDay);
-    return plotLeft + fraction * (plotRight - plotLeft);
+  const chartLayout = (entries) => {
+    const days = entries.map((entry) => dayNumber(entry.date));
+    const firstDay = days[0];
+    const lastDay = days.at(-1);
+    const repeatedDays = days.filter((day, index) => day === days[index - 1]);
+    const width = plotRight - plotLeft;
+    // Leave room for same-day records without crowding out the elapsed date scale.
+    const repeatGap = repeatedDays.length
+      ? Math.min(14, width / repeatedDays.length * (firstDay === lastDay ? 1 : 0.5))
+      : 0;
+    const dateWidth = width - repeatGap * repeatedDays.length;
+    const xForDay = (day) => {
+      const fraction = firstDay === lastDay ? 0.5 : (day - firstDay) / (lastDay - firstDay);
+      const previousRepeats = repeatedDays.filter((repeatDay) => repeatDay < day).length;
+      return plotLeft + fraction * dateWidth + previousRepeats * repeatGap;
+    };
+    let indexWithinDay = 0;
+    const records = new Map(entries.map((entry, index) => {
+      const day = days[index];
+      indexWithinDay = day === days[index - 1] ? indexWithinDay + 1 : 0;
+      return [String(entry.id), { entry, x: xForDay(day) + indexWithinDay * repeatGap }];
+    }));
+    return { firstDay, lastDay, xForDay, records };
   };
 
   const babyMilestones = () => {
@@ -78,6 +98,14 @@
     });
     return withUnit ? `${text}${metric.unit}` : text;
   };
+
+  const readingValue = (entry, key) => {
+    const value = formatValue(entry[key], key, false);
+    return value === "—" ? value : `${escapeText(value)}<small>${metrics[key].unit}</small>`;
+  };
+
+  const displayDate = ({ date, time }) => `${formatDate(date, true)}${time ? ` · ${time}` : ""}`;
+  const dateTime = ({ date, time }) => `${date}${time ? `T${time}` : ""}`;
 
   const historyRows = (entries) => {
     const ordered = [...entries].reverse();
@@ -154,15 +182,12 @@
     </g>`;
   };
 
-  const chartSvg = (entries, selected) => {
+  const chartSvg = (entries, selected, { firstDay, lastDay, xForDay, records }) => {
     const width = 320;
     const left = plotLeft, right = plotRight, top = 24, bottom = 160;
     const intervals = 4;
     const first = entries[0].date;
     const last = entries.at(-1).date;
-    const firstDay = dayNumber(first);
-    const lastDay = dayNumber(last);
-    const xForDay = (day) => chartX(day, firstDay, lastDay);
     const milestones = babyMilestones().filter(({ day }) => day >= firstDay && day <= lastDay)
       .map((milestone) => ({ ...milestone, date: new Date(milestone.day * 86400000).toISOString().slice(0, 10) }));
     const stackedMilestones = milestones.length === 2 && xForDay(milestones[1].day) - xForDay(milestones[0].day) < 48;
@@ -194,14 +219,16 @@
       const points = values.map(({ entry, value }) => ({
         entry,
         value,
-        x: xForDay(dayNumber(entry.date)),
+        x: records.get(String(entry.id)).x,
         y: bottom - (value - lower) / (upper - lower) * (bottom - top),
       }));
       return chartSeries(key, points, selected);
     }).join("");
-    const dates = first === last ? [[first, "middle"]] : [[first, "start"], [last, "end"]];
-    const dateLabels = dates.map(([date, anchor]) =>
-      `<text class="growth-inline-date" x="${xForDay(dayNumber(date)).toFixed(2)}" y="${bottom + 18}" text-anchor="${anchor}">${escapeText(formatDate(date))}</text>`).join("");
+    const dates = first === last
+      ? [[first, (left + right) / 2, "middle"]]
+      : [[first, left, "start"], [last, right, "end"]];
+    const dateLabels = dates.map(([date, x, anchor]) =>
+      `<text class="growth-inline-date" x="${x}" y="${bottom + 18}" text-anchor="${anchor}">${escapeText(formatDate(date))}</text>`).join("");
     const milestoneMarkers = milestones.map(({ label, day, date }, index) => {
       const x = xForDay(day).toFixed(2);
       const labelX = Math.max(left + 19, Math.min(right - 19, Number(x)));
@@ -213,7 +240,7 @@
         <text x="${labelX.toFixed(2)}" y="${labelY}">${label}</text>
       </g>`;
     }).join("");
-    const selectedX = xForDay(dayNumber(selected.date)).toFixed(2);
+    const selectedX = records.get(String(selected.id)).x.toFixed(2);
     const axisLabels = `${scales.cm ? " · 왼쪽 cm" : ""}${scales.kg ? " · 오른쪽 kg" : ""}`;
     return `<svg class="growth-inline-svg" viewBox="0 0 ${width} ${height}" role="group" aria-label="키·몸무게·머리둘레 측정 추이${axisLabels}${milestones.map(({ label, date }) => ` · ${label} ${formatDate(date, true)}`).join("")}">
       ${scales.cm ? `<text class="growth-inline-axis-unit" x="${left - 7}" y="11" text-anchor="end">cm</text>` : ""}
@@ -227,12 +254,12 @@
   const metricReading = (selected, key, metric) =>
     `<div class="growth-inline-metric-heading" data-growth-metric="${key}" style="--metric-color:${metric.color}">
       <span><i aria-hidden="true"></i>${metric.label}</span>
-      <strong>${escapeText(formatValue(selected[key], key, false))}${numberValue(selected[key]) === null ? "" : `<small>${metric.unit}</small>`}</strong>
+      <strong>${readingValue(selected, key)}</strong>
     </div>`;
 
   const signatureFor = (entries) => {
     const baby = typeof activeBaby === "function" ? activeBaby() : null;
-    return `${baby?.id || ""}:${baby?.birthDate || ""}|${entries.map((entry) => [entry.id, entry.date, entry.time || "", entry.height || "", entry.weight || "", entry.head || ""].join(":")).join("|")}`;
+    return `${baby?.id || ""}:${baby?.birthDate || ""}:${baby?.name || ""}|${entries.map((entry) => [entry.id, entry.date, entry.time || "", entry.height || "", entry.weight || "", entry.head || ""].join(":")).join("|")}`;
   };
 
   const renderInlineChart = () => {
@@ -243,11 +270,8 @@
     const chartEntries = entries.slice(-90);
     const selected = chartEntries.find((entry) => String(entry.id) === selectedEntryId) || chartEntries.at(-1);
     selectedEntryId = selected ? String(selected.id) : "";
-    const signature = `${selectedEntryId}|${signatureFor(entries)}`;
-    if (insightRow.querySelector(".growth-inline-card") && signature === lastSignature) {
-      pointFocusPending = "";
-      return;
-    }
+    const signature = signatureFor(entries);
+    if (insightRow.querySelector(".growth-inline-card") && signature === lastSignature) return;
 
     const restoreHistoryToggleFocus = historyToggleFocusPending;
     historyToggleFocusPending = false;
@@ -258,6 +282,7 @@
     const latest = entries.at(-1) || null;
 
     if (!latest) {
+      plotRecords.clear();
       insightRow.innerHTML = `
         <article class="growth-inline-card growth-inline-empty">
           <div><p class="eyebrow">LATEST GROWTH</p><h3>${escapeText(babyName)}의 성장 기록</h3><span>첫 측정값을 기록하면 변화 그래프가 여기에 표시돼요.</span></div>
@@ -268,6 +293,8 @@
       return;
     }
 
+    const layout = chartLayout(chartEntries);
+    plotRecords = layout.records;
     insightRow.innerHTML = `
       <article class="growth-inline-card growth-inline-card--charts">
         <header class="growth-inline-header">
@@ -278,23 +305,19 @@
         </header>
         <section class="growth-inline-chart" aria-label="성장 변화">
           <div class="growth-inline-inspector-heading" aria-live="polite" aria-atomic="true">
-            <time datetime="${escapeText(selected.date)}${selected.time ? `T${escapeText(selected.time)}` : ""}">${escapeText(formatDate(selected.date, true))}${selected.time ? ` · ${escapeText(selected.time)}` : ""}</time>
+            <time datetime="${escapeText(dateTime(selected))}">${escapeText(displayDate(selected))}</time>
             <button type="button" data-growth-inline-entry="${escapeText(selected.id)}">기록 수정</button>
           </div>
           <div class="growth-inline-readings" aria-live="polite" aria-atomic="true">
             ${Object.entries(metrics).map(([key, metric]) => metricReading(selected, key, metric)).join("")}
           </div>
-          ${chartSvg(chartEntries, selected)}
+          ${chartSvg(chartEntries, selected, layout)}
           <p class="growth-inline-chart-guide">좌우로 밀거나 점을 눌러 확인</p>
         </section>
         ${historyRows(entries)}
       </article>
     `;
 
-    if (pointFocusPending) {
-      insightRow.querySelector(`.growth-inline-point--${pointFocusPending}[aria-pressed="true"]`)?.focus({ preventScroll: true });
-      pointFocusPending = "";
-    }
     if (restoreHistoryToggleFocus) {
       insightRow.querySelector("[data-growth-inline-history-toggle]")?.focus({ preventScroll: true });
     }
@@ -313,19 +336,35 @@
     if (entry && typeof openGrowthDialog === "function") openGrowthDialog(entry);
   };
 
+  const selectRecord = (id) => {
+    const record = plotRecords.get(id);
+    const svg = insightRow.querySelector(".growth-inline-svg");
+    if (id === selectedEntryId || !record || !svg) return;
+
+    const { entry, x } = record;
+    selectedEntryId = id;
+    const time = insightRow.querySelector(".growth-inline-inspector-heading time");
+    time.setAttribute("datetime", dateTime(entry));
+    time.textContent = displayDate(entry);
+    insightRow.querySelector(".growth-inline-inspector-heading button").dataset.growthInlineEntry = id;
+    for (const key of Object.keys(metrics)) {
+      insightRow.querySelector(`[data-growth-metric="${key}"] strong`).innerHTML = readingValue(entry, key);
+    }
+    const line = svg.querySelector(".growth-inline-crosshair");
+    line.setAttribute("x1", x.toFixed(2));
+    line.setAttribute("x2", x.toFixed(2));
+    for (const point of svg.querySelectorAll("[data-growth-chart-entry]")) {
+      const pressed = String(point.dataset.growthChartEntry === id);
+      if (point.getAttribute("aria-pressed") !== pressed) point.setAttribute("aria-pressed", pressed);
+    }
+  };
+
   insightRow.addEventListener("pointerdown", (event) => {
     const svg = event.target.closest(".growth-inline-svg");
     if (!svg || !event.isPrimary || event.button !== 0) return;
     const matrix = svg.getScreenCTM();
-    const entries = measurementEntries().slice(-90);
-    if (!matrix || !entries.length) return;
-
-    const firstDay = dayNumber(entries[0].date);
-    const lastDay = dayNumber(entries.at(-1).date);
-    const points = entries.map((entry) => ({
-      id: String(entry.id),
-      x: matrix.a * chartX(dayNumber(entry.date), firstDay, lastDay) + matrix.e,
-    }));
+    if (!matrix || !plotRecords.size) return;
+    const points = Array.from(plotRecords, ([id, { x }]) => ({ id, x: matrix.a * x + matrix.e }));
     chartGesture = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, points, dragging: false };
   });
 
@@ -344,7 +383,7 @@
         chartGesture = null;
         return;
       }
-      // Capture on the container, which survives chart rendering.
+      // Keep receiving the gesture when the pointer leaves the plot.
       insightRow.setPointerCapture(event.pointerId);
       gesture.dragging = true;
     }
@@ -358,10 +397,7 @@
         closestDistance = distance;
       }
     }
-    if (!closest || closest.id === selectedEntryId) return;
-    selectedEntryId = closest.id;
-    pointFocusPending = "";
-    queueRender();
+    if (closest) selectRecord(closest.id);
   });
 
   const finishGesture = (event) => {
@@ -378,11 +414,23 @@
   }, true);
 
   insightRow.addEventListener("click", (event) => {
-    const chartPoint = event.target.closest("[data-growth-chart-entry]");
+    let chartPoint = event.target.closest("[data-growth-chart-entry]");
     if (chartPoint) {
-      selectedEntryId = chartPoint.dataset.growthChartEntry;
-      pointFocusPending = chartPoint.dataset.growthPointMetric;
-      queueRender();
+      if (event.detail) {
+        const svg = chartPoint.closest(".growth-inline-svg");
+        let closestDistance = Infinity;
+        for (const hit of document.elementsFromPoint(event.clientX, event.clientY)) {
+          if (!hit.matches(".growth-inline-hit") || !svg.contains(hit)) continue;
+          const { x, y, width, height } = hit.getBoundingClientRect();
+          const distance = Math.hypot(x + width / 2 - event.clientX, y + height / 2 - event.clientY);
+          if (distance < closestDistance) {
+            chartPoint = hit.closest("[data-growth-chart-entry]");
+            closestDistance = distance;
+          }
+        }
+      }
+      selectRecord(chartPoint.dataset.growthChartEntry);
+      chartPoint.focus({ preventScroll: true });
       return;
     }
     const historyToggle = event.target.closest("[data-growth-inline-history-toggle]");
@@ -409,11 +457,9 @@
     const point = event.target.closest("[data-growth-chart-entry]");
     if (!point || !["Enter", " "].includes(event.key)) return;
     event.preventDefault();
-    selectedEntryId = point.dataset.growthChartEntry;
-    pointFocusPending = point.dataset.growthPointMetric;
-    queueRender();
+    selectRecord(point.dataset.growthChartEntry);
   });
 
-  new MutationObserver(queueRender).observe(insightRow, { childList: true, subtree: true });
+  new MutationObserver(queueRender).observe(insightRow, { childList: true });
   queueRender();
 })();

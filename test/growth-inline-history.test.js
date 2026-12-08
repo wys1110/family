@@ -25,14 +25,66 @@ function createHarness(entries, initialBaby = { id: "baby-1", name: "아기", bi
   let baby = initialBaby;
   let focusCalls = 0;
   let capturedPointer = null;
+  let fullRenders = 0;
   let mutationCallback = null;
+
+  const setAttribute = (element, key, value) => element.replace(new RegExp(` ${key}="[^"]*"`), () => ` ${key}="${value}"`);
+  const inspectorTime = /(<time datetime="[^"]+">)[^<]*(<\/time>)/;
+  const svg = {
+    querySelector: () => ({
+      setAttribute(key, value) {
+        markup = markup.replace(/<line class="growth-inline-crosshair"[^>]*>/, (line) => setAttribute(line, key, value));
+      },
+    }),
+    querySelectorAll: () => [...markup.matchAll(/<g class="growth-inline-point[^>]+data-growth-chart-entry="([^"]+)"[^>]*>/g)]
+      .map(([element, id]) => ({
+        dataset: { growthChartEntry: id },
+        getAttribute: () => element.match(/aria-pressed="([^"]+)"/)?.[1],
+        setAttribute(key, value) { markup = markup.replace(element, setAttribute(element, key, value)); },
+      })),
+  };
+  const chartPoint = (id) => ({
+    dataset: { growthChartEntry: id },
+    focus: () => { focusCalls += 1; },
+    closest: () => svg,
+  });
+  let hits = [];
 
   const insightRow = {
     addEventListener(type, listener) { listeners[type] = listener; },
     setPointerCapture(pointerId) { capturedPointer = pointerId; },
     querySelector(selector) {
       if (selector === ".growth-inline-card") return markup.includes("growth-inline-card") ? {} : null;
-      if (selector.startsWith(".growth-inline-point--")) return { focus: () => { focusCalls += 1; } };
+      if (selector === ".growth-inline-svg") return svg;
+      if (selector === ".growth-inline-inspector-heading time") {
+        return {
+          setAttribute(key, value) {
+            markup = markup.replace(inspectorTime, (time) => setAttribute(time, key, value));
+          },
+          set textContent(value) {
+            markup = markup.replace(inspectorTime, (_, open, close) => `${open}${value}${close}`);
+          },
+        };
+      }
+      if (selector === ".growth-inline-inspector-heading button") {
+        return {
+          dataset: {
+            set growthInlineEntry(id) {
+              markup = markup.replace(/<button type="button" data-growth-inline-entry="[^"]+">기록 수정/, (button) =>
+                setAttribute(button, "data-growth-inline-entry", id));
+            },
+          },
+        };
+      }
+      const metric = selector.match(/^\[data-growth-metric="(\w+)"\] strong$/)?.[1];
+      if (metric) {
+        return {
+          set innerHTML(value) {
+            const pattern = new RegExp(`(data-growth-metric="${metric}"[\\s\\S]*?<strong>)[\\s\\S]*?(</strong>)`);
+            markup = markup.replace(pattern, (_, open, close) => `${open}${value}${close}`);
+          },
+        };
+      }
       if (selector === "[data-growth-inline-history-toggle]") {
         return markup.includes("data-growth-inline-history-toggle")
           ? { focus: () => { focusCalls += 1; } }
@@ -41,7 +93,7 @@ function createHarness(entries, initialBaby = { id: "baby-1", name: "아기", bi
       return null;
     },
     get innerHTML() { return markup; },
-    set innerHTML(value) { markup = value; },
+    set innerHTML(value) { markup = value; fullRenders += 1; },
   };
 
   const context = {
@@ -50,6 +102,7 @@ function createHarness(entries, initialBaby = { id: "baby-1", name: "아기", bi
     document: {
       documentElement: { dataset: {} },
       querySelector: (selector) => selector === "#growthInsightRow" ? insightRow : null,
+      elementsFromPoint: () => hits,
     },
     MutationObserver: class {
       constructor(callback) { mutationCallback = callback; }
@@ -70,7 +123,7 @@ function createHarness(entries, initialBaby = { id: "baby-1", name: "아기", bi
     target: {
       closest(selector) {
         if (kind === "add" && selector === "[data-growth-inline-action]") return { dataset: { growthInlineAction: "add" } };
-        if (kind === "point" && selector === "[data-growth-chart-entry]") return { dataset: { growthChartEntry: id, growthPointMetric: "weight" } };
+        if (kind === "point" && selector === "[data-growth-chart-entry]") return chartPoint(id);
         if (kind === "toggle" && selector === "[data-growth-inline-history-toggle]") return {};
         if (kind === "entry" && selector === "[data-growth-inline-entry]") {
           return { dataset: { growthInlineEntry: id } };
@@ -84,6 +137,15 @@ function createHarness(entries, initialBaby = { id: "baby-1", name: "아기", bi
 
   return {
     click,
+    tapOverlappingPoints: (topId, points, clientX, clientY) => {
+      hits = points.map(({ id, x, y }) => ({
+        matches: () => true,
+        closest: () => chartPoint(id),
+        getBoundingClientRect: () => ({ x: x - 14, y: y - 14, width: 28, height: 28 }),
+      }));
+      svg.contains = (hit) => hits.includes(hit);
+      listeners.click({ detail: 1, clientX, clientY, target: { closest: () => chartPoint(topId) } });
+    },
     chartPointer: (type, clientX, clientY) => listeners[type]({
       target: { closest: (selector) => selector === ".growth-inline-svg"
         ? { getScreenCTM: () => ({ a: 1, e: 0 }) }
@@ -96,17 +158,21 @@ function createHarness(entries, initialBaby = { id: "baby-1", name: "아기", bi
       clientY,
     }),
     capturedPointer: () => capturedPointer,
-    keyPoint: (id, key) => listeners.keydown({ key, preventDefault() {}, target: { closest: () => ({ dataset: { growthChartEntry: id, growthPointMetric: "weight" } }) } }),
+    keyPoint: (id, key) => listeners.keydown({ key, preventDefault() {}, target: { closest: () => chartPoint(id) } }),
     dialogCalls,
     entries,
     setBaby: (nextBaby) => { baby = nextBaby; },
     flushFrame,
     focusCalls: () => focusCalls,
+    fullRenders: () => fullRenders,
     historyIds: () => [...markup.matchAll(/class="growth-inline-history-row"\s+data-growth-inline-entry="([^"]+)"/g)]
       .map((match) => match[1]),
     markup: () => markup,
     triggerMutation: () => mutationCallback(),
-    toggleHistory: (open) => listeners.toggle({ target: { matches: (selector) => selector === ".growth-inline-history", open } }),
+    toggleHistory(open) {
+      markup = markup.replace(/(aria-labelledby="growthInlineHistoryTitle")(?: open)?>/, `$1${open ? " open" : ""}>`);
+      listeners.toggle({ target: { matches: (selector) => selector === ".growth-inline-history", open } });
+    },
   };
 }
 
@@ -125,16 +191,47 @@ describe("inline growth measurement history", () => {
 
     harness.chartPointer("pointerdown", 284, 45);
     harness.chartPointer("pointermove", 157, 46);
-    harness.flushFrame();
     expect(harness.capturedPointer()).toBe(1);
     expect(charts(harness.markup())[0]).toContain('class="growth-inline-crosshair" x1="160.00" x2="160.00"');
     harness.click("entry", "middle");
     expect(harness.dialogCalls).toEqual([[middle]]);
 
     harness.chartPointer("pointermove", 35, 47);
-    harness.flushFrame();
     expect(harness.markup()).toContain('data-growth-inline-entry="first">기록 수정');
+    expect(harness.fullRenders()).toBe(1);
     harness.chartPointer("pointerup", 35, 47);
+  });
+
+  test("chooses the nearest visible point when hit areas overlap", () => {
+    const harness = createHarness([entry("first", 1), entry("second", 2)]);
+    harness.tapOverlappingPoints("second", [
+      { id: "second", x: 47, y: 80 },
+      { id: "first", x: 39, y: 80 },
+    ], 39, 80);
+    expect(harness.markup()).toContain('data-growth-inline-entry="first">기록 수정');
+    expect(harness.fullRenders()).toBe(1);
+  });
+
+  test("gives same-day records distinct positions and scrubs them in time order", () => {
+    const day = "2026-07-14";
+    const harness = createHarness([
+      { ...datedEntry("evening", day), time: "19:00" },
+      datedEntry("next", "2026-07-16"),
+      datedEntry("first", "2026-07-12"),
+      { ...datedEntry("morning", day), time: "08:00" },
+      { ...datedEntry("midday", day), time: "13:00" },
+    ]);
+    const ids = ["morning", "midday", "evening"];
+    const xs = ids.map((id) => pointX(harness.markup(), id));
+    expect(xs[0]).toBeLessThan(xs[1]);
+    expect(xs[1]).toBeLessThan(xs[2]);
+    harness.chartPointer("pointerdown", 38, 45);
+    for (const [index, id] of ids.entries()) {
+      harness.chartPointer("pointermove", xs[index], 45);
+      expect(harness.markup()).toContain(`data-growth-inline-entry="${id}">기록 수정`);
+    }
+    harness.chartPointer("pointerup", xs[2], 45);
+    expect(harness.fullRenders()).toBe(1);
   });
 
   test("leaves vertical movement to scrolling without selecting", () => {
@@ -154,12 +251,11 @@ describe("inline growth measurement history", () => {
     expect(index).toContain('<details class="growth-section growth-list-disclosure" aria-labelledby="growthTitle">');
     harness.toggleHistory(true);
     harness.click("point", "e1");
-    harness.flushFrame();
     expect(harness.markup()).toContain('aria-labelledby="growthInlineHistoryTitle" open>');
     harness.toggleHistory(false);
     harness.click("point", "e2");
-    harness.flushFrame();
     expect(harness.markup()).toContain('aria-labelledby="growthInlineHistoryTitle">');
+    expect(harness.fullRenders()).toBe(1);
   });
 
   test("places measurements and visible milestones on an elapsed-date scale", () => {
@@ -268,7 +364,7 @@ describe("inline growth measurement history", () => {
     expect(readings()).toContain("6.2<small>kg</small>");
     expect(readings().filter((value) => value === "—")).toHaveLength(2);
     expect(readings()).not.toContain("55<small>cm</small>");
-    harness.click("point", "full"); harness.flushFrame();
+    harness.click("point", "full");
     expect(harness.dialogCalls).toEqual([]);
     expect(harness.markup()).toContain("2026.07.01 · 08:00");
     expect(readings()).toContain("55<small>cm</small>");
@@ -281,12 +377,12 @@ describe("inline growth measurement history", () => {
   test("supports keyboard selection and falls back when the selected record is removed", () => {
     const entries = [datedEntry("a", "2026-07-01"), datedEntry("b", "2026-08-01")];
     const harness = createHarness(entries);
-    harness.keyPoint("a", "Enter"); harness.flushFrame();
+    harness.keyPoint("a", "Enter");
     expect(harness.markup()).toContain("2026.07.01 · 08:00");
     expect(harness.dialogCalls).toEqual([]);
     entries.shift(); harness.triggerMutation(); harness.flushFrame();
     expect(harness.markup()).toContain("2026.08.01 · 08:00");
-    harness.keyPoint("b", " "); harness.flushFrame();
+    harness.keyPoint("b", " ");
     expect(harness.dialogCalls).toEqual([]);
   });
 
@@ -357,7 +453,7 @@ describe("inline growth measurement history", () => {
     expect(script).not.toContain('data-growth-inline-action="edit"');
     expect(polish).toContain('#growthDialog[data-simple-category="성장"] [data-growth-fields="성장"]');
     expect(config).toContain('{ name: "growth-edit-sheet-polish", version: "20260722-measurement-focus-v2", script: false }');
-    expect(config).toContain('{ name: "growth-inline-chart", version: "20261207-combined-growth-v1" }');
+    expect(config).toContain('{ name: "growth-inline-chart", version: "20261208-growth-chart-selection-v1" }');
     expect(config).toContain('{ name: "growth-inline-visual-polish", version: "20260722-header-meta-v2", script: false }');
     expect(config).toContain('{ name: "growth-inline-approved-polish", version: "20260722-legend-stack-v1", script: false }');
   });

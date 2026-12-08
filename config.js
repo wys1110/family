@@ -166,7 +166,7 @@ window.FAMILY_CONFIG = {
     { name: "calendar-event-range", version: "20260720-mobile-font-step-up-v5", script: false },
     { name: "daily-verse-typography", version: "20260718-font-v2", script: false },
     { name: "growth-width-fix", version: "20260718-mobile-overflow-v1", script: false },
-    { name: "growth-inline-chart", version: "20261207-combined-growth-v1" },
+    { name: "growth-inline-chart", version: "20261208-growth-chart-selection-v1" },
     { name: "growth-inline-visual-polish", version: "20260722-header-meta-v2", script: false },
     { name: "growth-inline-approved-polish", version: "20260722-legend-stack-v1", script: false },
     { name: "invite-link", version: "20261129-family-labels-v1" },
