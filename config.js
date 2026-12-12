@@ -150,7 +150,7 @@ window.FAMILY_CONFIG = {
     { name: "feeding-db-compat", version: "20260717-db-check-fix-v1", style: false },
     { name: "responsive-layout", version: "20261005-core-quality-v5", script: false },
     { name: "responsive-modules", version: "20260716-desktop-v1", script: false },
-    { name: "growth-layout", version: "20261212-medication-group-v1", script: false },
+    { name: "growth-layout", version: "20261212-medication-group-time-v1", script: false },
     { name: "growth-dialog-simple", version: "20261206-medication-editor-v1", style: false },
     { name: "growth-photo-recovery", version: "20261013-speed-v1", style: false },
     { name: "sheet-form-system", version: "20260718-form-redesign-v1", script: false },

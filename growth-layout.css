@@ -244,7 +244,7 @@
   font-size: clamp(11px, 3.4vw, 14px);
 }
 
-#growthMedicationGroupTime {
+#growthMedicationGroupDate {
   margin: 4px 0 0;
   color: var(--secondary);
   font-size: 13px;

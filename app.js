@@ -2792,21 +2792,23 @@ function sameGrowthMedicationRecord(entry, original) {
 
 async function updateGrowthMedication(edit, client, userId, householdId, current) {
   const { entry, fields } = edit;
-  const scoped = (query) => query.eq("id", entry.id).eq("household_id", householdId).eq("baby_id", entry.babyId)
-    .eq("category", entry.category).eq("entry_date", entry.date)
-    .gte("entry_time", `${entry.time}:00`).lte("entry_time", `${entry.time}:59.999999`);
+  const { time, ...patch } = fields;
+  if (time) patch.entry_time = time;
+  const match = (query, snapshot) => {
+    const scoped = query.eq("id", entry.id).eq("household_id", householdId).eq("baby_id", entry.babyId)
+      .eq("category", entry.category).eq("entry_date", entry.date).eq("title", snapshot.title)
+      .gte("entry_time", `${snapshot.time}:00`).lte("entry_time", `${snapshot.time}:59.999999`);
+    return snapshot.note ? scoped.eq("note", snapshot.note) : scoped.or('note.is.null,note.eq.""');
+  };
   try {
-    const { data, error } = await withAuthRecovery(() => {
-      const query = scoped(client.from("growth_entries").update(fields)).eq("title", entry.title);
-      const unchanged = entry.note ? query.eq("note", entry.note) : query.or('note.is.null,note.eq.""');
-      return unchanged.select("id").maybeSingle();
-    }, client, userId, current);
+    const { data, error } = await withAuthRecovery(() => match(client.from("growth_entries").update(patch), entry)
+      .select("id").maybeSingle(), client, userId, current);
     if (!error && data?.id === entry.id) return true;
   } catch { /* An interrupted response can arrive after the write. */ }
   if (!current()) return false;
   try {
-    const { data, error } = await withAuthRecovery(() => scoped(client.from("growth_entries").select("id"))
-      .eq("title", fields.title).eq("note", fields.note).maybeSingle(), client, userId, current);
+    const { data, error } = await withAuthRecovery(() => match(client.from("growth_entries").select("id"), { ...entry, ...fields })
+      .maybeSingle(), client, userId, current);
     return !error && data?.id === entry.id;
   } catch {
     return false;
@@ -2828,7 +2830,9 @@ function openGrowthMedicationGroup(id) {
   if (state.authTransitionPending || (client && (!householdId || !userId))) return toast("가족 정보를 불러온 후 다시 시도해 주세요");
 
   const fields = $("#growthMedicationGroupFields");
-  $("#growthMedicationGroupTime").textContent = `${group[0].date.replace(/-/g, ".")} · ${group[0].time}`;
+  const timeInput = $("#growthMedicationGroupTime");
+  $("#growthMedicationGroupDate").textContent = group[0].date.replace(/-/g, ".");
+  timeInput.value = group[0].time;
   fields.innerHTML = group.map((entry) => {
     const medication = readGrowthMedication(entry);
     return `<details class="medication-edit-item">
@@ -2845,11 +2849,12 @@ function openGrowthMedicationGroup(id) {
   }));
   const changed = ({ name, portion }) =>
     name.value.trim() !== name.defaultValue.trim() || portion.value.trim() !== portion.defaultValue.trim();
+  const pending = (row) => row.entry.time !== timeInput.value || changed(row);
   let saving = false;
   for (const row of rows) {
     row.item.querySelector("[data-medication-detail]").onclick = () => {
       if (!current() || saving) return;
-      if (rows.some(changed)) return toast("바꾼 약 기록을 먼저 저장해 주세요");
+      if (rows.some(pending)) return toast("바꾼 약 기록을 먼저 저장해 주세요");
       const latest = activeBabyEntries().find((entry) => entry.id === row.entry.id);
       if (!latest) return toast("수정할 기록을 찾지 못했어요");
       dialog.close();
@@ -2871,12 +2876,20 @@ function openGrowthMedicationGroup(id) {
   form.onsubmit = async (event) => {
     event.preventDefault();
     if (!current() || saving) return;
-    const edits = rows.filter(changed).map((row) => ({
-      row, entry: row.entry,
-      fields: growthMedicationFields(row.name.value.trim(), row.portion.value.trim(), readGrowthMedication(row.entry).memo),
-    }));
+    const time = timeInput.value;
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+      timeInput.focus();
+      return toast("복용 시간을 입력해 주세요");
+    }
+    const edits = rows.filter(pending).map((row) => {
+      const fields = changed(row)
+        ? growthMedicationFields(row.name.value.trim(), row.portion.value.trim(), readGrowthMedication(row.entry).memo) : {};
+      if (row.entry.time !== time) fields.time = time;
+      return { row, entry: row.entry, fields };
+    });
     if (!edits.length) { dialog.close(); return; }
-    const invalid = edits.find(({ row, fields }) => !row.name.value.trim() || Array.from(fields.note).length > 1000);
+    const invalid = edits.find(({ row, fields }) => fields.note !== undefined
+      && (!row.name.value.trim() || Array.from(fields.note).length > 1000));
     if (invalid) {
       invalid.row.item.open = true;
       invalid.row.name.focus();
