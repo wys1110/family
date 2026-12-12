@@ -11,14 +11,15 @@
       return parts.join(" · ") || "직수";
     }
     if (type === "sleep") return formatDuration(Number(entry.sleepMinutes) || 0);
-    if (type === "health") return [entry.title || "건강 기록", Number(entry.temperature) > 0 ? `${Number(entry.temperature)}°C` : ""].filter(Boolean).join(" · ");
+    if (type === "health") return readGrowthMedication(entry) ? growthMedicationDetail(entry)
+      : [entry.title || "건강 기록", Number(entry.temperature) > 0 ? `${Number(entry.temperature)}°C` : ""].filter(Boolean).join(" · ");
     return entry.diaperKind || "교체";
   };
 
   const makeEditable = (card, entry) => {
-    if (!card || !entry?.id) return;
+    if (!card || !entry?.id || card.dataset.medicationGroupId) return;
     const type = entryType(entry);
-    const label = entryLabel(type);
+    const label = readGrowthMedication(entry) ? "약" : entryLabel(type);
     const detail = entryDetail(entry, type);
     card.dataset.careEntryId = String(entry.id);
     card.setAttribute("role", "button");
@@ -49,8 +50,10 @@
       const entriesAtTime = grouped.get(time) || [];
       const feedingEntries = entriesAtTime.filter((entry) => !["diaper", "health"].includes(entryType(entry)));
       const diaperEntries = entriesAtTime.filter((entry) => ["diaper", "health"].includes(entryType(entry)));
-      row.querySelectorAll(".care-split-cell.feeding .care-split-entry").forEach((card, index) => makeEditable(card, feedingEntries[index]));
-      row.querySelectorAll(".care-split-cell.diaper-health .care-split-entry").forEach((card, index) => makeEditable(card, diaperEntries[index]));
+      const entryFor = (card, fallback) => card.dataset.careEntryId
+        ? entriesAtTime.find((entry) => String(entry.id) === card.dataset.careEntryId) : fallback;
+      row.querySelectorAll(".care-split-cell.feeding .care-split-entry").forEach((card, index) => makeEditable(card, entryFor(card, feedingEntries[index])));
+      row.querySelectorAll(".care-split-cell.diaper-health .care-split-entry").forEach((card, index) => makeEditable(card, entryFor(card, diaperEntries[index])));
     });
   };
 

@@ -21,7 +21,7 @@ const ringSource = read("care-ring-timeline.js");
 const entryEditorStart = ringSource.indexOf("  const openCareEntryEditor = (event) => {");
 const entryEditor = ringSource.slice(entryEditorStart, ringSource.indexOf("\n\n", entryEditorStart));
 const escapeHtml = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-const rowFor = (html, id) => html.match(new RegExp(`<button\\b(?=[^>]*data-care-entry-id="${id}")[\\s\\S]*?<\\/button>`))?.[0] || "";
+const rowFor = (html, id, attribute = "data-care-entry-id") => html.match(new RegExp(`<button\\b(?=[^>]*${attribute}="${id}")[\\s\\S]*?<\\/button>`))?.[0] || "";
 const entries = [
   { id: "f", date: "2000-01-01", time: "00:00", category: "수유·이유식", feedingType: "분유", feedingMl: 120, title: "분유 수유" },
   { id: "p", date: "2000-01-01", time: "03:00", category: "수유·이유식", feedingType: "유축모유", feedingMl: 90, feedingMinutes: 12, title: "유축모유 수유" },
@@ -73,6 +73,7 @@ function clockContext(categories) {
       this.markup = markup;
       selection.hidden = true;
       delete selection.dataset.careEntryId;
+      delete selection.dataset.medicationGroupId;
       label.textContent = detail.textContent = announcement.textContent = "";
       markerNodes.length = 0;
       for (const marker of clockMarkers(markup)) {
@@ -505,20 +506,22 @@ test("23:59 and 00:01 have separate times and filtering leaves a correctly place
   expect(marker.y).toBeCloseTo(180 - radius * Math.cos(angle), 0);
 });
 
-test("simultaneous health records show their own familiar icons and escape markup", () => {
+test("simultaneous medicines share a marker while other health records and their icons stay separate", () => {
   const clock = clockContext(["health"]);
   const records = ["약 복용 기록", "약 복용 · 검수약", "검진 <i>확인</i>"].map((title, index) =>
     ({ ...entries[6], id: `sample-${index}`, title, note: "합성 메모 <img src=x>" }));
   clock.context.renderDailyCareClock(records);
   const html = clock.content.innerHTML, markers = clockMarkers(html);
-  expect(markers.map(({ time, emoji }) => [time, emoji]).sort()).toEqual([["18:00", "💊"], ["18:00", "💊"], ["18:00", "🩺"]]);
+  expect(markers.map(({ time, emoji }) => [time, emoji]).sort()).toEqual([["18:00", "💊"], ["18:00", "🩺"]]);
   expect(html).not.toMatch(/<img src=x>|<i>확인<\/i>|합성 메모/);
   expectClearClock(html, markers);
   const list = timeList(["health"], records);
-  for (const record of records) expect(rowFor(list, record.id)).toContain("18:00");
+  expect(rowFor(list, "sample-0", "data-medication-group-id")).toContain("18:00");
+  expect(rowFor(list, "sample-2")).toContain("18:00");
+  expect(rowFor(list, "sample-1")).toBe("");
 });
 
-test("a recorded medicine name and portion survive generic titles in both clock and list", () => {
+test("a single same-time selection shows every medicine name and portion on the clock and list", () => {
   const clock = clockContext(["health"]);
   const diarrhea = { ...entries[6], id: "diarrhea", title: "건강 기록", note: "약 이름: 설사약 <예시>\n먹인 양: 반 포\n가족 메모" };
   const fever = { ...entries[6], id: "fever", title: "약 복용 기록", note: "약 이름: 열약" };
@@ -526,14 +529,12 @@ test("a recorded medicine name and portion survive generic titles in both clock 
   clock.context.state.growthEntries = records;
   clock.context.renderDailyCareClock(records);
   const markers = clockMarkers(clock.content.innerHTML);
-  expect(markers.map(({ emoji }) => emoji)).toEqual(["💊", "💊"]);
-  const selected = markers.map((_, index) => clock.press(index));
-  expect(selected).toEqual(expect.arrayContaining(["18:00 약\n설사약 <예시> · 반 포", "18:00 약\n열약"]));
-  expect(selected.join("\n")).not.toContain("가족 메모");
+  expect(markers.map(({ emoji }) => emoji)).toEqual(["💊"]);
+  const selected = clock.press(0);
+  expect(selected).toBe("18:00 약 2개\n설사약 <예시> · 열약");
 
   const list = timeList(["health"], records);
-  expect(rowFor(list, diarrhea.id)).toContain("<strong>약</strong><small>설사약 &lt;예시&gt; · 반 포</small>");
-  expect(rowFor(list, fever.id)).toContain("<strong>약</strong><small>열약</small>");
+  expect(rowFor(list, diarrhea.id, "data-medication-group-id")).toContain("<strong>약 2개</strong><small>설사약 &lt;예시&gt; · 반 포\n열약</small>");
   expect(list).not.toMatch(/가족 메모|<예시>/);
 });
 

@@ -27,11 +27,10 @@
     originalRenderDailyCareClock(entries);
     if (!content) return;
 
-    const items = entries
+    const items = groupGrowthMedications(entries
       .filter((entry) => entry.date === carePatternDate && entry.time)
-      .map((entry) => ({ entry, type: growthCareType(entry) }))
-      .filter(({ type }) => type && carePatternCategories.has(type))
-      .sort((a, b) => b.entry.time.localeCompare(a.entry.time));
+      .filter((entry) => carePatternCategories.has(growthCareType(entry)))
+      .sort((a, b) => b.time.localeCompare(a.time)));
 
     if (!items.length) return;
 
@@ -44,10 +43,13 @@
         <span>${items.length}개</span>
       </summary>
       <div class="care-time-list-items">
-        ${items.map(({ entry, type }) => {
-          const [label, detail] = careCopy(entry, type);
+        ${items.map((group) => {
+          const [entry] = group, type = growthCareType(entry);
+          const grouped = group.length > 1;
+          const [label, detail] = grouped ? [`약 ${group.length}개`, group.map(growthMedicationDetail).join("\n")] : careCopy(entry, type);
           const editLabel = `${entry.time} ${label} ${String(detail || "")} 기록 수정`;
-          return `<button type="button" class="care-time-row ${type}" data-care-entry-id="${escapeHtml(String(entry.id || ""))}" aria-label="${escapeHtml(editLabel)}" aria-haspopup="dialog">
+          const editTarget = grouped ? "data-medication-group-id" : "data-care-entry-id";
+          return `<button type="button" class="care-time-row ${type}" ${editTarget}="${escapeHtml(String(entry.id || ""))}" aria-label="${escapeHtml(editLabel)}" aria-haspopup="dialog">
             <time datetime="${escapeHtml(`${entry.date}T${entry.time}`)}">${escapeHtml(entry.time)}</time>
             <i class="care-time-emoji" aria-hidden="true">${careRecordEmoji(entry, type)}</i>
             <span><strong>${escapeHtml(label)}</strong><small>${escapeHtml(String(detail || ""))}</small></span>

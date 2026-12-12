@@ -466,13 +466,19 @@
     const groups = dayItems.filter((entry) => entry.time && carePatternCategories.has(typeOf(entry))).reduce((map, entry) => {
       if (!map.has(entry.time)) map.set(entry.time, []); map.get(entry.time).push(entry); return map;
     }, new Map());
-    const byType = Object.fromEntries(careKinds.map((kind) => [kind, dayItems.filter((entry) => typeOf(entry) === kind)]));
+    const occasions = groupGrowthMedications(dayItems).map(([entry]) => entry);
+    const byType = Object.fromEntries(careKinds.map((kind) => [kind, occasions.filter((entry) => typeOf(entry) === kind)]));
     const sum = (kind, field) => byType[kind].reduce((total, entry) => total + (Number(entry[field]) || 0), 0);
     const dayLabel = carePatternDate === today ? "오늘" : `${["일", "월", "화", "수", "목", "금", "토"][date.getDay()]}요일`;
     document.querySelector("#carePatternDateLabel").textContent = `${date.getMonth() + 1}월 ${date.getDate()}일 · ${dayLabel}`;
     document.querySelector("#carePatternDateNav [data-pattern-day='1']").disabled = carePatternDate >= today;
     const rows = [...groups.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([time, row]) => {
-      const cards = (list) => list.map((entry) => { const kind = typeOf(entry); return `<article class="care-split-entry ${kind}"><span><i></i><strong>${label(kind)}</strong></span><small>${escapeHtml(detail(entry, kind))}</small></article>`; }).join("");
+      const cards = (list) => groupGrowthMedications(list).map((group) => {
+        const [entry] = group, kind = typeOf(entry);
+        if (group.length > 1) return `<button type="button" class="care-split-entry health" data-medication-group-id="${escapeHtml(entry.id)}" aria-haspopup="dialog"><span><i></i><strong>약 ${group.length}개</strong></span><small>${escapeHtml(group.map(growthMedicationDetail).join("\n"))}</small></button>`;
+        const medication = readGrowthMedication(entry);
+        return `<article class="care-split-entry ${kind}" data-care-entry-id="${escapeHtml(entry.id)}"><span><i></i><strong>${medication ? "약" : label(kind)}</strong></span><small>${escapeHtml(medication ? growthMedicationDetail(entry) : detail(entry, kind))}</small></article>`;
+      }).join("");
       return `<div class="care-split-row"><div class="care-split-cell feeding">${cards(row.filter((entry) => !["diaper", "health"].includes(typeOf(entry))))}</div><time class="care-split-time">${escapeHtml(time)}</time><div class="care-split-cell diaper-health">${cards(row.filter((entry) => ["diaper", "health"].includes(typeOf(entry))))}</div></div>`;
     }).join("");
     document.querySelector("#carePatternContent").innerHTML = `<section class="care-linear-card"><div class="care-linear-summary adaptive-feeding-summary"><article class="formula"><span>분유</span><strong>${sum("formula", "feedingMl")}mL</strong><small>${byType.formula.length}회</small></article><article class="pumped"><span>유축</span><strong>${sum("pumped", "feedingMl")}mL</strong><small>${byType.pumped.length}회</small></article><article class="breast"><span>직수</span><strong>${formatDuration(sum("breast", "feedingMinutes"))}</strong><small>${byType.breast.length}회</small></article><article class="solid"><span>이유식</span><strong>${sum("solid", "feedingMl")}mL</strong><small>${byType.solid.length}회</small></article><article class="sleep"><span>수면</span><strong>${formatDuration(sum("sleep", "sleepMinutes"))}</strong><small>${byType.sleep.length}회</small></article><article class="diaper"><span>기저귀</span><strong>${byType.diaper.length}회</strong><small>오늘 기록</small></article><article class="health"><span>건강</span><strong>${byType.health.length}회</strong><small>증상·체온</small></article></div><div class="care-split-heading"><span>수유 · 이유식 · 수면</span><span>시간</span><span>기저귀 · 건강</span></div><div class="care-split-timeline">${rows || '<p class="care-linear-empty">이 날짜에는 돌봄 시간 기록이 없어요.</p>'}</div></section>`;

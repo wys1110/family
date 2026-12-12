@@ -9,6 +9,7 @@ const start = split.indexOf('  renderDailyCareClock = function renderSplitDailyC
 const renderer = split.slice(start, split.indexOf('\n\n  function refreshCurrentTimeMarker', start));
 const app = readFileSync('app.js', 'utf8');
 const point = app.slice(app.indexOf('function clockPoint('), app.indexOf('\n\nfunction renderDailyCareClock'));
+const medicationGrouping = app.slice(app.indexOf('function readGrowthMedication('), app.indexOf('function growthMedicationDoseHasNoUnit('));
 const script = existsSync('live-sleep-pattern.js') ? readFileSync('live-sleep-pattern.js', 'utf8') : '';
 
 function harness() {
@@ -40,7 +41,7 @@ function harness() {
     activeBabyEntries: () => ctx.state.growthEntries, renderCareTimer() {},
     renderCarePattern: items => { live = null; ctx.renderDailyCareClock(items); },
   };
-  vm.createContext(ctx); vm.runInContext(`${helper}\n${point}\n${type}\ngrowthCareType = splitCareType;\n${renderer}`, ctx);
+  vm.createContext(ctx); vm.runInContext(`${medicationGrouping}\n${helper}\n${point}\n${type}\ngrowthCareType = splitCareType;\n${renderer}`, ctx);
   ctx.renderCarePattern([]);
   vm.runInContext(script, ctx);
   return { ctx, events, content, live: () => live, now: () => now,

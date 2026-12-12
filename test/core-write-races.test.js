@@ -73,6 +73,39 @@ test('medicine batch writes once per attempt and retries the same records after 
   expect(h.dialog.open).toBe(false);
 });
 
+test.each([true, false])('grouped medicine edits match the original row and reconcile an uncertain response (%s)', async (committed) => {
+  const calls = [];
+  const entry = { id: 'medicine', babyId: 'baby', category: '건강·병원', date: '2026-12-12', time: '10:30', title: '약 복용 · 합성약', note: '약 이름: 합성약' };
+  const fields = { title: '약 복용 · 합성약', note: '약 이름: 합성약\n먹인 양: 반 포' };
+  const chain = (mode) => {
+    const filters = {};
+    return {
+      eq(key, value) { filters[key] = value; return this; },
+      gte(key, value) { filters[`gte:${key}`] = value; return this; },
+      lte(key, value) { filters[`lte:${key}`] = value; return this; },
+      select() { return this; },
+      async maybeSingle() {
+        calls.push({ mode, filters });
+        if (mode === 'update') throw new Error('response lost');
+        return { data: committed ? { id: entry.id } : null, error: null };
+      },
+    };
+  };
+  const client = { from: (table) => {
+    expect(table).toBe('growth_entries');
+    return { update: (values) => { expect(values).toEqual(fields); return chain('update'); }, select: () => chain('read') };
+  } };
+  const context = vm.createContext({ withAuthRecovery: (operation) => operation() });
+  vm.runInContext(section('async function updateGrowthMedication(', 'function openGrowthMedicationGroup('), context);
+  expect(await context.updateGrowthMedication({ entry, fields }, client, 'user', 'family', () => true)).toBe(committed);
+  const scope = { id: 'medicine', household_id: 'family', baby_id: 'baby', category: '건강·병원',
+    entry_date: '2026-12-12', 'gte:entry_time': '10:30:00', 'lte:entry_time': '10:30:59.999999' };
+  expect(calls).toEqual([
+    { mode: 'update', filters: { ...scope, title: entry.title, note: entry.note } },
+    { mode: 'read', filters: { ...scope, title: fields.title, note: fields.note } },
+  ]);
+});
+
 test.each(['returned', 'thrown'])('quick save %s failure restores controls and allows retry', async (mode) => {
   const write = vi.fn().mockImplementationOnce(async () => {
     if (mode === 'thrown') throw new Error('offline');
