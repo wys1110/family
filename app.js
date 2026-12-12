@@ -70,6 +70,7 @@ let dragState = null;
 let growthPhotoDraft = { existingPaths: [], existingUrls: [], removedPaths: [], newPhotos: [] };
 let activeQuickCategory = null;
 let activeQuickPresets = [];
+const quickMedicineWrites = new WeakMap();
 let growthSaveInProgress = false;
 let quickGrowthSaveInProgress = false;
 let growthDialogReturnPosition = null;
@@ -1073,7 +1074,7 @@ function bindUi() {
   $("#carePatternDateNav").addEventListener("click", changeCarePatternDate);
   $("#quickPresetGrid").addEventListener("click", saveGrowthPresetFromEvent);
   $("#quickDetailButton").addEventListener("click", () => {
-    if (quickGrowthSaveInProgress) return;
+    if (quickGrowthSaveInProgress || $("#quickDetailButton").hidden) return;
     const draft = activeQuickPresets[0];
     $("#quickLogDialog").close();
     openGrowthDialog(null, activeQuickCategory, draft?.kind || "", draft?.kind ? draft : null);
@@ -2648,6 +2649,7 @@ function openGrowthQuick(category) {
   if (!presets.length) { openGrowthDialog(null, category); return; }
   activeQuickCategory = category;
   const dialog = $("#quickLogDialog"), grid = $("#quickPresetGrid");
+  $("#quickDetailButton").hidden = false;
   const diaper = category === "기저귀";
   dialog.classList.toggle("diaper-quick-active", diaper);
   if (diaper) {
@@ -2667,31 +2669,44 @@ async function saveGrowthPresetFromEvent(event) {
   if (quickGrowthSaveInProgress || !$("#quickLogDialog").open) return;
   const button = event.target.closest("[data-preset-index]"); if (!button || button.disabled) return;
   const preset = activeQuickPresets[Number(button.dataset.presetIndex)]; if (!preset) return;
+  const medicine = preset.kind === "medicine";
+  const presets = medicine ? activeQuickPresets : [preset];
   const client = state.supabase, userId = state.session?.user?.id, householdId = state.household?.id;
+  if (medicine && client && (!userId || !householdId || state.authTransitionPending)) return toast("가족 정보를 불러온 후 다시 시도해 주세요");
   const babyId = state.activeBabyId, contextGeneration = bootstrapRequestId;
   const current = () => state.supabase === client && state.session?.user?.id === userId
-    && state.household?.id === householdId && state.activeBabyId === babyId && bootstrapRequestId === contextGeneration;
+    && state.household?.id === householdId && state.activeBabyId === babyId && bootstrapRequestId === contextGeneration
+    && (!medicine || !state.authTransitionPending);
   const controls = [...$("#quickLogDialog").querySelectorAll("button, input, select")].map((control) => ({ control, disabled: control.disabled }));
   quickGrowthSaveInProgress = true;
   controls.forEach(({ control }) => { control.disabled = true; });
   const now = new Date();
-  const entry = {
-    id: uid(), babyId: state.activeBabyId, createdAt: now.toISOString(), title: preset.title, date: dateKey(now), time: now.toTimeString().slice(0, 5), category: activeQuickCategory,
-    height: null, weight: null, head: null, feedingMl: preset.feedingMl || null, feedingType: preset.feedingType || "", feedingSide: preset.feedingSide || "", feedingMinutes: preset.feedingMinutes || null,
-    sleepMinutes: preset.sleepMinutes || null, temperature: preset.temperature || null, diaperKind: preset.diaperKind || "", note: preset.recordNote || "", photoPaths: [], photoUrls: [],
-  };
   try {
+    // Keep the same IDs and timestamp when the same draft is retried after a lost response.
+    const entries = (medicine && quickMedicineWrites.get(presets)) || presets.map((item) => ({
+      id: uid(), babyId, createdAt: now.toISOString(), title: item.title, date: dateKey(now), time: now.toTimeString().slice(0, 5), category: activeQuickCategory,
+      height: null, weight: null, head: null, feedingMl: item.feedingMl || null, feedingType: item.feedingType || "", feedingSide: item.feedingSide || "", feedingMinutes: item.feedingMinutes || null,
+      sleepMinutes: item.sleepMinutes || null, temperature: item.temperature || null, diaperKind: item.diaperKind || "", note: item.recordNote || "", photoPaths: [], photoUrls: [],
+    }));
+    if (medicine) quickMedicineWrites.set(presets, entries);
     if (client && state.session) {
-      const payload = toGrowthRemote(entry);
-      const { error } = await withAuthRecovery(() => client.from("growth_entries").upsert(payload), client, userId, current);
+      const payload = entries.map(toGrowthRemote);
+      const { error } = await withAuthRecovery(() => medicine
+        ? client.from("growth_entries").upsert(payload, { onConflict: "id", ignoreDuplicates: true })
+        : client.from("growth_entries").upsert(payload[0]), client, userId, current);
       if (!current()) return;
       if (error) return toast("기록하지 못했어요. DB 업데이트를 확인해 주세요");
     }
     if (!current()) return;
-    if (!state.growthEntries.some((item) => item.id === entry.id)) state.growthEntries.push(entry);
-    if (!state.supabase) localStorage.setItem(GROWTH_STORAGE_KEY, JSON.stringify(state.growthEntries));
+    const added = entries.filter((entry) => !state.growthEntries.some((item) => item.id === entry.id));
+    if (!client) localStorage.setItem(GROWTH_STORAGE_KEY, JSON.stringify([...state.growthEntries, ...added]));
+    state.growthEntries.push(...added);
+    if (medicine) quickMedicineWrites.delete(presets);
+    const [entry] = entries;
     dispatchGrowthEntrySaved(entry);
-    $("#quickLogDialog").close(); renderGrowth(); showGrowthComplete(`${preset.label} 기록을 저장했어요.`);
+    $("#quickLogDialog").close();
+    renderGrowth();
+    showGrowthComplete(entries.length > 1 ? `약 ${entries.length}개 기록을 저장했어요.` : `${preset.label} 기록을 저장했어요.`);
   } catch (error) {
     if (current()) toast("기록하지 못했어요. 다시 시도해 주세요");
   } finally {

@@ -13,6 +13,7 @@ function quickHarness(write) {
   const dialog = { open: true, close: vi.fn(function () { this.open = false; }), querySelectorAll: () => controls };
   const context = {
     quickGrowthSaveInProgress: false, bootstrapRequestId: 1, activeQuickCategory: '수유·이유식',
+    quickMedicineWrites: new WeakMap(),
     activeQuickPresets: [{ title: '젖병 수유', label: '80 ml', feedingMl: 80 }, { title: '젖병 수유', label: '100 ml', feedingMl: 100 }],
     state: { activeBabyId: 'baby', growthEntries: [], household: { id: 'home' }, session: { user: { id: 'user' } }, supabase: { from: () => ({ upsert: write }) } },
     $: () => dialog, uid: () => String(++id), dateKey: () => '2026-10-13', toGrowthRemote: (entry) => entry,
@@ -45,6 +46,31 @@ test('an additional click after diaper save closes the sheet creates only one re
   expect(write).toHaveBeenCalledTimes(1);
   expect(h.context.state.growthEntries).toHaveLength(1);
   expect(h.context.state.growthEntries[0]).toMatchObject({ category: '기저귀', diaperKind: '대변' });
+});
+
+test('medicine batch writes once per attempt and retries the same records after an uncertain outcome', async () => {
+  const write = vi.fn().mockRejectedValueOnce(new Error('response lost')).mockResolvedValue({ error: null });
+  const h = quickHarness(write);
+  h.context.activeQuickCategory = '건강·병원';
+  h.context.activeQuickPresets = [
+    { kind: 'medicine', label: '합성약 A', title: '약 복용 · 합성약 A', recordNote: '약 이름: 합성약 A\n먹인 양: 2 mL' },
+    { kind: 'medicine', label: '합성약 B', title: '약 복용 · 합성약 B', recordNote: '약 이름: 합성약 B' },
+  ];
+  await h.click(0);
+  expect(h.context.state.growthEntries).toHaveLength(0);
+  expect(h.dialog.open).toBe(true);
+  await h.click(0);
+  expect(write).toHaveBeenCalledTimes(2);
+  const [batch, options] = write.mock.calls[0];
+  expect(write.mock.calls[1]).toEqual([batch, options]);
+  expect(options).toEqual({ onConflict: 'id', ignoreDuplicates: true });
+  expect(batch.map(({ id, note }) => ({ id, note }))).toEqual([
+    { id: '1', note: '약 이름: 합성약 A\n먹인 양: 2 mL' },
+    { id: '2', note: '약 이름: 합성약 B' },
+  ]);
+  expect(batch[0].createdAt).toBe(batch[1].createdAt);
+  expect(h.context.state.growthEntries).toEqual(batch);
+  expect(h.dialog.open).toBe(false);
 });
 
 test.each(['returned', 'thrown'])('quick save %s failure restores controls and allows retry', async (mode) => {
