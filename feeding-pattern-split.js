@@ -13,6 +13,7 @@ function careRecordEmoji(entry, type) {
 
 function careClockRecordName(record) {
   if (record.type === "pumped") return "유축모유";
+  if (record.medications) return `약 ${record.medications.length}개`;
   if (record.emoji === "💊") return "약";
   if (record.type === "diaper") {
     const kind = String(record.entry.diaperKind || "");
@@ -22,7 +23,8 @@ function careClockRecordName(record) {
   return record.label;
 }
 
-function careClockRecordDetail({ entry, type, emoji }) {
+function careClockRecordDetail({ entry, type, emoji, medications }) {
+  if (medications) return medications.map((item) => readGrowthMedication(item).name || "약 복용").join(" · ");
   const positive = (value) => Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : 0;
   const volume = positive(entry.feedingMl);
   if (type === "solid") {
@@ -99,6 +101,7 @@ function bindCareClockSelection(content, groups) {
     index = -1;
     output.hidden = true;
     delete output.dataset.careEntryId;
+    delete output.dataset.medicationGroupId;
     output.removeAttribute("aria-label");
     label.textContent = "";
     detail.textContent = "";
@@ -119,11 +122,13 @@ function bindCareClockSelection(content, groups) {
     const position = records.length > 1 ? ` · ${index + 1}/${records.length}` : "";
     label.textContent = `${record.entry.time} ${careClockRecordName(record)}${position}`;
     detail.textContent = careClockRecordDetail(record);
-    const description = [label.textContent, detail.textContent].filter(Boolean).join(" ");
+    const fullDetail = record.medications ? record.medications.map(growthMedicationDetail).join(", ") : detail.textContent;
+    const description = [label.textContent, fullDetail].filter(Boolean).join(" ");
     const id = String(record.entry.id ?? "");
     output.disabled = !id;
-    if (id) output.dataset.careEntryId = id;
-    else delete output.dataset.careEntryId;
+    delete output.dataset.careEntryId;
+    delete output.dataset.medicationGroupId;
+    if (id) output.dataset[record.medications ? "medicationGroupId" : "careEntryId"] = id;
     output.setAttribute("aria-label", id ? `${description} 기록 수정` : description);
     output.hidden = false;
     announcement.textContent = description;
@@ -263,7 +268,8 @@ function careDurationSector(start, duration) {
     const clockItems = items.filter((entry) => /^([01]\d|2[0-3]):[0-5]\d$/.test(entry.time));
     const positive = (value) => Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : 0;
     const sum = (type, field) => dayEntries.filter((entry) => growthCareType(entry) === type).reduce((total, entry) => total + positive(entry[field]), 0);
-    const count = (type) => dayEntries.filter((entry) => growthCareType(entry) === type).length;
+    const occasions = groupGrowthMedications(dayEntries);
+    const count = (type) => occasions.filter(([entry]) => growthCareType(entry) === type).length;
     const formulaMl = sum("formula", "feedingMl");
     const pumpedMl = sum("pumped", "feedingMl");
     const breastMinutes = sum("breast", "feedingMinutes");
@@ -275,7 +281,8 @@ function careDurationSector(start, duration) {
 
     // Clock geometry uses the same start time and duration as the editable list.
     const sector = careDurationSector;
-    const records = clockItems.map((entry) => {
+    const records = groupGrowthMedications(clockItems).map((group) => {
+      const [entry] = group;
       const [hour, minute] = entry.time.split(":").map(Number);
       const start = hour * 60 + minute;
       const type = growthCareType(entry);
@@ -290,7 +297,7 @@ function careDurationSector(start, duration) {
       const span = Math.min(1440, duration);
       const range = duration ? `<path class="care-band-range ${type}" data-start="${start}" data-duration="${span}" d="${sector(start, duration)}" fill-rule="evenodd">${title}</path>` : "";
       if (type === "sleep" && duration) return { range };
-      return { range, type, start, emoji: careRecordEmoji(entry, type), label, entry };
+      return { range, type, start, emoji: careRecordEmoji(entry, type), label, entry, medications: group.length > 1 ? group : null };
     });
     const groups = careClockEmojiLayout(records.filter(({ emoji }) => emoji));
     const hint = groups.length ? "이모지를 눌러<br><strong>기록 보기</strong>"

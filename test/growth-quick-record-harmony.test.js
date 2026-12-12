@@ -92,7 +92,7 @@ describe("growth quick record harmony", () => {
   });
 
   test("bumps both feeding module cache versions", () => {
-    expect(config).toContain('{ name: "adaptive-feeding", version: "20261212-medicine-multi-v1" }');
+    expect(config).toContain('{ name: "adaptive-feeding", version: "20261212-medication-group-v1" }');
     expect(config).toContain('{ name: "feeding-quick-unified", version: "20261206-diaper-choice-v1" }');
   });
 });

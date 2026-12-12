@@ -8,7 +8,7 @@ const clockMode = readFileSync("care-ring-timeline.js", "utf8");
 
 test("원형 시계 아래 시간별 기록을 수정 가능한 버튼으로 렌더링한다", () => {
   expect(script).toContain('return `<button type="button" class="care-time-row ${type}"');
-  expect(script).toContain('data-care-entry-id="${escapeHtml(String(entry.id || ""))}"');
+  expect(script).toContain('"data-medication-group-id" : "data-care-entry-id"');
   expect(script).toContain('aria-haspopup="dialog"');
   expect(script).toContain("기록 수정");
   expect(script).not.toContain('<article class="care-time-row ${type}">');
@@ -31,6 +31,7 @@ test("시간별 기록을 기본으로 접고, 같은 화면을 다시 그릴 �
     growthCareType: () => "formula",
     carePatternCategories: new Set(["formula"]),
     careRecordEmoji: () => "🍼",
+    groupGrowthMedications: (entries) => entries.map((entry) => [entry]),
     escapeHtml: (value) => value,
   });
   const entries = [{ id: "demo-entry", date: "2026-12-06", time: "08:30", feedingMl: 100 }];

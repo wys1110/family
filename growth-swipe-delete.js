@@ -1,7 +1,7 @@
 (() => {
   const root = document.querySelector('#growthView');
   if (!root) return;
-  const rowSelector = '#growthList .growth-entry, .care-time-row[data-care-entry-id], .care-split-entry[data-care-entry-id], .growth-inline-history-row[data-growth-inline-entry]';
+  const rowSelector = '#growthList .growth-entry[data-id], .care-time-row[data-care-entry-id], .care-split-entry[data-care-entry-id], .growth-inline-history-row[data-growth-inline-entry]';
   const entryId = row => row.dataset.careEntryId || row.dataset.growthInlineEntry || row.dataset.id;
   const width = 76;
   let opened = null, drag = null, suppress = null;

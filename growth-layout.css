@@ -232,3 +232,49 @@
 .baby-archive-empty { display: grid; gap: 5px; padding: 30px 18px; border: 1px dashed var(--growth-border); border-radius: 18px; color: var(--secondary); text-align: center; }
 .baby-archive-empty strong { color: var(--label); font-size: 13px; }
 .baby-archive-empty span { font-size: 10px; line-height: 1.5; }
+#growthView [data-medication-group-id] small {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  display: block;
+}
+
+#growthView .care-band-selection[data-medication-group-id] .care-band-selection-detail {
+  white-space: pre-line;
+  -webkit-line-clamp: 3;
+  font-size: clamp(11px, 3.4vw, 14px);
+}
+
+#growthMedicationGroupTime {
+  margin: 4px 0 0;
+  color: var(--secondary);
+  font-size: 13px;
+}
+
+#growthMedicationGroupFields {
+  display: grid;
+  gap: 8px;
+}
+
+#growthMedicationGroupDialog .medication-edit-item {
+  border: 1px solid var(--separator);
+  border-radius: 14px;
+  padding: 0 12px;
+}
+
+#growthMedicationGroupDialog .medication-edit-item summary {
+  margin: 0;
+  padding-block: 12px;
+  min-height: 44px;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+#growthMedicationGroupDialog .medication-edit-item[open] {
+  padding-bottom: 8px;
+}
+
+#growthMedicationGroupDialog .medication-edit-item input {
+  min-width: 0;
+  font-size: 16px;
+}

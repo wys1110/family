@@ -26,6 +26,28 @@ function harness() {
   return { context, $, buttons, handlers };
 }
 const rowCount = node => (node.innerHTML.match(/class="growth-entry /g) || []).length;
+test("same-time medications occupy one recent record across pagination", () => {
+  const { context, $ } = harness();
+  const med = (id, time, title, extra = {}) => ({ id, babyId: "baby", date: "2026-10-14", time, title, category: "건강·병원", ...extra });
+  context.state.growthEntries = [
+    med("first", "12:00", "약 복용 · 합성약 A"),
+    med("check", "12:00", "체온 기록"),
+    med("second", "12:00", "약 복용 기록", { note: "약 이름: 합성약 B\n먹인 양: 반 포" }),
+    med("earlier", "11:59", "약 복용 · 합성약 C"),
+    med("without-time", "", "약 복용 · 합성약 D"),
+    med("without-time-2", "", "약 복용 · 합성약 E"),
+    med("other-baby", "12:00", "약 복용 · 합성약 F", { babyId: "other" }),
+  ];
+  context.renderGrowthList();
+  const list = $("#growthList");
+  expect(rowCount(list)).toBe(5);
+  expect($("#growthCount").textContent).toBe("5개 기록");
+  expect(list.innerHTML).toContain('data-medication-group-id="first"');
+  expect(list.innerHTML).toContain("합성약 A\n합성약 B · 반 포");
+  expect(list.innerHTML).toContain('data-id="check"');
+  expect(list.innerHTML).toContain('data-id="earlier"');
+  expect(list.innerHTML).not.toContain("합성약 F");
+});
 test('more renders two hundred rows from current records with scroll retained and no full render', () => {
   const { context, $ } = harness();
   context.renderGrowthList();
