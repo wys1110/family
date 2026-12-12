@@ -183,6 +183,11 @@
   gap: 12px;
 }
 
+#quickLogDialog #feedingMedicineDoses:empty,
+#quickLogDialog #quickDetailButton[hidden] {
+  display: none;
+}
+
 #quickLogDialog .feeding-entry-fields label {
   display: grid;
   gap: 6px;
@@ -190,6 +195,7 @@
   color: var(--label);
   font-size: 14px;
   font-weight: 650;
+  overflow-wrap: anywhere;
 }
 
 #quickLogDialog .feeding-entry-fields input {
