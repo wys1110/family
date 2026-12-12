@@ -557,9 +557,10 @@
       <form id="growthMedicationGroupForm" class="sheet-panel">
         <div class="sheet-handle"></div>
         <div class="dialog-header">
-          <div><h2 id="growthMedicationGroupTitle">약 복용 수정</h2><p id="growthMedicationGroupTime"></p></div>
+          <div><h2 id="growthMedicationGroupTitle">약 복용 수정</h2><p id="growthMedicationGroupDate"></p></div>
           <button type="button" class="close-button" data-close="growthMedicationGroupDialog" aria-label="닫기">×</button>
         </div>
+        <label>복용 시간<input id="growthMedicationGroupTime" type="time" required></label>
         <div id="growthMedicationGroupFields"></div>
         <div class="dialog-actions"><button type="submit" class="primary-button">변경 저장</button></div>
       </form>
@@ -644,6 +645,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="family-auth.js?v=20261013-code-reliability-v1" data-module="family-auth"></script>
     <script src="family-data.js?v=20261018-review-performance-v1"></script>
-    <script src="app.js?v=20261212-medication-group-v1"></script>
+    <script src="app.js?v=20261212-medication-group-time-v1"></script>
   </body>
 </html>

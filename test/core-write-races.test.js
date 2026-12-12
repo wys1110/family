@@ -73,16 +73,22 @@ test('medicine batch writes once per attempt and retries the same records after 
   expect(h.dialog.open).toBe(false);
 });
 
-test.each([true, false])('grouped medicine edits match the original row and reconcile an uncertain response (%s)', async (committed) => {
-  const calls = [];
-  const entry = { id: 'medicine', babyId: 'baby', category: '건강·병원', date: '2026-12-12', time: '10:30', title: '약 복용 · 합성약', note: '약 이름: 합성약' };
-  const fields = { title: '약 복용 · 합성약', note: '약 이름: 합성약\n먹인 양: 반 포' };
+test.each([
+  ['details', true, { title: '약 복용 · 합성약', note: '약 이름: 합성약\n먹인 양: 반 포' }],
+  ['time only', true, { time: '00:00' }],
+  ['time and details', true, { time: '23:59', title: '약 복용 · 합성약', note: '약 이름: 합성약\n먹인 양: 반 포' }],
+  ['uncommitted time change', false, { time: '00:00' }],
+])('grouped medicine edits reconcile an uncertain response for %s', async (action, committed, fields) => {
+  const calls = [], writes = [];
+  const entry = { id: 'medicine', babyId: 'baby', category: '건강·병원', date: '2026-12-12', time: '10:30',
+    title: action === 'time only' ? '약 복용 기록' : '약 복용 · 합성약', note: action === 'time only' ? '' : '약 이름: 합성약' };
   const chain = (mode) => {
     const filters = {};
     return {
       eq(key, value) { filters[key] = value; return this; },
       gte(key, value) { filters[`gte:${key}`] = value; return this; },
       lte(key, value) { filters[`lte:${key}`] = value; return this; },
+      or(value) { filters.or = value; return this; },
       select() { return this; },
       async maybeSingle() {
         calls.push({ mode, filters });
@@ -93,16 +99,20 @@ test.each([true, false])('grouped medicine edits match the original row and reco
   };
   const client = { from: (table) => {
     expect(table).toBe('growth_entries');
-    return { update: (values) => { expect(values).toEqual(fields); return chain('update'); }, select: () => chain('read') };
+    return { update: (values) => { writes.push(values); return chain('update'); }, select: () => chain('read') };
   } };
   const context = vm.createContext({ withAuthRecovery: (operation) => operation() });
   vm.runInContext(section('async function updateGrowthMedication(', 'function openGrowthMedicationGroup('), context);
   expect(await context.updateGrowthMedication({ entry, fields }, client, 'user', 'family', () => true)).toBe(committed);
+  const { time, ...details } = fields;
+  expect(writes).toEqual([time ? { ...details, entry_time: time } : details]);
   const scope = { id: 'medicine', household_id: 'family', baby_id: 'baby', category: '건강·병원',
-    entry_date: '2026-12-12', 'gte:entry_time': '10:30:00', 'lte:entry_time': '10:30:59.999999' };
+    entry_date: '2026-12-12' };
+  const match = ({ time, title, note }) => ({ ...scope, title, 'gte:entry_time': `${time}:00`, 'lte:entry_time': `${time}:59.999999`,
+    ...(note ? { note } : { or: 'note.is.null,note.eq.""' }) });
   expect(calls).toEqual([
-    { mode: 'update', filters: { ...scope, title: entry.title, note: entry.note } },
-    { mode: 'read', filters: { ...scope, title: fields.title, note: fields.note } },
+    { mode: 'update', filters: match(entry) },
+    { mode: 'read', filters: match({ ...entry, ...fields }) },
   ]);
 });
 
