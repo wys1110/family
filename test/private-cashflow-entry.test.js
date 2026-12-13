@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import { expect, test } from 'vitest';
 
 const source = readFileSync('app.js', 'utf8');
-const section = source.slice(source.indexOf('function privateCashflowEntry('), source.indexOf('\nfunction authRedirectUrl('));
+const section = source.slice(source.indexOf('function renderAccount('), source.indexOf('\nfunction authRedirectUrl('));
 const owner = readFileSync('family-admin.js', 'utf8').match(/const ADMIN_EMAIL = '([^']+)'/)[1];
 function account(email, { demo = false, household = true } = {}) {
   const root = { innerHTML: '', querySelector: () => null };
@@ -22,19 +22,15 @@ function account(email, { demo = false, household = true } = {}) {
   return root.innerHTML;
 }
 
-test('owner shortcut survives production invite-account rendering, including before household setup', () => {
+test('no account view links to a private dashboard', () => {
   for (const household of [true, false]) {
-    expect(account(owner, { household })).toContain('내 자산 열기');
-    expect(account('other@example.invalid', { household })).not.toContain('script.google.com');
+    for (const email of [owner, owner.toUpperCase(), 'other@example.invalid', null]) {
+      expect(account(email, { household })).not.toMatch(/내 자산|script\.google\.com/);
+    }
   }
-  expect(account(null)).not.toContain('script.google.com');
   expect(account(owner, { demo: true })).not.toContain('script.google.com');
 });
 
-test('shortcut opens isolated owner dashboard without finance data or source document', () => {
-  const html = account(owner);
-  expect(html).toMatch(/href="https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec"/);
-  expect(html).toContain('target="_blank" rel="noopener noreferrer"');
-  expect(html).not.toMatch(/iframe|docs\.google\.com|금융자산 합계|세후 급여/);
-  expect(account(owner.toUpperCase())).toContain('내 자산 열기');
+test('client code has no embedded dashboard destination', () => {
+  expect(source + readFileSync('invite-link.js', 'utf8')).not.toMatch(/script\.google\.com\/macros|privateCashflowEntry/);
 });

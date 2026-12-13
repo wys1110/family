@@ -5,7 +5,8 @@ import { expect, test, vi } from 'vitest';
 const source = readFileSync('native-bridge.js', 'utf8');
 const app = readFileSync('app.js', 'utf8');
 const loginFunctions = app.slice(app.indexOf('function authRedirectUrl('), app.indexOf('\nasync function createHousehold('));
-const logoutFunction = app.slice(app.indexOf('async function signOutCurrentUser('), app.indexOf('\nfunction privateCashflowEntry('));
+const logoutFunction = app.slice(app.indexOf('async function signOutCurrentUser('), app.indexOf('\nfunction renderAccount('));
+const landing = 'https://wys1110.github.io/family/install/return.html';
 const callback = 'com.wys1110.family://login-callback/';
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 
@@ -47,7 +48,7 @@ test.each(['ios','android'])('%s Google login uses PKCE settings, an external br
   vm.runInContext(app.match(/state\.supabase = window\.supabase\.createClient[^;]+;/)[0], h.ctx);
   expect(createClient.mock.lastCall[2]).toBe(h.native.clientOptions);
   await h.ctx.signInWithGoogle();
-  expect(h.client.auth.signInWithOAuth).toHaveBeenCalledWith({ provider: 'google', options: { redirectTo: callback, skipBrowserRedirect: true } });
+  expect(h.client.auth.signInWithOAuth).toHaveBeenCalledWith({ provider: 'google', options: { redirectTo: landing, skipBrowserRedirect: true } });
   expect(h.browser.open).toHaveBeenCalledOnce();
   h.open(callback + '?code=synthetic-code'); await flush();
   expect(h.client.auth.exchangeCodeForSession).toHaveBeenCalledExactlyOnceWith('synthetic-code');
@@ -101,7 +102,7 @@ test('browser cancellation cancels OAuth pending but does not cancel an email li
   expect(h.client.auth.exchangeCodeForSession).not.toHaveBeenCalled();
   const form = { querySelector: () => ({ value: 'synthetic@example.invalid' }), reset: vi.fn() };
   await h.ctx.sendMagicLink({ preventDefault() {}, currentTarget: form });
-  expect(h.client.auth.signInWithOtp).toHaveBeenCalledWith({ email: 'synthetic@example.invalid', options: { emailRedirectTo: callback } });
+  expect(h.client.auth.signInWithOtp).toHaveBeenCalledWith({ email: 'synthetic@example.invalid', options: { emailRedirectTo: landing } });
   h.browserEvents.browserFinished(); h.open(callback + '?code=email-code'); await flush();
   expect(h.client.auth.exchangeCodeForSession).toHaveBeenCalledExactlyOnceWith('email-code');
 });
@@ -184,4 +185,23 @@ test('a previous callback cannot consume a replacement flow before its PKCE requ
   finish({ data: { url: 'https://project.supabase.co/authorize' }, error: null }); await starting;
   h.open(callback + '?code=new-oauth'); await flush();
   expect(h.client.auth.exchangeCodeForSession).toHaveBeenCalledExactlyOnceWith('new-oauth');
+});
+
+test('the fixed Pages callback strips the address and relays only a single PKCE code', () => {
+  const script = readFileSync('install/return.js','utf8');
+  const code = 'abc12345-1111-4222-8333-444444444444';
+  for (const suffix of ['?code='+code,'?code='+code+'&code='+code,'?code='+code+'&next=other','?code='+code+'#access_token=private','?code=invalid','?access_token=private','?error=failed']) {
+    const link = {hidden:true};
+    const history = { replaceState: vi.fn() };
+    const location = { href:landing+suffix, replace:vi.fn() };
+    vm.runInNewContext(script,{URL,location,history,document:{querySelector:s=>s==='a'?link:{}}});
+    expect(history.replaceState).toHaveBeenCalledWith(null,'','/family/install/return.html');
+    if(suffix === '?code='+code) {
+      expect(location.replace).toHaveBeenCalledExactlyOnceWith(callback+suffix);
+      expect(link.hidden).toBe(false);
+    } else {
+      expect(location.replace).not.toHaveBeenCalled();
+      expect(link.hidden).toBe(true);
+    }
+  }
 });

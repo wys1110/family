@@ -19,7 +19,7 @@ const loadApi = () => {
 
 describe('settings family management', () => {
   test('loads a compact settings module and style', () => {
-    expect(config).toContain('{ name: "settings-family-management", version: "20261213-family-exit-v1" }');
+    expect(config).toContain('{ name: "settings-family-management", version: "20261213-family-space-v2" }');
     expect(serviceWorker).toContain('url.pathname.endsWith("/settings-family-management.js")');
     expect(source).toContain('data-settings-family-members');
     expect(css).toContain('.settings-family-members-card');
@@ -119,4 +119,17 @@ describe('settings family management', () => {
   test('restores a growth entry head measurement from its own backup field', () => {
     expect(restoreMeasurementFixMigration).toContain("nullif(backup_row ->> 'height_cm', '')::numeric,\n      nullif(backup_row ->> 'weight_kg', '')::numeric,\n      nullif(backup_row ->> 'head_cm', '')::numeric");
   });
+});
+
+test('only the current owner can rename a space and stale updates cannot replace a newer name', () => {
+  const rename = read('supabase/migrations/20261213113944_rename_household.sql');
+  expect(rename).toContain('actor is distinct from expected_user');
+  expect(rename).toContain('h.owner_id = actor and h.name = expected_name');
+  expect(rename).toContain("m.role = 'owner'");
+  expect(rename).toContain('set name = requested');
+  expect(rename).not.toMatch(/set (owner_id|invite_code)|grant update/i);
+  expect(rename.match(/from public, anon;/g)).toHaveLength(2);
+  expect(source).toContain("state.householdRole === 'owner'");
+  expect(source).toContain('expected_name: target.name, new_name: name');
+  expect(source).toContain(".select('name').eq('id', context.householdId).single()");
 });

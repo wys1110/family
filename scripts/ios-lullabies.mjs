@@ -65,3 +65,17 @@ if (process.env.CAPACITOR_PLATFORM_NAME === 'ios') {
 } else if (process.env.CAPACITOR_PLATFORM_NAME === 'android') {
   await prepareIosLullabies(fileURLToPath(new URL('../android/app/src/main/assets/public/', import.meta.url)));
 }
+
+// A downloadable Android build must not embed a personal dashboard URL or
+// account-based admin fallbacks. The normal server role check remains in use.
+if (process.env.CAPACITOR_PLATFORM_NAME === 'android') {
+  const root = fileURLToPath(new URL('../android/app/src/main/assets/public/', import.meta.url));
+  for (const file of ['app.js', 'family-admin.js', 'platform-request-admin.js']) {
+    const path = join(root, file);
+    const original = await readFile(path, 'utf8');
+    const sanitized = original
+      .replace(/const ((?:PLATFORM_)?ADMIN_EMAIL) = '[^']+';/, 'const $1 = null;');
+    if (/@gmail\.com|script\.google\.com\/macros\//.test(sanitized)) throw new Error('Private link in Android build');
+    await writeFile(path, sanitized);
+  }
+}
