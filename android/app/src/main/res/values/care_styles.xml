@@ -11,4 +11,22 @@
         <item name="android:background">@drawable/care_diaper</item>
         <item name="android:foreground">?android:attr/selectableItemBackground</item>
     </style>
+
+    <style name="CareOption" parent="CareControl">
+        <item name="android:background">@drawable/care_option</item>
+        <item name="android:textColor">#39334C</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">9dp</item>
+        <item name="android:autoSizeMaxTextSize">16sp</item>
+        <item name="android:autoSizeStepGranularity">1dp</item>
+    </style>
+
+    <style name="CareDiaperOption" parent="CareOption">
+        <item name="android:maxLines">2</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:autoSizeMaxTextSize">14sp</item>
+    </style>
 </resources>

@@ -60,3 +60,14 @@ test('the install page has one signed APK matching the published hash and no fak
   expect(shell).toMatch(/id="appDownloadButton" aria-label="앱 다운로드".*href="https:\/\/wys1110.github.io\/family\/install\/"[\s\S]*?tools.append\(notifications\)/);
   expect(shell).not.toContain('familySearchButton');
 });
+
+test('the shipped Android shell keeps native status bar space after startup', () => {
+  const { file } = JSON.parse(readFileSync('install/android.json', 'utf8'));
+  const asset = name => execFileSync('unzip', ['-p', 'install/' + file, 'assets/public/' + name], { encoding: 'utf8' });
+  const viewport = html => html.match(/<meta name="viewport" content="([^"]+)"/)[1];
+  const original = viewport(readFileSync('index.html', 'utf8'));
+  expect(original).toContain('viewport-fit=cover');
+  expect(viewport(asset('index.html'))).toBe(original.replace(', viewport-fit=cover', ''));
+  // Reapplying cover in the boot script cancels Capacitor's native padding on WebView 140+.
+  expect(asset('config.js')).not.toContain('viewport-fit=cover');
+});

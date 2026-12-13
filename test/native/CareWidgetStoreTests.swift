@@ -191,10 +191,25 @@ struct CareWidgetTests {
             return (201, [["id": row["id"]!]])
         }
         try await tap(.feed)
+        precondition(CareWidgetStore.snapshot().draftMl == 100) // Published amount is 120.
         try await tap(.less)
-        precondition(CareWidgetStore.snapshot().draftMl == 110)
+        precondition(CareWidgetStore.snapshot().draftMl == 90)
+        for _ in 0..<10 { try await tap(.less) }
+        precondition(CareWidgetStore.snapshot().draftMl == 10)
+        for _ in 0..<31 { try await tap(.more) }
+        precondition(CareWidgetStore.snapshot().draftMl == 300)
+        let cancelled = CareWidgetStore.snapshot()
         try await tap(.cancel)
         try await tap(.feed)
+        precondition(CareWidgetStore.snapshot().draftMl == 100)
+        do {
+            try await tap(.save, from: cancelled)
+            fatalError("cancelled editor saved in a new session")
+        } catch CareWidgetError.contextChanged {}
+        for (action, amount) in [(PatternAction.preset80, 80), (.preset100, 100), (.preset120, 120)] {
+            try await tap(action)
+            precondition(CareWidgetStore.snapshot().draftMl == amount && records.isEmpty)
+        }
         try await tap(.more)
         let draft = CareWidgetStore.snapshot()
         precondition(records.isEmpty && draft.draftMl == 130)
@@ -205,13 +220,58 @@ struct CareWidgetTests {
         } catch CareWidgetError.contextChanged {}
         precondition(records.count == 1 && records[0]["feeding_ml"] as? Int == 130)
         precondition(records[0]["title"] as? String == "분유 수유" && records[0]["feeding_type"] as? String == "젖병")
-        for (choice, kind) in [(PatternAction.urine, "소변"), (.stool, "대변"), (.both, "소변·대변")] {
+        try await tap(.diaper)
+        try await tap(.both)
+        let oldDiaper = CareWidgetStore.snapshot()
+        try await tap(.cancel)
+        precondition(records.count == 1 && CareWidgetStore.snapshot().panel == nil)
+        for (action, kind) in [(PatternAction.urine, "소변"), (.stool, "대변"), (.both, "소변·대변")] {
+            let count = records.count
             try await tap(.diaper)
-            try await tap(choice)
-            precondition(records.last?["diaper_kind"] as? String == kind)
-            precondition((CareWidgetStore.snapshot().lastStoolAt == nil) == (choice == .urine))
+            precondition(CareWidgetStore.snapshot().diaper == .urine)
+            if action != .urine {
+                try await tap(.urine)
+                try await tap(action)
+            }
+            let selected = CareWidgetStore.snapshot()
+            precondition(records.count == count && selected.panel == .diaper)
+            do {
+                try await tap(.save, from: oldDiaper)
+                fatalError("old diaper selection accepted")
+            } catch CareWidgetError.contextChanged {}
+            try await tap(.save)
+            precondition(records.count == count + 1 && records.last?["diaper_kind"] as? String == kind)
+            precondition((CareWidgetStore.snapshot().lastStoolAt == nil) == (action == .urine))
+            do {
+                try await tap(.save, from: selected)
+                fatalError("diaper recorded twice")
+            } catch CareWidgetError.contextChanged {}
         }
         precondition(records.count == 4 && CareWidgetStore.snapshot().panel == nil)
+        try await tap(.feed)
+        try await tap(.preset80)
+        let previousChild = CareWidgetStore.snapshot()
+        try publish()
+        do {
+            try await tap(.save, from: previousChild)
+            fatalError("draft saved on a different child")
+        } catch CareWidgetError.contextChanged {}
+        try publishChild()
+        precondition(CareWidgetStore.snapshot().panel == nil && records.count == 4)
+        var attempts = [String]()
+        CareMockProtocol.handler = { req in
+            let row = body(req)
+            precondition(row["feeding_ml"] as? Int == 100)
+            attempts.append(row["id"] as! String)
+            if attempts.count == 1 { throw URLError(.networkConnectionLost) }
+            return (201, [["id": row["id"]!]])
+        }
+        try await tap(.feed)
+        try await tap(.save)
+        precondition(CareWidgetStore.snapshot().status?.contains("대기") == true)
+        try await CareWidgetStore.retryPending()
+        precondition(attempts.count == 2 && attempts[0] == attempts[1])
+        print("Passed 100 mL default, limits, presets, diaper confirmation, cancel, stale editor and retry.")
         let awake = CareWidgetStore.snapshot()
         let active = UUID().uuidString // A co-parent already started this session.
         var posts = [[String: String]]()

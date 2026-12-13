@@ -8,7 +8,19 @@ import ActivityKit
 enum CareWidgetKind: String, Codable { case feed, stool, urine, both }
 enum CarePanel: String, Codable { case feed, diaper, lullaby }
 enum LullabyAction: String { case rain, waves, stop }
-enum PatternAction: String { case feed, diaper, less, more, save, urine, stool, both, cancel, sleep, lullaby, info }
+enum PatternAction: String {
+    case feed, diaper, less, more, preset80, preset100, preset120, save, urine, stool, both, cancel, sleep, lullaby, info
+}
+enum DiaperChoice: String, Codable {
+    case urine = "소변", stool = "대변", both = "둘 다"
+    var kind: CareWidgetKind {
+        switch self {
+        case .urine: return .urine
+        case .stool: return .stool
+        case .both: return .both
+        }
+    }
+}
 
 struct CareWidgetSnapshot {
     var scope = ""
@@ -25,7 +37,8 @@ struct CareWidgetSnapshot {
     var sleepStartedAt: Date?
     var pendingSleep = false
     var panel: CarePanel?
-    var draftMl = 120
+    var draftMl = 100
+    var diaper: DiaperChoice = .urine
     var status: String?
     static let empty = CareWidgetSnapshot()
 }
@@ -67,6 +80,12 @@ private struct CareProfile: Codable {
     var sleepStartedAt: Date?
     var panel: CarePanel?
     var draftMl: Int?
+    var diaper: DiaperChoice?
+    // Discard amounts from older widget versions outside this editor's 10 mL steps.
+    var formulaMl: Int {
+        guard let draftMl, (10...300).contains(draftMl), draftMl.isMultiple(of: 10) else { return 100 }
+        return draftMl
+    }
     var notice: String?
     var needsRefresh = false
 }
@@ -151,7 +170,8 @@ private struct CareLedger: Codable {
         result.sleeping = p.sleeping ?? false
         result.sleepStartedAt = p.sleepStartedAt
         result.panel = p.panel
-        result.draftMl = p.draftMl ?? p.amount
+        result.draftMl = p.formulaMl
+        result.diaper = p.diaper ?? .urine
         for entry in own where entry.phase != .undo && !entry.reflectedByApp {
             if entry.kind == .feed { result.lastFeedAt = max(entry.at, result.lastFeedAt ?? entry.at) }
             else if entry.kind != .urine { result.lastStoolAt = max(entry.at, result.lastStoolAt ?? entry.at) }
@@ -376,21 +396,28 @@ enum CareWidgetStore {
             switch (p.panel, action) {
             case (nil, .feed):
                 p.panel = .feed
-                p.draftMl = p.amount
-            case (nil, .diaper): p.panel = .diaper
+                p.draftMl = 100
+            case (nil, .diaper):
+                p.panel = .diaper
+                p.diaper = .urine
             case (nil, .lullaby): p.panel = .lullaby
             case (_, .info):
                 p.notice = p.sleepTicket == nil ? "수면 연결을 확인해 주세요" :
                     p.sleeping == true ? "수면 중 버튼을 누르면 수면을 종료해요" : "수면 시작 · 수유 · 기저귀 · 자장가"
             case (.feed, .less), (.feed, .more):
-                p.draftMl = min(3000, max(1, (p.draftMl ?? p.amount) + (action == .less ? -10 : 10)))
-            case (.feed, .save): return (.feed, p.draftMl ?? p.amount)
-            case (.diaper, .urine): return (.urine, 0)
-            case (.diaper, .stool): return (.stool, 0)
-            case (.diaper, .both): return (.both, 0)
+                p.draftMl = min(300, max(10, p.formulaMl + (action == .less ? -10 : 10)))
+            case (.feed, .preset80): p.draftMl = 80
+            case (.feed, .preset100): p.draftMl = 100
+            case (.feed, .preset120): p.draftMl = 120
+            case (.feed, .save): return (.feed, p.formulaMl)
+            case (.diaper, .urine): p.diaper = .urine
+            case (.diaper, .stool): p.diaper = .stool
+            case (.diaper, .both): p.diaper = .both
+            case (.diaper, .save): return ((p.diaper ?? .urine).kind, 0)
             case (_, .cancel):
                 p.panel = nil
                 p.draftMl = nil
+                p.diaper = nil
             case (nil, .sleep):
                 if state.sleepRequests?.contains(where: { $0.owner == p.owner }) != true {
                     let start = p.sleeping != true
@@ -577,6 +604,7 @@ enum CareWidgetStore {
                Date().timeIntervalSince(prior.at) < 2 {
                 p.panel = nil
                 p.draftMl = nil
+                p.diaper = nil
                 p.revision = UUID().uuidString
                 state.profile = p
                 return
@@ -598,6 +626,7 @@ enum CareWidgetStore {
             p.revision = UUID().uuidString
             p.panel = nil
             p.draftMl = nil
+            p.diaper = nil
             p.notice = nil
             state.profile = p
         }
