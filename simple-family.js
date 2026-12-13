@@ -117,10 +117,53 @@
     const title = document.createElement('strong'); heading.append(subtitle, title);
     // Verse stays live but no longer pushes every page's content below the fold.
     $('#calendarView').append($('.daily-verse-card'));
+    const viewToggle = (label, controls, target, key) => {
+      const toggle = button(label);
+      toggle.className = 'simple-options';
+      toggle.setAttribute('aria-label', label);
+      toggle.setAttribute('aria-controls', controls);
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.addEventListener('click', () => {
+        const open = toggle.getAttribute('aria-expanded') !== 'true';
+        toggle.setAttribute('aria-expanded', String(open));
+        target.dataset[key] = String(open);
+      });
+      target.dataset[key] = 'false';
+      return toggle;
+    };
+    const tabs = $('.calendar-subtabs'), options = $('#calendarViewControls');
+    if (tabs && options) {
+      const row = document.createElement('div');
+      row.className = 'simple-calendar-header';
+      tabs.before(row);
+      row.append(tabs, viewToggle('보기 설정', options.id, $('#calendarView'), 'calendarOptions'));
+      const font = $('.calendar-font-toolbar');
+      if (font) options.append(font);
+    }
+    const careHeading = $('.care-pattern-heading');
+    if (careHeading) {
+      careHeading.append(viewToggle('보기 설정', 'carePatternTabs carePatternCategories', $('#growthView'), 'careOptions'));
+    }
+    const quickDialog = $('#quickLogDialog');
+    if (quickDialog) {
+      const clock = document.createElement('time');
+      clock.className = 'simple-log-time';
+      const refreshTime = () => {
+        const now = new Date();
+        text(clock, now.toTimeString().slice(0, 5));
+        tick = setTimeout(refreshTime, 60000 - now.getTime() % 60000);
+      };
+      quickDialog.querySelector('.close-button').before(clock);
+      let tick;
+      new MutationObserver(() => {
+        clearTimeout(tick);
+        if (quickDialog.open) refreshTime();
+      }).observe(quickDialog, { attributes: true, attributeFilter: ['open'] });
+    }
     const history = $('#growthView .growth-section'), summary = $('.compact-today');
     const pattern = $('.care-pattern-section');
-    if (summary && pattern) summary.after(pattern);
-    if (history && (pattern || summary)) (pattern || summary).after(history);
+    if (summary && pattern) summary.before(pattern);
+    if (history && (summary || pattern)) (summary || pattern).after(history);
     const growthChart = $('#growthInsightRow');
     if (growthChart && history) history.before(growthChart);
     const profileTools = document.createElement('details'); profileTools.className = 'simple-profile-tools';
@@ -147,6 +190,7 @@
       const sleepSource = $(sources.sleep);
       text(quickButtons.sleep.lastElementChild, sleepSource?.textContent.includes('수면 끝') ? '수면 끝' : '수면 시작');
       status.hidden = !hasBaby;
+      status.dataset.running = String(Boolean(running && !running.hidden));
       const runningText = running && !running.hidden ? [$('#careTimerBaby')?.textContent, $('#careTimerLabel')?.textContent, $('#careTimerClock')?.textContent].filter(Boolean).join(' · ') : '수면·수유·기저귀를 아래에서 바로 기록하세요';
       text(statusText, runningText);
       quick.hidden = !hasBaby || !['calendar','growth'].includes(window.FAMILY_APP_STATE?.activeView);

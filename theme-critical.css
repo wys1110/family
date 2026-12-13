@@ -91,25 +91,27 @@ html[data-family-theme-choice="black"] body {
 
 /* Nova: the canonical palette for the complete family UI. */
 html[data-family-design="nova"][data-family-theme-choice="white"] {
-  --nova-bg: #f8f4ff;
+  --nova-bg: #f5f5fb;
   --nova-card: #ffffff;
-  --nova-soft: #f0eaf8;
-  --nova-text: #25212a;
-  --nova-muted: #706779;
-  --nova-accent: #7e57c2;
-  --nova-accent-deep: #63449c;
+  --nova-soft: #f4f4fb;
+  --nova-text: #232338;
+  --nova-muted: #66677b;
+  --nova-accent: #6349c6;
+  --nova-accent-deep: #4e36a4;
   --nova-on-accent: #ffffff;
-  --nova-lilac: #eee5fa;
-  --nova-peach: #ffeadf;
-  --nova-mint: #dceee7;
-  --nova-line: #e9e2ee;
+  --nova-lilac: #ede9ff;
+  --nova-peach: #ffe9df;
+  --nova-mint: #dbf4ed;
+  --nova-line: #e9e9f1;
   --nova-shadow: 0 8px 30px rgba(44, 29, 78, .045);
   --nova-danger: #aa3f56;
-  --simple-sleep: #5260af;
-  --simple-feed: #af5035;
-  --simple-diaper: #916008;
-  --simple-feed-soft: #ffeadf;
-  --simple-diaper-soft: #fff2dc;
+  --simple-sleep: #475caa;
+  --simple-sleep-soft: #e9edff;
+  --simple-music: #147668;
+  --simple-feed: #b34523;
+  --simple-diaper: #85560c;
+  --simple-feed-soft: #ffe9df;
+  --simple-diaper-soft: #fff0cd;
 }
 html[data-family-design="nova"][data-family-theme-choice="black"] {
   --nova-bg: #17161d;
@@ -127,6 +129,8 @@ html[data-family-design="nova"][data-family-theme-choice="black"] {
   --nova-shadow: 0 10px 35px rgba(0, 0, 0, .14);
   --nova-danger: #ff9caf;
   --simple-sleep: #b6bde9;
+  --simple-sleep-soft: #30364e;
+  --simple-music: #99e0d0;
   --simple-feed: #ffb398;
   --simple-diaper: #ffcd83;
   --simple-feed-soft: #493630;
@@ -164,11 +168,11 @@ html[data-family-design="nova"][data-family-theme-choice] body {
 }
 /* Theme thumbnails represent both choices regardless of the active theme. */
 html[data-family-design="nova"] [data-theme-option="white"] .theme-preview {
-  --preview-bg: #f8f4ff !important;
+  --preview-bg: #f5f5fb !important;
   --preview-surface: #ffffff !important;
-  --preview-accent: #7e57c2 !important;
-  --preview-highlight: #eee5fa !important;
-  --preview-text: #25212a !important;
+  --preview-accent: #6349c6 !important;
+  --preview-highlight: #ede9ff !important;
+  --preview-text: #232338 !important;
 }
 html[data-family-design="nova"] [data-theme-option="black"] .theme-preview {
   --preview-bg: #17161d !important;
@@ -221,8 +225,8 @@ html[data-family-theme-choice="black"] {
 
 /* Keep light/dark settings swatches stable regardless of the active theme. */
 html[data-family-design="nova"] [data-theme-option="white"] {
-  --preview-bg: #f8f4ff !important; --preview-surface: #fff !important;
-  --preview-accent: #7e57c2 !important; --preview-highlight: #ffeadf !important; --preview-text: #25212a !important;
+  --preview-bg: #f5f5fb !important; --preview-surface: #fff !important;
+  --preview-accent: #6349c6 !important; --preview-highlight: #ffe9df !important; --preview-text: #232338 !important;
 }
 html[data-family-design="nova"] [data-theme-option="black"] {
   --preview-bg: #17161d !important; --preview-surface: #24232c !important;

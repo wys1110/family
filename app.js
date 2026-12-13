@@ -1365,6 +1365,12 @@ function renderCalendar() {
   $("#calendarMonthCount").textContent = "";
   const first = new Date(year, month, 1); const start = new Date(year, month, 1 - first.getDay());
   const weekSegments = calendarWeekSegments(start);
+  // Size each week to its actual lanes. Keep the complete six-week grid for date navigation.
+  const monthWeeks = Math.ceil((first.getDay() + new Date(year, month + 1, 0).getDate()) / 7);
+  const weekHeights = weekSegments.map(segments => {
+    const lanes = segments.reduce((count, segment) => Math.max(count, segment.lane + 1), 1);
+    return 32 + 18 * Math.min(lanes, MAX_CALENDAR_EVENT_LANES + 1);
+  });
   const eventCounts = Array(42).fill(0);
   const overflowCounts = Array(42).fill(0);
   weekSegments.forEach((segments, weekIndex) => segments.forEach((segment) => {
@@ -1385,6 +1391,9 @@ function renderCalendar() {
     if (key === today) button.classList.add("today");
     if (holiday) button.classList.add("public-holiday-day");
     button.dataset.date = key;
+    const week = Math.floor(i / 7);
+    if (week >= monthWeeks) button.dataset.unusedWeek = "";
+    button.style.height = weekHeights[week] + "px";
     button.setAttribute("aria-label", `${day.getMonth() + 1}월 ${day.getDate()}일${holiday ? `, ${holiday.title}` : ""}, 일정 ${eventCounts[i]}개. 한 번 누르면 일정 확인, 두 번 누르면 새 일정`);
     button.innerHTML = `<span class="day-number">${day.getDate()}</span>`;
     button.addEventListener("click", () => {
@@ -1403,6 +1412,7 @@ function renderCalendar() {
     if (!count) return;
     const badge = document.createElement("span"); badge.className = "calendar-overflow-badge";
     badge.style.cssText = `grid-column:${(offset % 7) + 1};grid-row:${Math.floor(offset / 7) + 1};--event-top:${34 + MAX_CALENDAR_EVENT_LANES * 18}px`;
+    if (offset >= monthWeeks * 7) badge.dataset.unusedWeek = "";
     badge.textContent = `+${count}`; grid.appendChild(badge);
   });
   weekSegments.forEach((segments, weekIndex) => segments.filter((segment) => segment.lane < MAX_CALENDAR_EVENT_LANES).forEach((segment) => {
@@ -1412,6 +1422,7 @@ function renderCalendar() {
     bar.className = `calendar-event-bar${segment.event.isPublicHoliday ? " public-holiday-event" : ""}${isRange ? " range-event" : ""}${segment.continuesBefore ? " continues-before" : ""}${segment.continuesAfter ? " continues-after" : ""}`;
     bar.style.cssText = `grid-column:${segment.startColumn}/${segment.endColumn};grid-row:${weekIndex + 1};--event-top:${34 + segment.lane * 18}px;${segment.event.isPublicHoliday ? PUBLIC_HOLIDAY_STYLE : memberStyle(segment.event.member)}`;
     bar.dataset.eventId = segment.event.id;
+    if (weekIndex >= monthWeeks) bar.dataset.unusedWeek = "";
     bar.setAttribute("aria-label", `${segment.event.title}, ${formatEventRange(segment.event) || segment.event.date}`);
     const timePrefix = !isRange && segment.event.time ? `${segment.event.time} ` : "";
     const label = segment.event.isPublicHoliday
@@ -1431,7 +1442,7 @@ function renderCalendar() {
 function renderAgenda() {
   const date = parseDate(state.selectedDate); const events = state.events.filter((event) => (!state.calendarMember || event.member === state.calendarMember) && eventOccursOn(event, state.selectedDate)).sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
   const holiday = publicHolidayEvent(state.selectedDate);
-  $("#agendaTitle").textContent = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "short" }).format(date);
+  $("#agendaTitle").textContent = state.selectedDate === dateKey(new Date()) ? "오늘 일정" : new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "short" }).format(date);
   $("#agendaCount").textContent = calendarCount(events.length, holiday ? 1 : 0);
   const list = $("#agendaList");
   if (!events.length && !holiday) { list.innerHTML = `<div class="empty-state"><strong>아직 일정이 없어요</strong><span>같은 날짜를 두 번 탭하면 새 일정을 추가할 수 있어요.</span></div>`; return; }
