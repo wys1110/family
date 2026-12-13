@@ -122,3 +122,6 @@ html[data-family-theme="night"] .invite-manual-link {
 #leaveFamily, #leaveFamilyConfirm { width: 100%; min-width: 0; }
 #leaveFamilyConfirm:not([hidden]) { display: grid; gap: 10px; }
 #leaveFamilyConfirm strong { overflow-wrap: anywhere; }
+.invite-link-card:has(#leaveFamilyConfirm:not([hidden])) > :is(p, strong, .invite-link-icon) { display: none; }
+#leaveFamily, #leaveFamilyConfirm button { min-height: 46px; border: 0; border-radius: 13px; padding: 12px; font-size: 14px; font-weight: 700; }
+#confirmLeaveFamily { background: var(--nova-accent, var(--blue)); color: var(--nova-on-accent, var(--surface)); box-shadow: none; }
