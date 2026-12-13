@@ -459,7 +459,7 @@ describe('family wallpaper', () => {
   });
 
   test('delivers the wallpaper editor assets past mobile and PWA caches', () => {
-    expect(html).toContain('theme-critical.css?v=20261213-lavender-v1');
+    expect(html).toContain('theme-critical.css?v=20261213-lavender-v2');
     expect(html).toContain('<script src="config.js"></script>');
     expect(html).toContain('app.js?v=20261213-family-space-v2');
     expect(config).toContain('{ name: "family-wallpapers", version: "20260914-original-photo-v2", script: false }');

@@ -361,9 +361,11 @@ private struct PatternView: View {
     @ViewBuilder private func shortcut(_ action: String, _ title: String, _ ink: Int, _ tile: Int) -> some View {
         let label = VStack(spacing: 3) {
                 CareGlyph(action: action)
-                    .stroke(color(ink), style: StrokeStyle(lineWidth: 1.65, lineCap: .round, lineJoin: .round))
-                    .frame(width: 27.5, height: 27.5)
-                    .frame(width: 52, height: action == "sleep" && snapshot.sleepStartedAt != nil ? 28 : 39)
+                    .stroke(color(ink), style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: 44, maxHeight: 44)
+                    .padding(.vertical, 1)
+                    .frame(width: 52)
                     .background(color(tile), in: RoundedRectangle(cornerRadius: 13))
                 Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     .minimumScaleFactor(0.75).foregroundStyle(color(0x332f41))

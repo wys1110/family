@@ -32,52 +32,89 @@ final class AppUpdate {
     private static final long RETRY_INTERVAL = TimeUnit.MINUTES.toMillis(1);
     private static final long REMIND_INTERVAL = TimeUnit.DAYS.toMillis(1);
 
+    // Only the UI thread reads or writes these flags. A tap can promote an automatic check.
     private boolean checking;
+    private boolean manualRequested;
     private boolean firstOpen = true;
     private AlertDialog dialog;
 
     void check(MainActivity activity) {
-        if (checking || (dialog != null && dialog.isShowing())) return;
-        boolean fresh = firstOpen;
+        check(activity, false);
+    }
+
+    void check(MainActivity activity, boolean manual) {
+        if (dialog != null && dialog.isShowing()) return;
+        manualRequested |= manual;
+        if (checking) return;
+        boolean force = firstOpen || manual;
         firstOpen = false;
         checking = true;
         WORKER.execute(() -> {
-            SharedPreferences prefs = activity.getSharedPreferences("app_update", Context.MODE_PRIVATE);
             try {
+                SharedPreferences prefs = activity.getSharedPreferences("app_update", Context.MODE_PRIVATE);
                 PackageInfo app = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0);
                 long installed = Build.VERSION.SDK_INT >= 28 ? app.getLongVersionCode() : app.versionCode;
                 long now = System.currentTimeMillis();
-                if (!fresh && installed == prefs.getLong("installed", 0)
+                if (!force && installed == prefs.getLong("installed", 0)
                         && (recent(now, prefs.getLong("checked", 0), CHECK_INTERVAL)
-                        || recent(now, prefs.getLong("attempt", 0), RETRY_INTERVAL))) return;
-                prefs.edit().putLong("installed", installed).putLong("attempt", now).remove("checked").apply();
-                Release release = fetch();
-                String url = downloadUrl(installed, release.code, release.name, release.file, release.sha);
-                if (url == null || (release.code == prefs.getLong("promptCode", 0)
-                        && recent(now, prefs.getLong("promptAt", 0), REMIND_INTERVAL))) {
-                    prefs.edit().putLong("checked", now).apply();
+                        || recent(now, prefs.getLong("attempt", 0), RETRY_INTERVAL))) {
+                    activity.runOnUiThread(() -> {
+                        checking = false;
+                        // No fetch occurred. A tap during the throttle check still needs one.
+                        if (manualRequested) check(activity, true);
+                    });
                     return;
                 }
+                prefs.edit().putLong("installed", installed).putLong("attempt", now).remove("checked").apply();
+                Release release = fetch();
+                // Validate even current/older releases before reporting that the app is up to date.
+                String url = downloadUrl(0, release.code, release.name, release.file, release.sha);
+                if (url == null) throw new IOException();
                 activity.runOnUiThread(() -> {
-                    if (activity.isFinishing() || activity.isDestroyed()
-                            || !activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
+                    boolean requested = finishCheck();
+                    if (release.code <= installed || (!requested && release.code == prefs.getLong("promptCode", 0)
+                            && recent(now, prefs.getLong("promptAt", 0), REMIND_INTERVAL))) {
+                        prefs.edit().putLong("checked", now).apply();
+                        if (requested && active(activity)) {
+                            Toast.makeText(activity, "최신 버전입니다.", Toast.LENGTH_SHORT).show();
+                        }
+                        return;
+                    }
+                    if (!active(activity)) {
                         prefs.edit().remove("attempt").apply();
                         return;
                     }
                     try {
                         show(activity, release.name, url);
                     } catch (WindowManager.BadTokenException ignored) {
+                        if (requested) failed(activity);
                         return;
                     }
                     prefs.edit().putLong("checked", now).putLong("promptCode", release.code)
                         .putLong("promptAt", System.currentTimeMillis()).apply();
                 });
             } catch (Exception ignored) {
-                // An offline device or an incomplete release must not block normal use.
-            } finally {
-                activity.runOnUiThread(() -> checking = false);
+                activity.runOnUiThread(() -> {
+                    if (finishCheck() && active(activity)) failed(activity);
+                });
             }
         });
+    }
+
+    private boolean finishCheck() {
+        boolean requested = manualRequested;
+        manualRequested = false;
+        checking = false;
+        return requested;
+    }
+
+    private static boolean active(MainActivity activity) {
+        return !activity.isFinishing() && !activity.isDestroyed()
+            && activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED);
+    }
+
+    private static void failed(MainActivity activity) {
+        Toast.makeText(activity, "새 버전을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.", Toast.LENGTH_SHORT).show();
     }
 
     static boolean recent(long now, long previous, long interval) {

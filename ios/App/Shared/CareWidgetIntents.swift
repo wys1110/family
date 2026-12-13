@@ -87,6 +87,7 @@ struct PatternCareIntent: AppIntent {
 enum WidgetLullaby {
     static let stopWebAudio = Notification.Name("FamilyWidgetStopWebLullaby")
     private static var player: AVAudioPlayer?
+    static var isPlaying: Bool { player?.isPlaying == true }
 
     static func stop() {
         guard let current = player else { return }

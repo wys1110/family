@@ -16,6 +16,10 @@ public class MainActivity extends BridgeActivity {
         updates.check(this);
     }
 
+    void checkAppUpdate() {
+        updates.check(this, true);
+    }
+
     @Override public void onDestroy() {
         updates.dismiss();
         super.onDestroy();

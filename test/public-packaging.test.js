@@ -71,3 +71,12 @@ test('the shipped Android shell keeps native status bar space after startup', ()
   // Reapplying cover in the boot script cancels Capacitor's native padding on WebView 140+.
   expect(asset('config.js')).not.toContain('viewport-fit=cover');
 });
+
+test('iPhone release metadata is independent of the APK and the native header respects safe areas', () => {
+  const release = JSON.parse(readFileSync('install/ios.json','utf8'));
+  expect(release).toMatchObject({ channel: 'testflight', available: expect.any(Boolean), build: expect.any(Number) });
+  expect(release.version).toMatch(/^\d+\.\d+(?:\.\d+)?$/);
+  expect(release.build).toBeGreaterThan(0);
+  expect(readFileSync('scripts/prepare-capacitor.mjs','utf8')).toContain("'ios.json'");
+  expect(readFileSync('simple-family.css','utf8')).toMatch(/data-family-native="ios"[^{}]*\{ padding-top: env\(safe-area-inset-top/);
+});

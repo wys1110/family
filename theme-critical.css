@@ -100,6 +100,8 @@ html[data-family-design="nova"][data-family-theme-choice="white"] {
   --nova-accent-deep: #4e36a4;
   --nova-on-accent: #ffffff;
   --nova-lilac: #ede9ff;
+  --nova-tool-bg: #eae5f8;
+  --nova-tool-ink: #65489b;
   --nova-peach: #ffe9df;
   --nova-mint: #dbf4ed;
   --nova-line: #e9e9f1;

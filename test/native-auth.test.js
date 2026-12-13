@@ -205,3 +205,25 @@ test('the fixed Pages callback strips the address and relays only a single PKCE 
     }
   }
 });
+
+test.each(['android', 'ios', 'web'])('%s checks the installed version once per explicit refresh', platform => {
+  const h = harness({ platform });
+  const key = 'family-refresh-complete-v1';
+  const flags = new Map();
+  h.ctx.sessionStorage = { getItem: k => flags.get(k), removeItem: k => flags.delete(k) };
+  const checkAppUpdate = vi.fn(async () => {});
+  const plugins = h.ctx.window.Capacitor.Plugins;
+  if (platform === 'ios') plugins.CareWidget = { checkAppUpdate };
+  else h.ctx.window.Capacitor.registerPlugin = name => name === 'CareWidget' && { checkAppUpdate };
+  const reload = () => vm.runInContext(source, h.ctx);
+  reload();
+  expect(checkAppUpdate).not.toHaveBeenCalled();
+  flags.set(key, '1');
+  reload();
+  reload();
+  expect(checkAppUpdate).toHaveBeenCalledTimes(platform === 'web' ? 0 : 1);
+  expect(flags.has(key)).toBe(platform === 'web');
+  flags.set(key, '1');
+  reload();
+  expect(checkAppUpdate).toHaveBeenCalledTimes(platform === 'web' ? 0 : 2);
+});

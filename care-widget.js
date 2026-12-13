@@ -2,7 +2,7 @@
   const capacitor = window.Capacitor;
   const platform = capacitor?.getPlatform?.();
   if (!['ios', 'android'].includes(platform)) return;
-  const plugin = capacitor.registerPlugin?.('CareWidget') || capacitor.Plugins?.CareWidget;
+  const plugin = capacitor.Plugins?.CareWidget || capacitor.registerPlugin?.('CareWidget');
   if (!plugin?.publish) return;
 
   const state = window.FAMILY_APP_STATE;

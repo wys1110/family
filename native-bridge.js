@@ -28,6 +28,16 @@
   document.documentElement.dataset.familyNative = capacitor.getPlatform();
 
   if (!['ios', 'android'].includes(capacitor.getPlatform())) return;
+  // All refresh entry points set this flag before navigation. The URL can outlive the tap.
+  try {
+    const key = 'family-refresh-complete-v1';
+    if (sessionStorage.getItem(key) === '1') {
+      sessionStorage.removeItem(key);
+      const widget = plugins.CareWidget || capacitor.registerPlugin?.('CareWidget');
+      widget?.checkAppUpdate?.().catch(() => { /* Native activity no longer visible. */ });
+    }
+  } catch { /* Blocked session storage must not interrupt sign-in. */ }
+
   const redirectUrl = 'https://wys1110.github.io/family/install/return.html';
   const storageKey = 'family-ios-auth-pending-v1';
   const lifetime = 10 * 60 * 1000;
