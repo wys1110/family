@@ -7,11 +7,11 @@ const scopeA = '11111111-1111-4111-8111-111111111111';
 const scopeB = '22222222-2222-4222-8222-222222222222';
 const link = scope => 'com.wys1110.family://care-widget/feed?scope=' + scope;
 const frame = () => new Promise(resolve => setImmediate(resolve));
-function boot({ records = [], launch, demo = false, cold = false } = {}) {
+function boot({ records = [], launch, demo = false, cold = false, platform = 'ios' } = {}) {
   const events = new Map(), controls = new Map();
   const control = id => {
     if (!controls.has(id)) {
-      const node = Object.assign(new EventTarget(), { open: false, value: '', options: [{ value: '분유' }], focus: vi.fn(), select: vi.fn(),
+      const node = Object.assign(new EventTarget(), { open: false, value: '', options: [{ value: '분유' }], click: vi.fn(), focus: vi.fn(), select: vi.fn(),
         close() { this.open = false; this.dispatchEvent(new Event('close')); } });
       controls.set(id, node);
     }
@@ -30,7 +30,7 @@ function boot({ records = [], launch, demo = false, cold = false } = {}) {
   const state = { authReady: !cold, session: cold ? null : session,
     supabase: {}, household: { id: 'h' }, activeBabyId: 'b', babies: [{ id: 'b', name: '한별' }, { id: 'b2', name: '하늘' }], growthEntries: records };
   const window = { FAMILY_APP_STATE: state, FAMILY_DEMO_MODE: demo, FAMILY_CONFIG: { supabaseUrl: 'https://example.test', supabaseAnonKey: 'anon' },
-    Capacitor: { getPlatform: () => 'ios', registerPlugin: () => plugin, Plugins: { App: app } }, addEventListener: (n, f) => events.set(n, f),
+    Capacitor: { getPlatform: () => platform, registerPlugin: () => plugin, Plugins: { App: app } }, addEventListener: (n, f) => events.set(n, f),
     FAMILY_DATA: { readAll: vi.fn(async () => ({ data: [] })) } };
   const document = { querySelector: id => id === 'dialog[open]' ? (control('#growthDialog').open ? control('#growthDialog') : null) : control(id) };
   const js = { window, document, URL, Date, withAuthRecovery: op => op(), fromGrowthRemote: row => ({ ...row, photoPaths: [] }),
@@ -146,7 +146,57 @@ test('foreground reads co-parent records for this household and baby even withou
   r.events.get('appStateChange')({isActive:true}); await frame();
   expect(r.state.supabase.from).toHaveBeenCalledWith('growth_entries');
   expect(query.eq.mock.calls).toEqual([['household_id','h'],['baby_id','b']]);
-  expect(query.in).toHaveBeenCalledWith('category',['수유·이유식','기저귀']);
+  expect(query.in).toHaveBeenCalledWith('category',['수유·이유식','기저귀','수면','건강·병원']);
   expect(query.setHeader).toHaveBeenCalledWith('Authorization','Bearer sample-access');
   expect(r.plugin.publish.mock.lastCall[0].feedingMl).toBe(190);
 });
+
+for (const platform of ['android', 'ios']) {
+  test(platform + ' opens matching shortcuts without auto-saving and rejects stale family shortcuts', async () => {
+    const r = boot({ platform });
+    r.loaded(); await frame();
+    for (const kind of ['quick-feed','diaper','lullaby']) {
+      const control = r.control('.simple-quick [data-quick="' + kind.replace('quick-', '') + '"]');
+      const url = link(scopeA).replace('/feed?', '/' + kind + '?');
+      r.tap(url.replace(scopeA,scopeB));
+      expect(control.click).not.toHaveBeenCalled();
+      r.tap(url);
+      expect(control.click).toHaveBeenCalledOnce();
+    }
+    expect(r.js.openGrowthDialog).not.toHaveBeenCalled();
+    if (platform === 'android') {
+      const payload = r.plugin.publish.mock.calls[0][0];
+      for (const field of ['accessToken','apiKey','babyName','feedingMl','lastStoolAt']) expect(payload).not.toHaveProperty(field);
+    }
+  });
+
+  test(platform + ' sleep starts and stops once, rejecting replay and co-parent changes', async () => {
+    const r = boot({ platform });
+    let i = 0;
+    const storage = new Map();
+    r.js.localStorage = { getItem: k => storage.get(k), setItem: (k,v) => storage.set(k,v), removeItem: k => storage.delete(k) };
+    r.js.crypto = { randomUUID: () => '00000000-1111-4111-8111-' + String(++i).padStart(12,'0') };
+    const sleep = r.window.FAMILY_SLEEP = {
+      isReady: () => true, hasPending: () => false, enabled: () => true,
+      refresh: vi.fn(async () => true),
+      start: vi.fn(async () => { r.js.careTimer = {sharedId:'session'}; }),
+      stop: vi.fn(async () => { r.js.careTimer = null; }),
+    };
+    r.loaded(); await frame();
+    const url = () => link(scopeA).replace('/feed?', '/sleep?') + '&ticket=' + r.plugin.publish.mock.lastCall[0].sleepTicket;
+    const initial = url();
+    r.tap(initial); r.tap(initial); await frame();
+    expect(sleep.start).toHaveBeenCalledOnce();
+    r.tap(initial); await frame();
+    expect(sleep.stop).not.toHaveBeenCalled();
+    const stop = url();
+    r.tap(stop); await frame();
+    expect(sleep.stop).toHaveBeenCalledOnce();
+    r.tap(stop); await frame();
+    expect(sleep.start).toHaveBeenCalledOnce();
+    sleep.refresh.mockImplementation(async () => { r.js.careTimer = {sharedId:'another'}; return true; });
+    r.tap(url()); await frame();
+    expect(sleep.start).toHaveBeenCalledOnce();
+    expect(sleep.stop).toHaveBeenCalledOnce();
+  });
+}

@@ -86,6 +86,8 @@
       rows = next; ready = true;
       render();
       if (finished.length) renderGrowth();
+      window.FAMILY_CARE_WIDGET?.recordsChanged();
+      return true;
     } catch {
       if (current(ctx) && !ready) toast('가족 수면 상태에 연결하지 못했어요. 연결되면 다시 확인합니다');
     }
@@ -174,7 +176,7 @@
     if (pending) await submit();
     else await refresh();
   }
-  window.FAMILY_SLEEP = { enabled, start, stop, cancel, refresh, hasPending: () => Boolean(pending) };
+  window.FAMILY_SLEEP = { enabled, start, stop, cancel, refresh, isReady: () => ready, hasPending: () => Boolean(pending) };
   window.addEventListener('familycontextchange', connect);
   const resume = () => { if (document.hidden) return; if (pending) submit(); else refresh(); };
   window.addEventListener('online', resume);

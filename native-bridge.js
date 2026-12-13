@@ -27,7 +27,7 @@
 
   document.documentElement.dataset.familyNative = capacitor.getPlatform();
 
-  if (capacitor.getPlatform() !== 'ios') return;
+  if (!['ios', 'android'].includes(capacitor.getPlatform())) return;
   const redirectUrl = 'com.wys1110.family://login-callback/';
   const storageKey = 'family-ios-auth-pending-v1';
   const lifetime = 10 * 60 * 1000;
@@ -122,7 +122,7 @@
   };
   current();
   app?.addListener?.('appUrlOpen', ({ url }) => handleUrl(url));
-  browser?.addListener?.('browserFinished', () => { if (current()?.kind === 'oauth') clear(); });
+  if (capacitor.getPlatform() === 'ios') browser?.addListener?.('browserFinished', () => { if (current()?.kind === 'oauth') clear(); });
   window.addEventListener('family:core-ready', () => { if (queuedUrl) handleUrl(queuedUrl); });
   Promise.resolve(app?.getLaunchUrl?.()).then(result => { if (result?.url) handleUrl(result.url); }).catch(() => {});
 })();

@@ -62,4 +62,6 @@ export async function prepareIosLullabies(root) {
 
 if (process.env.CAPACITOR_PLATFORM_NAME === 'ios') {
   await prepareIosLullabies(fileURLToPath(new URL('../ios/App/App/public/', import.meta.url)));
+} else if (process.env.CAPACITOR_PLATFORM_NAME === 'android') {
+  await prepareIosLullabies(fileURLToPath(new URL('../android/app/src/main/assets/public/', import.meta.url)));
 }

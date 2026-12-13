@@ -13,6 +13,9 @@ struct CareWidgetSnapshot {
     var lastStoolAt: Date?
     var undoID: String?
     var undoExpiresAt: Date?
+    var clock: Data?
+    var sleepTicket: String?
+    var sleeping = false
     var status: String?
     static let empty = CareWidgetSnapshot()
 }
@@ -45,6 +48,9 @@ private struct CareProfile: Codable {
     var amount: Int
     var feed: Date?
     var stool: Date?
+    var clock: Data?
+    var sleepTicket: String?
+    var sleeping: Bool?
     var notice: String?
     var needsRefresh = false
 }
@@ -114,6 +120,9 @@ private struct CareLedger: Codable {
         let newest = own.last
         var result = CareWidgetSnapshot(scope: p.scope, revision: p.revision, babyName: p.name,
                                         feedingMl: p.amount, lastFeedAt: p.feed, lastStoolAt: p.stool)
+        result.clock = p.clock
+        result.sleepTicket = p.sleepTicket
+        result.sleeping = p.sleeping ?? false
         for entry in own where entry.phase != .undo && !entry.reflectedByApp {
             if entry.kind == .feed { result.lastFeedAt = max(entry.at, result.lastFeedAt ?? entry.at) }
             else { result.lastStoolAt = max(entry.at, result.lastStoolAt ?? entry.at) }
@@ -268,7 +277,8 @@ enum CareWidgetStore {
 
     static func publish(userId: String, householdId: String, babyId: String, babyName: String,
                         feedingMl: Int, lastFeedAt: Date?, lastStoolAt: Date?,
-                        apiURL: String, apiKey: String, accessToken: String) throws {
+                        apiURL: String, apiKey: String, accessToken: String,
+                        clock: Data? = nil, sleepTicket: String? = nil, sleeping: Bool = false) throws {
         guard apiURL == origin || apiURL == origin + "/",
               let user = UUID(uuidString: userId), let household = UUID(uuidString: householdId),
               let baby = UUID(uuidString: babyId), apiKey.hasPrefix("sb_publishable_"), tokenUser(accessToken) == user else {
@@ -285,6 +295,9 @@ enum CareWidgetStore {
             p.amount = amount
             p.feed = lastFeedAt
             p.stool = lastStoolAt
+            p.clock = clock
+            p.sleepTicket = sleepTicket.flatMap { UUID(uuidString: $0)?.uuidString.lowercased() }
+            p.sleeping = sleeping
             state.entries.removeAll { $0.phase == .saved && ($0.owner != owner || ($0.expires < Date() && !p.needsRefresh)) }
             // A fresh app read is authoritative if a co-parent subsequently changed or removed a record.
             if !p.needsRefresh {

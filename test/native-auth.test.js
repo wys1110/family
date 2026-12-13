@@ -39,8 +39,8 @@ function harness({ platform = 'ios', storage = new Map(), launchUrl, ready = tru
     advance: ms => { now += ms; }, open: url => events.appUrlOpen?.({ url }), coreReady: () => { state.authReady = true; events['family:core-ready']?.(); } };
 }
 
-test('iOS Google login uses PKCE settings, an external browser and the app callback', async () => {
-  const h = harness();
+test.each(['ios','android'])('%s Google login uses PKCE settings, an external browser and the app callback', async platform => {
+  const h = harness({ platform });
   expect(h.native?.clientOptions.auth).toMatchObject({ flowType: 'pkce', detectSessionInUrl: false });
   const createClient = vi.fn(() => h.client);
   h.ctx.window.supabase = { createClient }; h.ctx.config = { supabaseUrl: 'https://project.supabase.co', supabaseAnonKey: 'synthetic-publishable-key' };
@@ -53,7 +53,7 @@ test('iOS Google login uses PKCE settings, an external browser and the app callb
   expect(h.client.auth.exchangeCodeForSession).toHaveBeenCalledExactlyOnceWith('synthetic-code');
 });
 
-test.each(['web', 'android'])('%s keeps its existing login redirects and browser behavior', async platform => {
+test.each(['web'])('%s keeps its existing login redirects and browser behavior', async platform => {
   const h = harness({ platform });
   expect(h.native).toBeUndefined();
   await h.ctx.signInWithGoogle();

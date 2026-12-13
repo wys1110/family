@@ -250,3 +250,14 @@ html[data-family-theme-choice="black"] {
   --theme-story-action: var(--theme-accent);
   --theme-story-on-action: var(--theme-accent-contrast);
 }
+
+/* The native dial is always composited on a light tile. */
+:root {
+  --widget-clock-night: #c9c1e2;
+  --widget-clock-day: #fae9ce;
+  --widget-clock-sleep: #8773bf;
+  --widget-clock-breast: #c76591;
+  --widget-clock-hour: #635e74;
+  --widget-clock-date: #40385b;
+  --widget-clock-marker: #ffffffed;
+}
