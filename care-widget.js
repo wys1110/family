@@ -17,94 +17,72 @@
       || !state.session?.user?.id || !state.household?.id || !state.session.access_token) return null;
     const baby = state.babies.find(item => item.id === state.activeBabyId);
     if (!baby) return null;
-    return { userId: state.session.user.id, householdId: state.household.id, babyId: baby.id, babyName: baby.name || '아기' };
+    return { userId: state.session.user.id, householdId: state.household.id, babyId: baby.id, babyName: baby.name || '아기',
+      babyAgeDays: baby.birthDate ? daysFromBirth(baby.birthDate) : null };
   }
   function sameSelection(a, b) {
     return !!a && !!b && a.userId === b.userId && a.householdId === b.householdId && a.babyId === b.babyId;
   }
   function summary(babyId) {
     let latestBottle = -Infinity, feedingMl = 120, lastFeedAt = 0, lastStoolAt = 0;
-    const now = Date.now();
+    let lastFormulaAt = 0, lastSleepAt = 0, lastDiaperAt = 0, formulaTodayMl = 0;
+    const now = Date.now(), summaryDay = dateKey(new Date(now));
     for (const entry of state.growthEntries) {
       if (entry.babyId !== babyId) continue;
       const time = Date.parse(entry.date + 'T' + (entry.time || '00:00'));
       if (!Number.isFinite(time) || time > now) continue;
-      if (entry.category === '기저귀' && entry.diaperKind?.includes('대변')) {
-        if (entry.time) lastStoolAt = Math.max(lastStoolAt, time);
+      if (entry.category === '수면' && entry.time) {
+        lastSleepAt = Math.max(lastSleepAt, time);
+      } else if (entry.category === '기저귀' && entry.time) {
+        lastDiaperAt = Math.max(lastDiaperAt, time);
+        if (entry.diaperKind?.includes('대변')) lastStoolAt = Math.max(lastStoolAt, time);
       } else if (entry.category === '수유·이유식') {
         const kind = growthCareType(entry);
         if (kind === 'solid') continue;
         if (entry.time) lastFeedAt = Math.max(lastFeedAt, time);
         const ml = Number(entry.feedingMl);
+        if (kind === 'formula') {
+          if (entry.time) lastFormulaAt = Math.max(lastFormulaAt, time);
+          if (entry.date === summaryDay && Number.isInteger(ml) && ml > 0 && ml <= 3000) formulaTodayMl += ml;
+        }
         if (kind !== 'breast' && time >= latestBottle && Number.isInteger(ml) && ml >= 1 && ml <= 3000) {
           latestBottle = time;
           feedingMl = ml;
         }
       }
     }
-    return { feedingMl, lastFeedAt: lastFeedAt || null, lastStoolAt: lastStoolAt || null };
-  }
-  // Store only the dial, never the underlying notes, photos, names of medicines or record IDs.
-  function clockFor(babyId, now) {
-    const day = dateKey(now);
-    const records = [];
-    const rows = state.growthEntries.filter(e => e.babyId === babyId && e.date === day
-      && /^([01]\d|2[0-3]):[0-5]\d$/.test(e.time) && growthCareType(e));
-    for (const [e] of groupGrowthMedications(rows)) {
-      const [h, m] = e.time.split(':').map(Number);
-      const type = growthCareType(e);
-      const minutes = type === 'sleep' ? e.sleepMinutes : type === 'breast' ? e.feedingMinutes : 0;
-      const duration = Math.max(0, Math.min(Number(minutes) || 0, 1440));
-      records.push({ start: h * 60 + m, duration, type, emoji: type === 'sleep' && duration ? '' : careRecordEmoji(e, type) });
-    }
-    const sleeping = typeof careTimer !== 'undefined' && careTimer?.type === 'sleep'
-      && careTimer.babyId === babyId && !careTimer.endedAt;
-    if (sleeping) {
-      const start = Math.max(0, Math.floor((careTimer.startedAt - new Date(day + 'T00:00:00').getTime()) / 60000));
-      records.push({ start, duration: Math.max(1, now.getHours() * 60 + now.getMinutes() - start), type: 'sleep' });
-    }
-    return { day, records, sleeping };
+    return { feedingMl, lastFeedAt: lastFeedAt || null, lastStoolAt: lastStoolAt || null,
+      lastFormulaAt: lastFormulaAt || null, lastSleepAt: lastSleepAt || null, lastDiaperAt: lastDiaperAt || null,
+      formulaTodayMl, summaryDay };
   }
 
-  function drawClock({ day, records }) {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 360;
-    const c = canvas.getContext('2d');
-    const styles = getComputedStyle(document.documentElement);
-    const ink = name => styles.getPropertyValue('--widget-clock-' + name).trim();
-    const arc = (start, minutes, color) => {
-      c.strokeStyle = color;
-      c.lineWidth = 78;
-      c.beginPath();
-      c.arc(180, 180, 108, (start - 360) * Math.PI / 720, (start + minutes - 360) * Math.PI / 720);
-      c.stroke();
+  // The growth card has one shared family photo. Only pass a thumbnail, never its signed URL.
+  let thumbnail = null;
+  function profilePhoto(selected) {
+    const photo = state.wallpapers?.growth;
+    if (!photo?.url || !wallpaperPathIsOwned(photo.path, selected.householdId, 'growth')) {
+      thumbnail = null;
+      return '';
+    }
+    if (thumbnail?.photo === photo && sameSelection(selected, thumbnail.selected)) return thumbnail.bytes;
+    const request = thumbnail = { selected, photo, bytes: '' };
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    image.onload = () => {
+      if (thumbnail !== request || state.wallpapers?.growth !== photo || !sameSelection(selected, selection())) return;
+      const { positionX, positionY, zoom } = normalizeWallpaperCrop(photo);
+      const w = image.naturalWidth, h = image.naturalHeight, side = Math.min(w, h) / zoom;
+      if (!side) return;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 96;
+      try {
+        canvas.getContext('2d').drawImage(image, (w - side) * positionX / 100, (h - side) * positionY / 100, side, side, 0, 0, 96, 96);
+        request.bytes = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+      } catch { return; }
+      void publish();
     };
-    const track = c.createLinearGradient(0, 35, 0, 325);
-    track.addColorStop(0, ink('night'));
-    track.addColorStop(1, ink('day'));
-    arc(0, 1440, track);
-    for (const r of records) {
-      if (r.duration) arc(r.start, r.duration, r.type === 'sleep' ? ink('sleep') : ink('breast'));
-    }
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillStyle = ink('hour');
-    c.font = '600 22px system-ui';
-    for (const [label, x, y] of [['00',180,16],['06',344,180],['12',180,345],['18',16,180]]) c.fillText(label, x, y);
-    c.font = 'bold 32px system-ui';
-    c.fillStyle = ink('date');
-    c.fillText(day.slice(5).replace('-', '.'), 180, 180);
-    c.font = '26px system-ui';
-    c.fillText('🌙', 180, 97);
-    c.fillText('☀️', 180, 263);
-    for (const { point, records: group } of careClockEmojiLayout(records.filter(r => r.emoji))) {
-      c.fillStyle = ink('marker');
-      c.beginPath();
-      c.arc(point.x, point.y, 13, 0, 2 * Math.PI);
-      c.fill();
-      c.fillText(group[0].emoji, point.x, point.y);
-    }
-    return canvas.toDataURL('image/png').split(',')[1];
+    image.src = photo.url;
+    return '';
   }
 
   function enqueue(action) {
@@ -114,6 +92,7 @@
   function invalidate(userOnly) {
     version++;
     published = null;
+    thumbnail = null;
     needsRead.clear();
     if (widgetForm && dialog.open) dialog.close();
     widgetForm = null;
@@ -124,22 +103,23 @@
     const selected = selection();
     if (!selected) return;
     const token = state.session.access_token;
-    const data = { ...selected, ...summary(selected.babyId) };
-    const clock = typeof careClockEmojiLayout === 'function' ? clockFor(selected.babyId, new Date()) : null;
+    const data = { ...selected, ...summary(selected.babyId), babyPhoto: profilePhoto(selected) };
+    if (platform === 'android') {
+      delete data.lastFeedAt;
+      delete data.lastStoolAt;
+    }
     const sleepTicket = ticketForSleep();
     const timer = typeof careTimer !== 'undefined' && careTimer?.type === 'sleep'
       && careTimer.babyId === selected.babyId && !careTimer.endedAt && careTimer.sharedId ? careTimer : null;
     const sleepSessionId = timer?.sharedId || '';
     const sleepStartedAt = timer?.startedAt || 0;
-    const key = JSON.stringify([data, clock, sleepTicket, sleepSessionId, sleepStartedAt]);
+    const key = JSON.stringify([data, sleepTicket, sleepSessionId, sleepStartedAt]);
     const generation = ++version;
     return enqueue(async () => {
       if (generation !== version || !sameSelection(selected, selection())) return;
       if (published?.key !== key || published.token !== token) {
         // Widgets use the existing short-lived session. Never share a refresh token.
-        const { userId, householdId, babyId } = selected;
-        const snapshot = platform === 'android' ? { userId, householdId, babyId, feedingMl: data.feedingMl } : data;
-        const result = await plugin.publish({ ...snapshot, clock: clock ? drawClock(clock) : '',
+        const result = await plugin.publish({ ...data,
           sleepTicket, sleeping: !!timer, sleepSessionId, sleepStartedAt, accessToken: token,
           apiURL: window.FAMILY_CONFIG.supabaseUrl, apiKey: window.FAMILY_CONFIG.supabaseAnonKey });
         if (generation !== version || !sameSelection(selected, selection()) || !result?.scope) return;
@@ -149,7 +129,7 @@
     });
   }
 
-  // Include sleep and health so the clock reflects family changes on resume. Preserve edits and
+  // Include sleep and health so the app reflects family changes on resume. Preserve edits and
   // deletes the family app completed while the scoped read was in flight.
   async function readCareRecords(selected) {
     const client = state.supabase;
@@ -160,7 +140,7 @@
     const { data, error } = await withAuthRecovery(() => window.FAMILY_DATA.readAll(() =>
       client.from('growth_entries').select('*').eq('household_id', selected.householdId).eq('baby_id', selected.babyId)
         .in('category', categories).order('entry_date', { ascending: false })
-        .setHeader('Authorization', 'Bearer ' + state.session.access_token), { isCurrent: current }), client, selected.userId, current);
+        .setHeader('Authorization', 'Bearer ' + state.session.access_token), { pageSize: 1000, isCurrent: current }), client, selected.userId, current);
     if (error || !current()) return false;
     const incoming = new Map(data.map(row => [row.id, fromGrowthRemote(row)]));
     const photos = [];

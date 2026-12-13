@@ -75,10 +75,8 @@ public class CareWidgetPlugin extends Plugin {
             String session = call.getString("sleepSessionId", "");
             if (!session.isEmpty()) session = UUID.fromString(session).toString();
             long started = session.isEmpty() ? 0L : call.getLong("sleepStartedAt", 0L);
-            String clock = call.getString("clock", "");
             String ticket = call.getString("sleepTicket", "");
             if (!ticket.isEmpty()) ticket = UUID.fromString(ticket).toString();
-            if (clock.length() > 750000) throw new IllegalArgumentException();
             int ml = call.getInt("feedingMl", 120);
             String scope;
             synchronized (CareActions.class) {
@@ -90,7 +88,7 @@ public class CareWidgetPlugin extends Plugin {
                 }
                 CareActions.publish(prefs, owner, hash(user), scope,
                     CareApi.credentials(call.getString("apiURL"), call.getString("apiKey"), call.getString("accessToken"),
-                        user, home, baby).put("session", session), clock, ml > 0 && ml <= 3000 ? ml : 120, ticket, started);
+                        user, home, baby).put("session", session), ml > 0 && ml <= 3000 ? ml : 120, ticket, started, call.getData());
             }
             CareWidget.refresh(getContext());
             JSObject result = new JSObject();

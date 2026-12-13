@@ -193,8 +193,10 @@ describe('family wallpaper', () => {
     }], 'household-1');
     harness.signedUrls.resolve({ data: [{ path: 'household-1/wallpapers/calendar/photo.jpg', signedUrl: 'signed.jpg' }], error: null });
 
-    await expect(pending).resolves.toBe(true);
-    expect(harness.state.wallpapers.calendar).toEqual({
+    const prepared = await pending;
+    expect(harness.state.wallpapers).toBe(harness.h1Wallpapers);
+    expect(harness.renderWallpapers).not.toHaveBeenCalled();
+    expect(prepared.calendar).toEqual({
       path: 'household-1/wallpapers/calendar/photo.jpg', url: 'signed.jpg', positionX: 25, positionY: 75, zoom: 1.5,
     });
   });
@@ -461,7 +463,7 @@ describe('family wallpaper', () => {
   test('delivers the wallpaper editor assets past mobile and PWA caches', () => {
     expect(html).toContain('theme-critical.css?v=20261213-lavender-v2');
     expect(html).toContain('<script src="config.js"></script>');
-    expect(html).toContain('app.js?v=20261213-family-space-v2');
+    expect(html).toContain('app.js?v=20261213-hidden-travel-v3');
     expect(config).toContain('{ name: "family-wallpapers", version: "20260914-original-photo-v2", script: false }');
     expect(config).toContain('{ name: "wallpaper-editor", version: "20260815-v1" }');
     expect(serviceWorker).toContain('url.pathname.endsWith("/family-wallpapers.css")');

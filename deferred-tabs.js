@@ -14,11 +14,10 @@
     const tab = document.createElement('button');
     tab.className = 'view-tab'; tab.type = 'button'; tab.dataset.view = view; tab.textContent = text;
     if (view === 'assistant') nav.insertBefore(tab, nav.querySelector('[data-view="english"]'));
-    else if (view === 'english' || view === 'travel') nav.insertBefore(tab, nav.querySelector('[data-view="settings"]'));
+    else if (view === 'english') nav.insertBefore(tab, nav.querySelector('[data-view="settings"]'));
     else nav.appendChild(tab);
   };
   createTab('english', '📖 동화');
-  createTab('travel', '✈️ 여행');
   createTab('assistant', '💬 육아');
   const notice = document.createElement('section');
   notice.className = 'settings-card'; notice.hidden = true; notice.setAttribute('role', 'status');
@@ -34,6 +33,7 @@
     }
   };
   const ensure = view => {
+    if (view === 'travel') return Promise.resolve();
     if (loaded.has(view)) return Promise.resolve();
     if (pending.has(view)) return pending.get(view);
     const styles = api.prepare(view);
@@ -48,6 +48,7 @@
   };
   const original = switchView;
   const navigate = function(requestedView) {
+    if (requestedView === 'travel') requestedView = 'calendar';
     if (loadingView === requestedView && pending.has(requestedView)) return;
     const id = ++requestId;
     if (!groups[requestedView] || loaded.has(requestedView)) {

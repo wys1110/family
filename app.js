@@ -603,12 +603,16 @@ async function loadRemoteData(requestId, sessionKey, householdId) {
   const supabase = state.supabase;
   const current = () => isCurrentBootstrap(requestId, sessionKey) && state.household?.id === householdId;
   const remoteQuery = (operation) => withAuthRecovery(operation, supabase, sessionKey, current);
+  const previousWallpapers = state.wallpapers;
   const [babiesResult, eventsResult, growthResult, membersResult, wallpapersResult] = await Promise.all([
     remoteQuery(() => window.FAMILY_DATA.readAll(() => supabase.from("babies").select("*").eq("household_id", householdId).order("birth_date"))),
     remoteQuery(() => readHouseholdEvents(supabase, householdId, current)),
-    remoteQuery(() => window.FAMILY_DATA.readAll(() => supabase.from("growth_entries").select("*").eq("household_id", householdId).order("entry_date", { ascending: false }))),
+    remoteQuery(() => window.FAMILY_DATA.readAll(() => supabase.from("growth_entries").select("*").eq("household_id", householdId).order("entry_date", { ascending: false }), { pageSize: 1000, isCurrent: current })),
     remoteQuery(() => window.FAMILY_DATA.readAll(() => supabase.from("calendar_members").select("*").eq("household_id", householdId).order("sort_order"))),
-    remoteQuery(() => supabase.from("household_wallpapers").select("*").eq("household_id", householdId)),
+    // Sign photos while the other pages load. Apply them only after all requests pass the session check.
+    remoteQuery(() => supabase.from("household_wallpapers").select("*").eq("household_id", householdId))
+      .then(async result => result.error || !current() ? result : { data: await hydrateWallpaperUrls(result.data, householdId) })
+      .catch(error => ({ error })),
   ]);
   if (!isCurrentBootstrap(requestId, sessionKey) || state.household?.id !== householdId) return false;
   if ([babiesResult, eventsResult, growthResult, membersResult, wallpapersResult].some((result) => window.FAMILY_AUTH_API.isAuthError(result.error))) return false;
@@ -631,12 +635,11 @@ async function loadRemoteData(requestId, sessionKey, householdId) {
   state.familyMembers = membersResult.error || !membersResult.data?.length
     ? [...DEFAULT_FAMILY_MEMBERS]
     : membersResult.data.map((row) => ({ id: row.id, name: row.name, color: validColor(row.color) }));
-  if (wallpapersResult.error) {
-    state.wallpapers = { calendar: null, growth: null };
+  if (wallpapersResult.error) toast("월페이퍼를 불러오지 못했어요");
+  if (state.wallpapers === previousWallpapers && (wallpapersResult.error || wallpapersResult.data)) {
+    state.wallpapers = wallpapersResult.error ? { calendar: null, growth: null } : wallpapersResult.data;
     renderWallpapers();
-    toast("월페이퍼를 불러오지 못했어요");
   }
-  else await hydrateWallpaperUrls(wallpapersResult.data, householdId);
   if (!state.familyMembers.some((member) => member.name === state.quickMember)) state.quickMember = state.familyMembers[0]?.name || "가족";
   if (state.babies.length === 1 && state.growthEntries.some((entry) => !entry.babyId)) {
     const babyId = state.babies[0].id;
@@ -866,23 +869,16 @@ async function hydrateWallpaperUrls(rows, householdId) {
   if (!wallpaperSessionIsCurrent(context)) return false;
   const valid = (rows || []).filter((row) => WALLPAPER_SURFACES.has(row.surface) && row.household_id === householdId && wallpaperPathIsOwned(row.photo_path, householdId, row.surface));
   const paths = valid.map((row) => row.photo_path);
-  if (!paths.length) {
-    if (!wallpaperSessionIsCurrent(context) || state.wallpapers !== context.wallpapers) return false;
-    state.wallpapers = { calendar: null, growth: null };
-    renderWallpapers();
-    return true;
-  }
+  if (!paths.length) return { calendar: null, growth: null };
   const { data, error } = await withAuthRecovery(() => context.supabase.storage.from(GROWTH_PHOTO_BUCKET).createSignedUrls(paths, 3600), context.supabase, context.userId, () => wallpaperSessionIsCurrent(context));
   if (error || !wallpaperSessionIsCurrent(context) || state.wallpapers !== context.wallpapers) return false;
   const urls = new Map((data || []).map((item) => [item.path, item.signedUrl]));
-  state.wallpapers = Object.fromEntries([...WALLPAPER_SURFACES].map((surface) => {
+  return Object.fromEntries([...WALLPAPER_SURFACES].map((surface) => {
     const row = valid.find((item) => item.surface === surface);
     if (!row) return [surface, null];
     const crop = normalizeWallpaperCrop(row);
     return [surface, { path: row.photo_path, url: urls.get(row.photo_path) || "", ...crop }];
   }));
-  renderWallpapers();
-  return true;
 }
 async function photoDataUrl(file) { return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file); }); }
 function wallpaperExtension(file) { const type = file.type || "image/jpeg"; return type.includes("png") ? "png" : type.includes("webp") ? "webp" : type.includes("heic") ? "heic" : "jpg"; }
@@ -927,6 +923,7 @@ async function saveWallpaper(surface, file, crop) {
   if (context.previous?.path && wallpaperPathIsOwned(context.previous.path, context.householdId, surface)) await withAuthRecovery(() => storage.remove([context.previous.path]), context.supabase, context.userId, () => wallpaperMutationIsCurrent(context));
   if (!wallpaperMutationIsCurrent(context)) return false;
   state.wallpapers[surface] = { path, url: signedUrl, ...crop }; renderWallpapers();
+  if (surface === "growth") window.FAMILY_CARE_WIDGET?.recordsChanged();
   toast("가족 월페이퍼를 바꿨어요");
   return true;
 }
@@ -946,6 +943,7 @@ async function saveWallpaperCrop(surface, crop) {
   if (!wallpaperMutationIsCurrent(context)) return false;
   state.wallpapers[surface] = { ...context.previous, ...crop };
   renderWallpapers();
+  if (surface === "growth") window.FAMILY_CARE_WIDGET?.recordsChanged();
   toast("월페이퍼 위치를 저장했어요");
   return true;
 }
@@ -1023,6 +1021,7 @@ async function removeWallpaper(surface) {
   if (context.previous.path && wallpaperPathIsOwned(context.previous.path, context.householdId, surface)) await withAuthRecovery(() => context.supabase.storage.from(GROWTH_PHOTO_BUCKET).remove([context.previous.path]), context.supabase, context.userId, () => wallpaperMutationIsCurrent(context));
   if (!wallpaperMutationIsCurrent(context)) return false;
   state.wallpapers[surface] = null; renderWallpapers();
+  if (surface === "growth") window.FAMILY_CARE_WIDGET?.recordsChanged();
   toast("월페이퍼를 삭제했어요");
   return true;
 }
@@ -1062,13 +1061,6 @@ function bindUi() {
   document.querySelectorAll(".view-tab").forEach((button) => {
     button.addEventListener("click", () => switchView(button.dataset.view));
     button.addEventListener("pointerup", releaseTouchTabFocus);
-  });
-  // Travel's tab is injected by deferred-tabs.js after bindUi() has run, so
-  // the initial per-button binding above cannot see it. Delegate only that
-  // dynamically-created tab; unloaded clicks are consumed by deferred-tabs.
-  $(".view-tabs").addEventListener("click", (event) => {
-    const button = event.target.closest('.view-tab[data-view="travel"]');
-    if (button && window.FAMILY_TRAVEL_READY) switchView(button.dataset.view);
   });
   $("#accountButton").addEventListener("click", openAccountDialog);
   $("#desktopLogoutButton").addEventListener("click", (event) => DEMO_MODE ? exitDemoMode() : signOutCurrentUser(event.currentTarget));
@@ -2100,7 +2092,7 @@ function renderGrowthList(allEntries = activeBabyEntries()) {
     const detail = grouped ? group.map(growthMedicationDetail).join("\n")
       : medication ? [medication.portion && `먹인 양: ${medication.portion}`, medication.memo].filter(Boolean).join("\n") : entry.note;
     const editTarget = grouped ? "data-medication-group-id" : "data-id";
-    return `<button type="button" class="growth-entry ${preview ? "has-photo" : ""}" ${editTarget}="${escapeHtml(entry.id)}">${preview ? `<img class="growth-thumbnail" src="${escapeHtml(preview)}" data-original-src="${escapeHtml(original)}" alt="" loading="lazy" />` : `<span class="growth-date"><strong>${parseDate(entry.date).getDate()}</strong>${parseDate(entry.date).getMonth() + 1}월</span>`}<span class="growth-body"><i>${escapeHtml(entry.category)}${entry.time ? ` · ${escapeHtml(entry.time)}` : ""}</i><strong>${escapeHtml(title)}</strong><small>${escapeHtml(detail || meta || "기록 보기")}</small></span>${entry.photoPaths?.length ? `<span class="photo-count"><b>${entry.photoPaths.length}</b> photos</span>` : `<span class="growth-arrow">›</span>`}</button>`;
+    return `<button type="button" class="growth-entry ${preview ? "has-photo" : ""}" ${editTarget}="${escapeHtml(entry.id)}">${preview ? `<img class="growth-thumbnail" src="${escapeHtml(preview)}" data-original-src="${escapeHtml(original)}" alt="" loading="lazy" />` : `<span class="growth-date"><strong>${parseDate(entry.date).getDate()}</strong>${parseDate(entry.date).getMonth() + 1}월</span>`}<span class="growth-body"><i>${escapeHtml(entry.category)}${entry.time ? ` · ${escapeHtml(entry.time)}` : ""}</i><strong>${escapeHtml(title)}</strong><small>${escapeHtml(detail || meta || "기록 보기")}</small></span>${entry.photoPaths?.length ? `<span class="photo-count">사진<b>${entry.photoPaths.length}장</b></span>` : `<span class="growth-arrow">›</span>`}</button>`;
   }).join("");
   if (groups.length > growthListLimit) {
     const more = document.createElement("button"); more.type = "button"; more.className = "growth-load-more";

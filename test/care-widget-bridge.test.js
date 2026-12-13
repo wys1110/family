@@ -34,6 +34,7 @@ function boot({ records = [], launch, demo = false, cold = false, platform = 'io
     FAMILY_DATA: { readAll: vi.fn(async () => ({ data: [] })) } };
   const document = { querySelector: id => id === 'dialog[open]' ? (control('#growthDialog').open ? control('#growthDialog') : null) : control(id) };
   const js = { window, document, URL, Date, withAuthRecovery: op => op(), fromGrowthRemote: row => ({ ...row, photoPaths: [] }),
+    dateKey: d => [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'),
     growthCareType: entry => entry.feedingType || 'formula', switchView: vi.fn(),
     openGrowthDialog: vi.fn(() => { control('#growthDialog').open = true; }), renderGrowth: vi.fn(), hydrateGrowthPhotoUrls: vi.fn(), toast: vi.fn() };
   vm.runInNewContext(source, js);
@@ -167,7 +168,7 @@ for (const platform of ['android', 'ios']) {
     if (platform === 'android') {
       const payload = r.plugin.publish.mock.calls[0][0];
       expect(payload).toMatchObject({ accessToken:'sample-access', apiKey:'anon', feedingMl:120, sleepSessionId:'', sleepStartedAt:0 });
-      for (const field of ['refreshToken','refresh_token','babyName','lastStoolAt','lastFeedAt']) expect(payload).not.toHaveProperty(field);
+      for (const field of ['refreshToken','refresh_token','clock','lastStoolAt','lastFeedAt']) expect(payload).not.toHaveProperty(field);
       expect(JSON.stringify(payload)).not.toContain('never-bridge');
     }
   });
@@ -215,4 +216,66 @@ test('Android requests a pin only on demand and shares sleep state only for the 
   r.events.get('familybabychange')();
   await frame();
   expect(r.plugin.publish.mock.lastCall[0]).toMatchObject({sleepSessionId:'',sleepStartedAt:0,sleeping:false});
+});
+
+test.each(['ios','android'])('%s clock opens today’s growth clock only for the active family and writes nothing', async platform => {
+  const r = boot({ platform });
+  const clock = scope => link(scope).replace('/feed?', '/clock?');
+  const renderCarePattern = vi.fn(), scrollIntoView = vi.fn();
+  Object.assign(r.js, { carePatternDate: '', carePatternView: 'list', dateKey: () => '2026-01-01',
+    activeBabyEntries: () => [], renderCarePattern });
+  r.control('#carePatternContent').scrollIntoView = scrollIntoView;
+  r.loaded(); await frame();
+  r.tap(clock(scopeB)); await frame();
+  expect(r.js.switchView).not.toHaveBeenCalled();
+  r.tap(clock(scopeA)); await frame();
+  expect(r.js.switchView).toHaveBeenCalledExactlyOnceWith('growth');
+  expect(r.js.carePatternView).toBe('day');
+  expect(r.js.carePatternDate).toBe('2026-01-01');
+  expect(renderCarePattern).toHaveBeenCalledOnce();
+  expect(scrollIntoView).toHaveBeenCalledOnce();
+  expect(r.js.openGrowthDialog).not.toHaveBeenCalled();
+  expect(r.state.growthEntries).toEqual([]);
+});
+
+test.each(['android','ios'])('%s publishes only this child’s formula total and independent last-care times', async platform => {
+  const r = boot({platform});
+  const date = r.js.dateKey(new Date());
+  r.js.daysFromBirth = () => 158;
+  r.state.babies[0].birthDate = '2026-01-01';
+  r.state.growthEntries = [feed('01','00:00',90,{date}),feed('02','00:00',110,{date}),
+    feed('01','00:00',120,{date,babyId:'b2'}), feed('01','00:00',100,{date,feedingType:'pumped'}),
+    feed('01','00:00',40,{date,feedingType:'solid'}),feed('01','00:00',300,{date:'2099-01-01'}),
+    {babyId:'b',category:'기저귀',date,time:'00:00',diaperKind:'소변'},
+    {babyId:'b',category:'수면',date,time:'00:00'}];
+  const midnight=Date.parse(date+'T00:00');
+  r.loaded(); await frame();
+  expect(r.plugin.publish.mock.lastCall[0]).toMatchObject({babyName:'한별', babyAgeDays:158, babyPhoto:'', summaryDay:date,
+    formulaTodayMl:200,lastFormulaAt:midnight,lastDiaperAt:midnight,lastSleepAt:midnight});
+  r.state.growthEntries=[feed('01','23:30',90,{date:'2020-01-01'}),feed('02','11:45',120,{feedingType:'pumped'}),
+    feed('02','12:00',0,{feedingType:'breast'})];
+  await r.window.FAMILY_CARE_WIDGET.recordsChanged();
+  expect(r.plugin.publish.mock.lastCall[0]).toMatchObject({formulaTodayMl:0,lastFormulaAt:Date.parse('2020-01-01T23:30'),lastDiaperAt:null,lastSleepAt:null});
+});
+
+test('thumbnail is scoped, asynchronous, removed with the photo and never publishes a signed URL', async () => {
+  const r=boot({platform:'android'}), images=[];
+  r.js.Image=class {constructor(){images.push(this);this.naturalWidth=200;this.naturalHeight=100;}};
+  r.js.wallpaperPathIsOwned=(path,home,surface)=>path.startsWith(home+'/wallpapers/'+surface+'/');
+  r.js.normalizeWallpaperCrop=()=>({positionX:50,positionY:50,zoom:1});
+  const drawImage=vi.fn();
+  r.js.document.createElement=()=>({getContext:()=>({drawImage}),toDataURL:()=>'data:image/jpeg;base64,synthetic'});
+  const photo={url:'signed.jpg',path:'h/wallpapers/growth/123.jpg'};
+  r.state.wallpapers={growth:photo}; r.loaded();await frame();
+  expect(r.plugin.publish.mock.lastCall[0].babyPhoto).toBe('');
+  images[0].onload();await frame();
+  expect(drawImage).toHaveBeenCalledWith(images[0],50,0,100,100,0,0,96,96);
+  expect(r.plugin.publish.mock.lastCall[0].babyPhoto).toBe('synthetic');
+  expect(JSON.stringify(r.plugin.publish.mock.calls)).not.toContain('signed.jpg');
+  r.state.wallpapers.growth=null;await r.window.FAMILY_CARE_WIDGET.recordsChanged();
+  expect(r.plugin.publish.mock.lastCall[0].babyPhoto).toBe('');
+  r.state.wallpapers.growth=photo;await r.window.FAMILY_CARE_WIDGET.recordsChanged();
+  r.state.household.id='other'; r.loaded();await frame(); images[1].onload();await frame();
+  expect(images).toHaveLength(2);
+  expect(r.plugin.publish.mock.lastCall[0].babyPhoto).toBe('');
 });

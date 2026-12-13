@@ -1,14 +1,29 @@
 import Foundation
+import ImageIO
 import Security
 import Darwin
 #if os(iOS) && !CARE_WIDGET_TEST
 import ActivityKit
 #endif
 
-enum CareWidgetKind: String, Codable { case feed, stool, urine, both }
-enum CarePanel: String, Codable { case feed, diaper, lullaby }
+enum CareWidgetKind: String, Codable {
+    case feed, stool, urine, both, pumped, breast, solid, medicine
+    var isMilk: Bool { self == .feed || self == .pumped || self == .breast }
+    var hasStool: Bool { self == .stool || self == .both }
+    var isDiaper: Bool { hasStool || self == .urine }
+}
+enum FeedingSide: String, Codable { case left = "왼쪽", right = "오른쪽", both = "양쪽" }
+enum SolidFood: String, Codable { case rice = "미음", beef = "소고기 쌀죽" }
+enum MedicineChoice: String, Codable {
+    case antidiarrheal = "지사제", fever = "해열제", diarrhea = "설사약", iron = "철분제"
+}
+enum CarePanel: String, Codable {
+    case feed, diaper, lullaby, feedMenu, breast, pumped, solid, medicine
+    var maxMl: Int { self == .solid ? 3000 : 300 }
+}
 enum LullabyAction: String { case rain, waves, stop }
 enum PatternAction: String {
+    case breast, pumped, formula, solid, medicine, back, left, right, rice, beef, antidiarrheal, fever, diarrhea, iron
     case feed, diaper, less, more, preset80, preset100, preset120, save, urine, stool, both, cancel, sleep, lullaby, info
 }
 enum DiaperChoice: String, Codable {
@@ -29,15 +44,62 @@ struct CareWidgetSnapshot {
     var feedingMl = 120
     var lastFeedAt: Date?
     var lastStoolAt: Date?
+    var lastFormulaAt: Date?
+    var lastSleepAt: Date?
+    var lastDiaperAt: Date?
+    var formulaTodayMl = 0
+    var summaryDay = ""
+
+    static func dayKey(_ date: Date) -> String {
+        let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
+    }
+
+    static func age(_ days: Int?, since day: String?, at date: Date) -> Int? {
+        guard let days, (0...100000).contains(days), let day, day.utf8.count == 10 else { return nil }
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        let calendar = Calendar(identifier: .gregorian)
+        guard parts.count == 3,
+              let base = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])),
+              dayKey(base) == day else { return nil }
+        let delta = calendar.dateComponents([.day], from: base, to: calendar.startOfDay(for: date)).day ?? 0
+        return max(0, days + delta)
+    }
+
+    func onDay(of date: Date) -> Self {
+        let day = Self.dayKey(date)
+        guard day != summaryDay else { return self }
+        var copy = self
+        copy.babyAgeDays = Self.age(babyAgeDays, since: summaryDay, at: date)
+        copy.formulaTodayMl = 0
+        copy.summaryDay = day
+        return copy
+    }
+
+    static func elapsed(since start: Date?, at now: Date, ongoing: Bool = false) -> String {
+        guard let start else { return "기록 없음" }
+        let minutes = Int(max(0, now.timeIntervalSince(start)) / 60)
+        let hours = minutes / 60, rest = minutes % 60
+        if minutes == 0 { return ongoing ? "1분 미만" : "방금" }
+        var text = hours > 0 ? "\(hours)시간" : ""
+        if rest > 0 { text += (hours > 0 ? " " : "") + "\(rest)분" }
+        return text + (ongoing ? "" : " 전")
+    }
+
     var undoID: String?
     var undoExpiresAt: Date?
-    var clock: Data?
+    var babyPhoto: Data?
+    var babyAgeDays: Int?
     var sleepTicket: String?
     var sleeping = false
     var sleepStartedAt: Date?
     var pendingSleep = false
     var panel: CarePanel?
     var draftMl = 100
+    var draftSide: FeedingSide = .left
+    var draftMinutes = 10
+    var draftFood: SolidFood = .rice
+    var draftMedicine: MedicineChoice?
     var diaper: DiaperChoice = .urine
     var status: String?
     static let empty = CareWidgetSnapshot()
@@ -71,7 +133,14 @@ private struct CareProfile: Codable {
     var amount: Int
     var feed: Date?
     var stool: Date?
-    var clock: Data?
+    var lastFormulaAt: Date?
+    var lastSleepAt: Date?
+    var lastDiaperAt: Date?
+    var formulaTodayMl: Int?
+    var summaryDay: String?
+    var babyPhoto: Data?
+    var babyAgeDays: Int?
+    var ageDay: String?
     var sleepTicket: String?
     var sleeping: Bool?
     var sleepSession: UUID?
@@ -80,10 +149,23 @@ private struct CareProfile: Codable {
     var sleepStartedAt: Date?
     var panel: CarePanel?
     var draftMl: Int?
+    var draftSide: FeedingSide?
+    var draftMinutes: Int?
+    var draftFood: SolidFood?
+    var draftMedicine: MedicineChoice?
+    mutating func resetDraft(_ next: CarePanel? = nil) {
+        panel = next
+        draftMl = nil
+        draftMinutes = nil
+        draftSide = nil
+        draftFood = nil
+        draftMedicine = nil
+        diaper = nil
+    }
     var diaper: DiaperChoice?
     // Discard amounts from older widget versions outside this editor's 10 mL steps.
-    var formulaMl: Int {
-        guard let draftMl, (10...300).contains(draftMl), draftMl.isMultiple(of: 10) else { return 100 }
+    var volumeMl: Int {
+        guard let draftMl, (10...(panel?.maxMl ?? 300)).contains(draftMl), draftMl.isMultiple(of: 10) else { return 100 }
         return draftMl
     }
     var notice: String?
@@ -102,6 +184,9 @@ private struct CareEntry: Codable {
     // Capture the local calendar date and time at the tap, including on an offline trip.
     let day, time: String
     var formula: Bool?
+    var detail: String?
+    var priorSummaryAt: Date?
+    var summaryApplied: Bool?
     var phase = Phase.insert
     var attempted = false
     var authRequired = false
@@ -111,10 +196,31 @@ private struct CareEntry: Codable {
     var payload: [String: Any] {
         var body: [String: Any] = ["id": id, "household_id": owner.household.uuidString,
             "baby_id": owner.baby.uuidString, "created_by": owner.user.uuidString,
-            "entry_date": day, "entry_time": time, "category": kind == .feed ? "수유·이유식" : "기저귀",
-            "title": kind == .feed ? (formula == true ? "분유 수유" : "젖병 수유") : "기저귀 교체"]
-        if kind == .feed { body["feeding_type"] = "젖병"; body["feeding_ml"] = amount }
-        else { body["diaper_kind"] = kind == .both ? "소변·대변" : kind == .urine ? "소변" : "대변" }
+            "entry_date": day, "entry_time": time, "category": "수유·이유식"]
+        switch kind {
+        case .feed, .pumped:
+            body["title"] = kind == .pumped ? "유축모유 수유" : formula == true ? "분유 수유" : "젖병 수유"
+            body["feeding_type"] = "젖병"
+            body["feeding_ml"] = amount
+        case .breast:
+            body["title"] = "모유 수유"
+            body["feeding_type"] = "모유"
+            body["feeding_side"] = detail
+            body["feeding_minutes"] = amount
+        case .solid:
+            body["feeding_type"] = "이유식"
+            body["title"] = detail
+            body["feeding_ml"] = amount
+            body["note"] = (detail ?? "") + " · \(amount)cc"
+        case .medicine:
+            body["category"] = "건강·병원"
+            body["title"] = "약 복용 · " + (detail ?? "")
+            body["note"] = "약 이름: " + (detail ?? "")
+        case .stool, .both, .urine:
+            body["category"] = "기저귀"
+            body["title"] = "기저귀 교체"
+            body["diaper_kind"] = kind == .both ? "소변·대변" : kind == .urine ? "소변" : "대변"
+        }
         return body
     }
 
@@ -159,22 +265,60 @@ private struct CareLedger: Codable {
     var profile: CareProfile?
     var entries: [CareEntry] = []
 
+    // Called only after the server confirms a write or conditional undo.
+    mutating func applySummary(at index: Int) {
+        let entry = entries[index]
+        guard var p = profile, entry.owner == p.owner, entry.kind == .feed || entry.kind.isDiaper else { return }
+        let formula = entry.kind == .feed
+        var latest = formula ? p.lastFormulaAt : p.lastDiaperAt
+        let today = CareWidgetSnapshot.dayKey(Date())
+        var total = p.summaryDay == today ? p.formulaTodayMl ?? 0 : 0
+        if entry.phase == .undo {
+            guard entry.summaryApplied == true else { return }
+            if let at = latest, Int(at.timeIntervalSince1970 / 60) == Int(entry.at.timeIntervalSince1970 / 60) {
+                latest = entry.priorSummaryAt
+            }
+            if formula && entry.day == today { total = max(0, total - entry.amount) }
+        } else {
+            entries[index].priorSummaryAt = latest
+            entries[index].summaryApplied = true
+            latest = max(entry.at, latest ?? entry.at)
+            if formula && entry.day == today { total += entry.amount }
+        }
+        if formula {
+            p.lastFormulaAt = latest
+            p.summaryDay = today
+            p.formulaTodayMl = total
+        } else { p.lastDiaperAt = latest }
+        profile = p
+    }
+
     func snapshot(at now: Date = Date()) -> CareWidgetSnapshot {
         guard let p = profile else { return .empty }
         let own = entries.filter { $0.owner == p.owner }
         let newest = own.last
         var result = CareWidgetSnapshot(scope: p.scope, revision: p.revision, babyName: p.name,
                                         feedingMl: p.amount, lastFeedAt: p.feed, lastStoolAt: p.stool)
-        result.clock = p.clock
+        result.lastFormulaAt = p.lastFormulaAt
+        result.lastSleepAt = p.lastSleepAt
+        result.lastDiaperAt = p.lastDiaperAt
+        result.summaryDay = CareWidgetSnapshot.dayKey(now)
+        if result.summaryDay == p.summaryDay { result.formulaTodayMl = p.formulaTodayMl ?? 0 }
+        result.babyPhoto = p.babyPhoto
+        result.babyAgeDays = CareWidgetSnapshot.age(p.babyAgeDays, since: p.ageDay, at: now)
         result.sleepTicket = p.sleepTicket
         result.sleeping = p.sleeping ?? false
         result.sleepStartedAt = p.sleepStartedAt
         result.panel = p.panel
-        result.draftMl = p.formulaMl
+        result.draftMl = p.volumeMl
+        result.draftSide = p.draftSide ?? .left
+        result.draftMinutes = p.draftMinutes ?? 10
+        result.draftFood = p.draftFood ?? .rice
+        result.draftMedicine = p.draftMedicine
         result.diaper = p.diaper ?? .urine
         for entry in own where entry.phase != .undo && !entry.reflectedByApp {
-            if entry.kind == .feed { result.lastFeedAt = max(entry.at, result.lastFeedAt ?? entry.at) }
-            else if entry.kind != .urine { result.lastStoolAt = max(entry.at, result.lastStoolAt ?? entry.at) }
+            if entry.kind.isMilk { result.lastFeedAt = max(entry.at, result.lastFeedAt ?? entry.at) }
+            else if entry.kind.hasStool { result.lastStoolAt = max(entry.at, result.lastStoolAt ?? entry.at) }
         }
         if let entry = newest, entry.expires > now, entry.phase != .undo {
             result.undoID = entry.id
@@ -312,8 +456,8 @@ enum CareWidgetStore {
         #endif
     }
 
-    static func snapshot() -> CareWidgetSnapshot {
-        (try? access(write: false) { $0.snapshot() }) ?? .empty
+    static func snapshot(at date: Date = Date()) -> CareWidgetSnapshot {
+        (try? access(write: false) { $0.snapshot(at: date) }) ?? .empty
     }
 
     // Only the server authenticates a token. Locally reject a mismatched session to avoid
@@ -329,11 +473,23 @@ enum CareWidgetStore {
         return UUID(uuidString: subject)
     }
 
+    private static func validatedPhoto(_ data: Data?) -> Data? {
+        guard let data, data.count <= 32768, data.starts(with: [0xff, 0xd8]),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = props[kCGImagePropertyPixelWidth] as? Int, (1...96).contains(width),
+              let height = props[kCGImagePropertyPixelHeight] as? Int, (1...96).contains(height) else { return nil }
+        return data
+    }
+
     static func publish(userId: String, householdId: String, babyId: String, babyName: String,
                         feedingMl: Int, lastFeedAt: Date?, lastStoolAt: Date?,
                         apiURL: String, apiKey: String, accessToken: String,
-                        clock: Data? = nil, sleepTicket: String? = nil, sleeping: Bool = false,
-                        sleepSessionId: String? = nil, sleepStartedAt: Date? = nil) throws {
+                        sleepTicket: String? = nil, sleeping: Bool = false,
+                        sleepSessionId: String? = nil, sleepStartedAt: Date? = nil,
+                        lastFormulaAt: Date? = nil, lastSleepAt: Date? = nil, lastDiaperAt: Date? = nil,
+                        formulaTodayMl: Int = 0, summaryDay: String? = nil,
+                        babyAgeDays: Int? = nil, babyPhoto: Data? = nil) throws {
         guard apiURL == origin || apiURL == origin + "/",
               let user = UUID(uuidString: userId), let household = UUID(uuidString: householdId),
               let baby = UUID(uuidString: babyId), apiKey.hasPrefix("sb_publishable_"), tokenUser(accessToken) == user else {
@@ -350,7 +506,21 @@ enum CareWidgetStore {
             p.amount = amount
             p.feed = lastFeedAt
             p.stool = lastStoolAt
-            p.clock = clock
+            // Keep confirmed widget results until the app has reconciled the outbox.
+            if !p.needsRefresh {
+                p.lastSleepAt = lastSleepAt
+                if !sameOwner || !state.entries.contains(where: {
+                    $0.owner == owner && $0.phase != .saved && ($0.kind == .feed || $0.kind.isDiaper)
+                }) {
+                    p.lastFormulaAt = lastFormulaAt
+                    p.lastDiaperAt = lastDiaperAt
+                    p.summaryDay = summaryDay
+                    p.formulaTodayMl = min(Int(Int32.max), max(0, formulaTodayMl))
+                }
+            }
+            p.babyAgeDays = babyAgeDays
+            p.ageDay = summaryDay
+            p.babyPhoto = validatedPhoto(babyPhoto)
             let ticket = sleepTicket.flatMap { UUID(uuidString: $0)?.uuidString.lowercased() }
             let sessionId = sleeping ? sleepSessionId.flatMap(UUID.init(uuidString:)) : nil
             // An app publish can precede the foreground read of our just-completed RPC.
@@ -389,14 +559,19 @@ enum CareWidgetStore {
     }
 
     static func perform(_ action: PatternAction, scope: String, revision: String) async throws {
-        let selection = try access { state -> (CareWidgetKind, Int)? in
+        let selection = try access { state -> (CareWidgetKind, Int, String?)? in
             guard var p = state.profile, p.scope == scope, p.revision == revision else {
                 throw CareWidgetError.contextChanged
             }
             switch (p.panel, action) {
-            case (nil, .feed):
-                p.panel = .feed
-                p.draftMl = 100
+            case (nil, .feed): p.resetDraft(.feedMenu)
+            case (.feedMenu, .formula): p.resetDraft(.feed)
+            case (.feedMenu, .pumped): p.resetDraft(.pumped)
+            case (.feedMenu, .breast): p.resetDraft(.breast)
+            case (.feedMenu, .solid): p.resetDraft(.solid)
+            case (.feedMenu, .medicine): p.resetDraft(.medicine)
+            case (.feed, .back), (.pumped, .back), (.breast, .back), (.solid, .back), (.medicine, .back):
+                p.resetDraft(.feedMenu)
             case (nil, .diaper):
                 p.panel = .diaper
                 p.diaper = .urine
@@ -404,20 +579,35 @@ enum CareWidgetStore {
             case (_, .info):
                 p.notice = p.sleepTicket == nil ? "수면 연결을 확인해 주세요" :
                     p.sleeping == true ? "수면 중 버튼을 누르면 수면을 종료해요" : "수면 시작 · 수유 · 기저귀 · 자장가"
-            case (.feed, .less), (.feed, .more):
-                p.draftMl = min(300, max(10, p.formulaMl + (action == .less ? -10 : 10)))
-            case (.feed, .preset80): p.draftMl = 80
-            case (.feed, .preset100): p.draftMl = 100
-            case (.feed, .preset120): p.draftMl = 120
-            case (.feed, .save): return (.feed, p.formulaMl)
+            case (.feed, .less), (.feed, .more), (.pumped, .less), (.pumped, .more), (.solid, .less), (.solid, .more):
+                p.draftMl = min(p.panel?.maxMl ?? 300, max(10, p.volumeMl + (action == .less ? -10 : 10)))
+            case (.feed, .preset80), (.pumped, .preset80): p.draftMl = 80
+            case (.feed, .preset100), (.pumped, .preset100): p.draftMl = 100
+            case (.feed, .preset120), (.pumped, .preset120): p.draftMl = 120
+            case (.feed, .save): return (.feed, p.volumeMl, nil)
+            case (.pumped, .save): return (.pumped, p.volumeMl, nil)
+            case (.breast, .less), (.breast, .more):
+                p.draftMinutes = min(120, max(5, (p.draftMinutes ?? 10) + (action == .less ? -5 : 5)))
+            case (.breast, .left): p.draftSide = .left
+            case (.breast, .right): p.draftSide = .right
+            case (.breast, .both): p.draftSide = .both
+            case (.breast, .save): return (.breast, p.draftMinutes ?? 10, (p.draftSide ?? .left).rawValue)
+            case (.solid, .rice): p.draftFood = .rice
+            case (.solid, .beef): p.draftFood = .beef
+            case (.solid, .save): return (.solid, p.volumeMl, (p.draftFood ?? .rice).rawValue)
+            case (.medicine, .antidiarrheal): p.draftMedicine = .antidiarrheal
+            case (.medicine, .fever): p.draftMedicine = .fever
+            case (.medicine, .diarrhea): p.draftMedicine = .diarrhea
+            case (.medicine, .iron): p.draftMedicine = .iron
+            case (.medicine, .save):
+                guard let medicine = p.draftMedicine else { throw CareWidgetError.contextChanged }
+                return (.medicine, 0, medicine.rawValue)
             case (.diaper, .urine): p.diaper = .urine
             case (.diaper, .stool): p.diaper = .stool
             case (.diaper, .both): p.diaper = .both
-            case (.diaper, .save): return ((p.diaper ?? .urine).kind, 0)
+            case (.diaper, .save): return ((p.diaper ?? .urine).kind, 0, nil)
             case (_, .cancel):
-                p.panel = nil
-                p.draftMl = nil
-                p.diaper = nil
+                p.resetDraft()
             case (nil, .sleep):
                 if state.sleepRequests?.contains(where: { $0.owner == p.owner }) != true {
                     let start = p.sleeping != true
@@ -431,8 +621,8 @@ enum CareWidgetStore {
             state.profile = p
             return nil
         }
-        if let (kind, amount) = selection {
-            try await record(kind: kind, scope: scope, revision: revision, amount: amount, formula: kind == .feed)
+        if let (kind, amount, detail) = selection {
+            try await record(kind: kind, scope: scope, revision: revision, amount: amount, formula: kind == .feed, detail: detail)
         } else if action == .sleep {
             try await retryPending()
         }
@@ -569,6 +759,9 @@ enum CareWidgetStore {
                 state.profile = p
                 return true
             }
+            if !active, data?["entry"] is [String: Any] {
+                p.lastSleepAt = max(started, p.lastSleepAt ?? started)
+            }
             p.sleeping = active
             p.sleepSession = active ? id : nil
             p.sleepCheckedAt = Date()
@@ -589,27 +782,35 @@ enum CareWidgetStore {
         if recheck { try? await refreshSleep() }
     }
 
-    static func record(kind: CareWidgetKind, scope: String, revision: String, amount: Int, formula: Bool = false) async throws {
+    static func record(kind: CareWidgetKind, scope: String, revision: String, amount: Int, formula: Bool = false, detail: String? = nil) async throws {
         try access { state in
             guard var p = state.profile, p.scope == scope else { throw CareWidgetError.contextChanged }
             guard revision == p.revision else {
                 // AppIntents may deliver the same button press twice. A different stale button must not log a record.
                 if state.entries.contains(where: {
-                    $0.owner == p.owner && $0.sourceRevision == revision && $0.kind == kind && (kind != .feed || $0.amount == amount)
+                    $0.owner == p.owner && $0.sourceRevision == revision && $0.kind == kind && $0.amount == amount && $0.detail == detail
                 }) { return }
                 throw CareWidgetError.contextChanged
             }
             if let prior = state.entries.last(where: { $0.owner == p.owner && $0.kind == kind }),
-               prior.phase != .undo, (kind != .feed || prior.amount == amount),
+               prior.phase != .undo, prior.amount == amount, prior.detail == detail,
                Date().timeIntervalSince(prior.at) < 2 {
-                p.panel = nil
-                p.draftMl = nil
-                p.diaper = nil
+                p.resetDraft()
                 p.revision = UUID().uuidString
                 state.profile = p
                 return
             }
-            guard kind != .feed || (1...3000).contains(amount) else { throw CareWidgetError.invalidAmount }
+            switch kind {
+            case .feed, .pumped:
+                guard (1...3000).contains(amount) else { throw CareWidgetError.invalidAmount }
+            case .solid:
+                guard (10...3000).contains(amount), SolidFood(rawValue: detail ?? "") != nil else { throw CareWidgetError.contextChanged }
+            case .breast:
+                guard (5...120).contains(amount), FeedingSide(rawValue: detail ?? "") != nil else { throw CareWidgetError.contextChanged }
+            case .medicine:
+                guard MedicineChoice(rawValue: detail ?? "") != nil else { throw CareWidgetError.contextChanged }
+            case .urine, .stool, .both: break
+            }
             guard state.entries.filter({ $0.owner == p.owner && $0.phase != .saved }).count < 100 else { throw CareWidgetError.full }
             let now = Date()
             let formatter = DateFormatter()
@@ -621,12 +822,10 @@ enum CareWidgetStore {
             formatter.dateFormat = "HH:mm"
             let previous = state.snapshot()
             state.entries.append(CareEntry(id: UUID().uuidString.lowercased(), owner: p.owner, kind: kind, sourceRevision: revision,
-                amount: amount, at: now, prior: kind == .feed ? previous.lastFeedAt : previous.lastStoolAt,
-                day: day, time: formatter.string(from: now), formula: formula))
+                amount: amount, at: now, prior: kind.isMilk ? previous.lastFeedAt : kind.hasStool ? previous.lastStoolAt : nil,
+                day: day, time: formatter.string(from: now), formula: formula, detail: detail))
             p.revision = UUID().uuidString
-            p.panel = nil
-            p.draftMl = nil
-            p.diaper = nil
+            p.resetDraft()
             p.notice = nil
             state.profile = p
         }
@@ -641,8 +840,8 @@ enum CareWidgetStore {
             let entry = state.entries[index]
             if !entry.attempted { state.entries.remove(at: index) }
             else { state.entries[index].phase = .undo }
-            if entry.kind != .urine, let latest = entry.kind == .feed ? p.feed : p.stool, Int(latest.timeIntervalSince1970 / 60) == Int(entry.at.timeIntervalSince1970 / 60) {
-                if entry.kind == .feed { p.feed = entry.prior } else { p.stool = entry.prior }
+            if entry.kind.isMilk || entry.kind.hasStool, let latest = entry.kind.isMilk ? p.feed : p.stool, Int(latest.timeIntervalSince1970 / 60) == Int(entry.at.timeIntervalSince1970 / 60) {
+                if entry.kind.isMilk { p.feed = entry.prior } else { p.stool = entry.prior }
             }
             p.revision = UUID().uuidString
             p.notice = "되돌렸어요"
@@ -743,6 +942,10 @@ enum CareWidgetStore {
             }
             try access { state in
                 guard let i = state.entries.firstIndex(where: { $0.id == entry.id }) else { return }
+                if state.profile?.scope == auth.scope,
+                   entry.phase == .undo || state.entries[i].phase == .insert {
+                    state.applySummary(at: i)
+                }
                 if entry.phase == .undo { state.entries.remove(at: i) }
                 else if state.entries[i].phase == .insert { state.entries[i].phase = .saved; state.entries[i].authRequired = false }
                 if state.profile?.scope == auth.scope {

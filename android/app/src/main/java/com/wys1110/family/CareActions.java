@@ -2,9 +2,12 @@ package com.wys1110.family;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.UUID;
 import org.json.JSONObject;
 
@@ -23,7 +26,8 @@ final class CareActions {
     }
 
     static synchronized void publish(SharedPreferences prefs, String owner, String userHash, String scope,
-                                     JSONObject auth, String clock, int ml, String ticket, long started) throws Exception {
+                                     JSONObject auth, int ml, String ticket, long started,
+                                     JSONObject summary) throws Exception {
         boolean same = scope.equals(prefs.getString("scope", ""));
         boolean pending = prefs.contains("outbox:" + owner);
         String previous = prefs.getString("revision", "");
@@ -32,13 +36,69 @@ final class CareActions {
             || started != prefs.getLong("sleepStartedAt", 0) || ml != prefs.getInt("feedingMl", 120);
         String encrypted = CareVault.seal("session:" + scope, auth);
         SharedPreferences.Editor edit = same ? prefs.edit() : reset(prefs);
-        if (rotate) edit.putString("revision", uuid()).putString("mode", "").remove("editId");
+        if (summary != null) {
+            String name = summary.isNull("babyName") ? "" : summary.optString("babyName", "").trim();
+            String photo = summary.optString("babyPhoto", "");
+            int age = summary.optInt("babyAgeDays", -1);
+            edit.putString("babyName", name.isEmpty() || name.length() > 100 ? "아기" : name)
+                .putInt("babyAgeDays", age < 0 ? -1 : age).putString("ageDay", summary.optString("summaryDay", ""));
+            if (CareWidget.photo(photo) != null) edit.putString("babyPhoto", photo);
+            else edit.remove("babyPhoto");
+        }
+        // The first publish on resume can precede sync and still contain pre-save records.
+        if (summary != null && (!same || (!isSaving(scope) && !prefs.getBoolean("changed", false)))) {
+            publishSummary(edit, summary, today());
+        }
+        if (rotate) edit.putString("revision", uuid()).putString("mode", "").remove("editId").remove("draftMedicine");
         if (pending && !isSaving(scope)) edit.putString("notice", "저장 대기 · 다시 시도");
         if (!edit.putString("owner", owner).putString("user", userHash).putString("scope", scope)
-            .putString("credentials", encrypted).putString("clock", clock).putString("ticket", ticket)
+            .putString("credentials", encrypted).remove("clock").putString("ticket", ticket)
             .putBoolean("sleeping", !session.isEmpty()).putLong("sleepStartedAt", started)
             .putBoolean("pending", pending).putBoolean("saving", isSaving(scope)).putInt("feedingMl", ml)
             .commit()) throw new IllegalStateException();
+    }
+
+    static String today() {
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+    }
+
+    static String ageLabel(int age, String day, String today) {
+        if (age < 0) return "";
+        if (!day.isEmpty() && !today.equals(day)) {
+            // Compare local calendar dates in UTC so a daylight-saving transition still counts as one day.
+            SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            format.setTimeZone(TimeZone.getTimeZone("UTC"));
+            format.setLenient(false);
+            try {
+                age += (int) ((format.parse(today).getTime() - format.parse(day).getTime()) / 86400000L);
+            } catch (java.text.ParseException ignored) { return ""; }
+        }
+        return age < 0 ? "" : "D+" + age;
+    }
+
+    static void publishSummary(SharedPreferences.Editor edit, JSONObject summary, String today) {
+        for (String key : new String[]{"lastFormulaAt", "lastSleepAt", "lastDiaperAt"}) {
+            edit.putLong(key, Math.max(0L, summary.optLong(key, 0)));
+        }
+        edit.putString("summaryDay", today).putInt("formulaTodayMl", today.equals(summary.optString("summaryDay"))
+            ? Math.max(0, summary.optInt("formulaTodayMl", 0)) : 0);
+    }
+
+    static void confirmed(SharedPreferences prefs, SharedPreferences.Editor edit, JSONObject op, String today) throws Exception {
+        long at = op.getLong("at");
+        switch (op.getString("action")) {
+            case "stop" -> edit.putLong("lastSleepAt", Math.max(prefs.getLong("lastSleepAt", 0),
+                op.optLong("sleepStartedAt", prefs.getLong("sleepStartedAt", 0))));
+            case "wet", "stool", "both" -> edit.putLong("lastDiaperAt", Math.max(prefs.getLong("lastDiaperAt", 0), at));
+            case "formula" -> {
+                JSONObject body = op.getJSONObject("body");
+                int ml = body.getInt("feeding_ml");
+                int total = today.equals(prefs.getString("summaryDay", "")) ? prefs.getInt("formulaTodayMl", 0) : 0;
+                if (today.equals(body.getString("entry_date"))) total += ml;
+                edit.putInt("feedingMl", ml).putLong("lastFormulaAt", Math.max(prefs.getLong("lastFormulaAt", 0), at))
+                    .putString("summaryDay", today).putInt("formulaTodayMl", total);
+            }
+        }
     }
 
     static void save(Context context, String scope, String revision, String action, int amount) {
@@ -56,9 +116,10 @@ final class CareActions {
                 if (!retry && ("start".equals(action) || "stop".equals(action)) && prefs.getString("ticket", "").isEmpty())
                     throw new IllegalArgumentException();
                 op = retry ? CareVault.open(outbox, prefs.getString(outbox, "")) : CareApi.operation(auth, action, amount, new Date());
+                if (!retry && "stop".equals(action)) op.put("sleepStartedAt", prefs.getLong("sleepStartedAt", 0));
                 if (!prefs.edit().putString(outbox, CareVault.seal(outbox, op)).putBoolean("pending", true)
                     .putBoolean("saving", true).putString("revision", uuid()).putString("mode", "").remove("editId")
-                    .putString("notice", "저장 중…").commit()) throw new IllegalStateException();
+                    .remove("draftMedicine").putString("notice", "저장 중…").commit()) throw new IllegalStateException();
                 active.add(scope);
             } catch (Exception e) {
                 prefs.edit().putString("notice", "저장 불가 · 앱 확인").putBoolean("saving", false).apply();
@@ -90,12 +151,13 @@ final class CareActions {
                         edit.putString("credentials", CareVault.seal("session:" + scope, current))
                             .putLong("sleepStartedAt", start ? op.getLong("at") : 0)
                             .putBoolean("sleeping", start).putString("ticket", uuid());
+                        if (!start) confirmed(prefs, edit, op, today());
                         notice = start ? "수면 시작" : "수면 종료";
                     }
                 } else if (response == null) {
                     notice = "중복 요청 · 앱 확인";
-                } else if ("formula".equals(op.getString("action"))) {
-                    edit.putInt("feedingMl", op.getJSONObject("body").getInt("feeding_ml"));
+                } else {
+                    confirmed(prefs, edit, op, today());
                 }
                 finish(edit, outbox, notice);
             }

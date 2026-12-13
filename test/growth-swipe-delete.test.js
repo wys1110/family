@@ -45,6 +45,11 @@ function harness() {
   return {root,rows,remove,dispatch,swipe,addSleep:()=>make(timeline,'care-time-row',{careEntryId:'after-filter'}),mutate:()=>observers.forEach(fn=>fn())};
 }
 
+test('lists keep their swipe controls without inserting additional instructions',()=>{
+  const h=harness();
+  expect(h.root.querySelectorAll('.growth-swipe-hint')).toHaveLength(0);
+  expect(h.root.querySelectorAll('.growth-swipe-delete')).toHaveLength(4);
+});
 test.each(['recent','sleep','split','measurement'])('%s records reveal delete and pass the original record ID',async kind=>{
   const h=harness(),row=h.rows[kind];h.swipe(row);
   expect(row.parentElement.classList.contains('is-open')).toBe(true);

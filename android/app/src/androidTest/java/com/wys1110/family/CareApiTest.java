@@ -27,6 +27,36 @@ public class CareApiTest {
         assertNotEquals(original.getString("id"), CareApi.operation(auth, "formula", 145, new Date(123456789L)).getJSONObject("body").getString("id"));
     }
 
+    @Test public void quickFeedMatchesAppRecordsAndLeavesMedicineDoseBlank() throws Exception {
+        JSONObject auth = profile();
+        Date at = new Date(123456789L);
+        JSONObject pumped = CareApi.operation(auth, "pumped", 100, at).getJSONObject("body");
+        assertEquals("유축모유 수유", pumped.getString("title"));
+        assertEquals("젖병", pumped.getString("feeding_type"));
+        assertEquals(100, pumped.getInt("feeding_ml"));
+        JSONObject nursing = CareApi.operation(auth, "bilateral", 15, at).getJSONObject("body");
+        assertEquals("모유 수유", nursing.getString("title"));
+        assertEquals("양쪽", nursing.getString("feeding_side"));
+        assertEquals(15, nursing.getInt("feeding_minutes"));
+        assertFalse(nursing.has("feeding_ml"));
+        JSONObject meal = CareApi.operation(auth, "beef", 120, at).getJSONObject("body");
+        assertEquals("소고기 쌀죽 · 120cc", meal.getString("note"));
+        assertEquals(120, meal.getInt("feeding_ml"));
+        String[] names = {"지사제", "해열제", "설사약", "철분제"};
+        for (int i = 0; i < names.length; i++) {
+            JSONObject medicine = CareApi.operation(auth, "med" + (i + 1), 0, at).getJSONObject("body");
+            assertEquals("건강·병원", medicine.getString("category"));
+            assertEquals("약 복용 · " + names[i], medicine.getString("title"));
+            assertEquals("약 이름: " + names[i], medicine.getString("note"));
+            assertFalse(medicine.has("feeding_ml"));
+            assertFalse(medicine.has("feeding_type"));
+        }
+        assertThrows(IllegalArgumentException.class, () -> CareApi.operation(auth, "medicine", 0, at));
+        assertThrows(IllegalArgumentException.class, () -> CareApi.operation(auth, "med1", 100, at));
+        assertThrows(IllegalArgumentException.class, () -> CareApi.operation(auth, "left", 125, at));
+        assertThrows(IllegalArgumentException.class, () -> CareApi.operation(auth, "rice", 0, at));
+    }
+
     @Test public void diapersAndValidation() throws Exception {
         JSONObject auth = profile();
         String[] actions = {"wet", "stool", "both"};

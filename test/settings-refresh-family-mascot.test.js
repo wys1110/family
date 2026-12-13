@@ -52,6 +52,13 @@ test("아이폰 설치 앱도 수정된 설정 자산을 네트워크에서 다�
 
 test("사진 및 새로고침 모듈을 기존 캐시 키로 계속 불러온다", () => {
   expect(config).toContain('{ name: "family-profile", version: "20260722-photo-upload-v3" }');
-  expect(config).toContain('{ name: "settings-refresh", version: "20260722-persistent-v2" }');
+  expect(config).toContain('{ name: "settings-refresh", version: "20261213-header-refresh-v3" }');
   expect(config).not.toContain('family-profile-mascot');
+});
+
+test("설정의 새로고침은 상단에 남고 화면에 떠 있는 버튼만 숨긴다", () => {
+  const polish = readFileSync("settings-layout-polish.css", "utf8");
+  expect(polish).toContain('body:has(#settingsView:not([hidden])) > .refresh-button');
+  expect(polish).not.toContain('body:has(#settingsView:not([hidden])) .refresh-button');
+  expect(refreshSource).toContain('if (!button.isConnected) pageBody.appendChild(button)');
 });

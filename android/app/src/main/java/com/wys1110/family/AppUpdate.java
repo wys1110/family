@@ -66,7 +66,7 @@ final class AppUpdate {
                     return;
                 }
                 prefs.edit().putLong("installed", installed).putLong("attempt", now).remove("checked").apply();
-                Release release = fetch();
+                Release release = fetch(manual);
                 // Validate even current/older releases before reporting that the app is up to date.
                 String url = downloadUrl(0, release.code, release.name, release.file, release.sha);
                 if (url == null) throw new IOException();
@@ -131,8 +131,9 @@ final class AppUpdate {
         return expected.equals(file) ? INSTALL + expected : null;
     }
 
-    private static Release fetch() throws IOException {
-        HttpsURLConnection connection = (HttpsURLConnection) new URL(INSTALL + "android.json").openConnection();
+    private static Release fetch(boolean manual) throws IOException {
+        HttpsURLConnection connection = (HttpsURLConnection) new URL(INSTALL + "android.json"
+            + (manual ? "?check=" + System.currentTimeMillis() : "")).openConnection();
         try {
             connection.setInstanceFollowRedirects(false);
             connection.setUseCaches(false);
