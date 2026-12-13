@@ -10,7 +10,7 @@ describe("demo theme boundary", () => {
     expect(config).toContain("const demoMode = window.FAMILY_DEMO_MODE === true;");
     expect(config).toContain('family-demo-theme-v1');
     expect(config).toContain('family-demo-theme-choice-v1');
-    expect(config).toContain('{ name: "settings", version: "20261213-download-settings-v1" }');
+    expect(config).toContain('{ name: "settings", version: "20261213-download-header-v2" }');
     expect(read("index.html")).toContain('<script src="config.js"></script>');
     expect(settings).toContain("const AVAILABLE_THEMES = THEMES;");
     expect(settings).toContain("family-demo-theme-v1");

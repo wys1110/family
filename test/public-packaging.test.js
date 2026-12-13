@@ -49,5 +49,8 @@ test('the install page has one signed APK matching the published hash and no fak
   expect(html).toContain('TestFlight 준비 중');
   expect(html).not.toContain('.ipa');
   expect(readFileSync('index.html','utf8')).not.toMatch(/family-download|앱 다운로드/);
-  expect(readFileSync('settings.js','utf8')).toContain('class="settings-download" href="https://wys1110.github.io/family/install/"');
+  expect(readFileSync('settings.js','utf8')).not.toContain('settings-download');
+  const shell = readFileSync('simple-family.js','utf8');
+  expect(shell).toMatch(/id="appDownloadButton" aria-label="앱 다운로드".*href="https:\/\/wys1110.github.io\/family\/install\/"[\s\S]*?tools.append\(notifications\)/);
+  expect(shell).not.toContain('familySearchButton');
 });

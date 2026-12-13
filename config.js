@@ -123,7 +123,7 @@ window.FAMILY_CONFIG = {
     { name: "refresh-button", version: "20260722-bottom-refresh-v6" },
     { name: "sticky-tabs", version: "20260722-utility-clearance-v1" },
     { name: "family-permissions", version: "20260805-family-permissions-v1", style: false },
-    { name: "settings", version: "20261213-download-settings-v1" },
+    { name: "settings", version: "20261213-download-header-v2" },
     { name: "family-backup-media", version: "20261018-startup-review-v1", style: false },
     { name: "family-journal", version: "20261206-feeding-volume-v1" },
     { name: "settings-backup", version: "20260913-records-v1", style: false },
@@ -142,7 +142,6 @@ window.FAMILY_CONFIG = {
     { name: "family-todo", version: "20261129-family-labels-v1" },
     { name: "notification-center", version: "20261112-event-save-context-v3" },
     { name: "family-onboarding", version: "20260830-auth-recovery-v2" },
-    { name: "family-search", version: "20260805-family-search-v1" },
     { name: "adaptive-feeding", version: "20261212-medication-group-v1" },
     { name: "feeding-quick-unified", version: "20261206-diaper-choice-v1" },
     { name: "care-entry-edit-fix", version: "20261212-medication-group-v1" },
@@ -208,7 +207,7 @@ window.FAMILY_CONFIG = {
     { name: "parenting-history", version: "20261117-account-isolation-v1", style: false },
     { name: "parenting-assistant", version: "20261117-account-isolation-v1" },
     { name: "travel", version: "20261129-upcoming-plans-v1" },
-    { name: "simple-family", version: "20261213-download-settings-v1" },
+    { name: "simple-family", version: "20261213-download-header-v2" },
   ];
 
   const deferredGroups = {

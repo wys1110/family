@@ -18,7 +18,7 @@ html[data-family-design="nova"][data-family-theme-choice][data-family-theme][dat
   align-items: center;
   gap: 2px;
 }
-.simple-header-tools > button[id] {
+.simple-header-tools > :is(button[id], #appDownloadButton) {
   position: relative;
   display: grid;
   place-items: center;
@@ -48,7 +48,7 @@ html[data-family-design="nova"][data-family-theme-choice][data-family-theme][dat
   mask: var(--header-icon) center / contain no-repeat;
 }
 .simple-header-tools #notificationCenterButton { --header-icon: url("assets/icons/bell.svg"); }
-.simple-header-tools #familySearchButton { --header-icon: url("assets/icons/search.svg"); }
+.simple-header-tools #appDownloadButton { color: var(--nova-accent); }
 .simple-header-tools #notificationCenterBadge {
   box-sizing: border-box;
   top: 10px;
@@ -188,8 +188,7 @@ html[data-family-design="nova"][data-family-theme-choice][data-family-theme][dat
 }
 
 html[data-simple-family] #simpleSettingsLinks { display: flex; flex-wrap: wrap; gap: 8px; }
-html[data-simple-family] #simpleSettingsLinks .settings-download { text-decoration:none; font-size:14px; font-weight:600; }
-html[data-simple-family] #simpleSettingsLinks :is(button:not([hidden]), .settings-download) { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; min-height: 44px; border: 1px solid var(--nova-line); border-radius: 12px; color: var(--nova-text); background: var(--nova-card); }
+html[data-simple-family] #simpleSettingsLinks button:not([hidden]) { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; min-height: 44px; border: 1px solid var(--nova-line); border-radius: 12px; color: var(--nova-text); background: var(--nova-card); }
 html[data-simple-family] #simpleSettingsLinks button[hidden] { display: none; }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #simpleNavigation button[hidden] { display: none; }
 
@@ -250,7 +249,7 @@ html[data-simple-family] #appShell {
   .topbar { min-height: 76px; padding: 14px 2px 10px; }
   .topbar h1 strong { font-size: 26px; }
   .topbar h1 span { font-size: 12px; }
-  .simple-header-tools > button[id] { color: var(--nova-text); width: 44px; min-width: 44px; flex-basis: 44px; }
+  .simple-header-tools > :is(button[id], #appDownloadButton) { color: var(--nova-text); width: 44px; min-width: 44px; flex-basis: 44px; }
   .simple-care-status[data-running="false"] { display: none; }
   .simple-options {
     display: inline-flex; align-items: center; justify-content: center; gap: 5px;
