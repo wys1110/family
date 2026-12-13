@@ -1,7 +1,7 @@
 name: Validate iOS widgets
 on:
   pull_request:
-    paths: ['ios/**', 'sleep-live-activity.js', 'care-widget.js', 'native-bridge.js', 'test/native/**', 'package*.json', '.github/workflows/ios-build.yml']
+    paths: ['ios/**', 'scripts/ios-lullabies.mjs', 'lullaby.js', 'sleep-live-activity.js', 'care-widget.js', 'native-bridge.js', 'test/native/**', 'package*.json', '.github/workflows/ios-build.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,7 +28,10 @@ jobs:
           app="$RUNNER_TEMP/Family.xcarchive/Products/Applications/App.app"
           test -x "$app/App"
           test -d "$app/PlugIns/SleepWidget.appex"
-          cmp "$app/public/assets/buseureok-audio.bin" assets/buseureok-audio.bin
+          test -z "$(find "$app" -iname '*buseureok*' -o -name 'lullaby-*.m4a')"
+          test -s "$app/public/assets/lullaby-rain.wav"
+          test -s "$app/public/assets/lullaby-waves.wav"
+          if grep -Eq '바스락선생|buseureok|rustle' "$app/public/lullaby.js"; then exit 1; fi
           cmp "$app/public/simple-family.js" simple-family.js
           cmp "$app/public/care-widget.js" care-widget.js
           ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/family-ios-unsigned-device.zip"
