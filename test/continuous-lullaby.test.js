@@ -1,4 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { prepareIosLullabies } from '../scripts/ios-lullabies.mjs';
 import vm from 'node:vm';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -21,7 +24,7 @@ test('the rustle recording has a single audio timeline for WebKit looping', () =
   expect(atoms).not.toContain('moof');
 });
 
-function setup(storage = new Map()) {
+function setup(storage = new Map(), source = playerSource) {
   vi.useFakeTimers();
   const audio = Object.assign(new EventTarget(), {
     style: {}, paused: true, error: null, ended: false, currentTime: 0,
@@ -86,7 +89,7 @@ function setup(storage = new Map()) {
     sessionStorage: new Map(), fetch: async () => ({ok:true, text:async () => '{name:"new", version:"2"}'})});
   let playback;
   window.addEventListener('family:lullaby-playback', event => { playback = event.detail; });
-  vm.runInContext(playerSource, context);
+  vm.runInContext(source, context);
   const player = window.FAMILY_LULLABY;
   return {player, audio, session, window, context, panel, status, toggle, picker,
     signalPlaying, deferPlay, setVisibility, get playback() { return playback; }};
@@ -286,4 +289,38 @@ test('an app update queued just before play waits until the lullaby stops', asyn
   expect(window.location.replace).not.toHaveBeenCalled();
   player.stop(); await vi.advanceTimersByTimeAsync(350);
   expect(window.location.replace).toHaveBeenCalledTimes(1);
+});
+
+test('iOS bundle uses only generated loops, including with a previous web track preference', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'family-ios-lullabies-'));
+  try {
+    const assets = join(root, 'assets');
+    mkdirSync(assets);
+    for (const file of ['buseureok-audio.bin', 'buseureok.m4a', 'lullaby-rain.m4a', 'lullaby-waves.m4a', 'story.m4a']) {
+      writeFileSync(join(assets, file), 'original');
+    }
+    writeFileSync(join(root, 'lullaby.js'), playerSource);
+    await prepareIosLullabies(root);
+    expect(readdirSync(assets).sort()).toEqual(['lullaby-rain.wav', 'lullaby-waves.wav', 'story.m4a']);
+    const source = readFileSync(join(root, 'lullaby.js'), 'utf8');
+    expect(source).not.toMatch(/rustle|buseureok|바스락선생/);
+    const { player, audio } = setup(new Map([['family-lullaby-track-v1','rustle']]), source);
+    expect(player.selected).toBe('rain');
+    expect(player.tracks.map(t => t.id)).toEqual(['rain', 'waves']);
+    for (const { id, src } of player.tracks) {
+      const wav = readFileSync(join(root, src));
+      expect(wav.toString('ascii', 0, 4)).toBe('RIFF');
+      expect(wav.readUInt32LE(40)).toBe(24 * wav.readUInt32LE(24) * 2);
+      expect(wav.length).toBe(wav.readUInt32LE(40) + 44);
+      expect(wav.subarray(44).some(byte => byte !== 0)).toBe(true);
+      player.select(id, { playNow: true });
+      expect(audio.src).toBe(src);
+      expect(audio.loop).toBe(true);
+      player.stop();
+    }
+    expect(readFileSync(join(assets, 'story.m4a'), 'utf8')).toBe('original');
+    expect(readFileSync('lullaby.js', 'utf8')).toBe(playerSource);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
