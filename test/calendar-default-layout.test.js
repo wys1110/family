@@ -19,8 +19,7 @@ function fixture() {
   };
   const context = {
     Date, DEFAULT_FAMILY_MEMBERS: [], startOfMonth: date => date,
-    storedActiveView: () => 'calendar', KOREAN_PUBLIC_HOLIDAYS_2026: { '2026-12-25': '성탄절' },
-    KOREAN_NATIONAL_OBSERVANCES_2026: new Set(), MAX_CALENDAR_EVENT_LANES: 4,
+    storedActiveView: () => 'calendar', MAX_CALENDAR_EVENT_LANES: 4,
     escapeHtml: value => value, memberStyle: () => '', formatEventRange: () => '',
     document: { createElement: () => ({ style: {}, dataset: {}, classList: { add() {} },
       addEventListener() {}, setAttribute(key, value) { this[key] = value; } }) },
@@ -28,6 +27,7 @@ function fixture() {
     $: selector => nodes[selector],
   };
   vm.createContext(context);
+  vm.runInContext(source.slice(source.indexOf('const PUBLIC_HOLIDAY_STYLE'), source.indexOf('const DEMO_MODE')), context);
   vm.runInContext(source.slice(source.indexOf('function dateKey('), source.indexOf('function eventOccursOn(')), context);
   vm.runInContext(source.match(/^const state = .*;$/m)[0] + '\nthis.state = state;', context);
   context.state.viewDate = new Date(2026, 11, 1);
@@ -53,7 +53,8 @@ test('calendar keeps list/month switching available after the new default', () =
   expect(f.nodes['#calendarMonthList'].innerHTML).toBe('');
   f.click('list');
   expect(f.cells).toHaveLength(0);
-  expect(f.nodes['#calendarMonthList'].innerHTML).toContain('이 달에 표시할 일정이 없어요');
+  expect(f.nodes['#calendarMonthList'].innerHTML).toContain('성탄절');
+  expect(f.nodes['#calendarMonthCount'].textContent).toBe('일정 0개 · 공휴일 1일');
   expect(f.context.state.calendarLayout).toBe('list');
   expect(f.nodes['#calendarMonthView'].hidden).toBe(true);
   expect(f.nodes['#calendarMonthListView'].hidden).toBe(false);
@@ -78,4 +79,39 @@ test('month counts include overlapping and hidden family events across weeks and
   expect(day('2026-12-25')).toContain('성탄절, 일정 5개');
   expect(day('2027-01-09')).toContain('일정 1개');
   expect(cells.filter(cell => cell.className === 'calendar-overflow-badge').map(cell => cell.textContent)).toEqual(['+2']);
+});
+
+test('Seollal and Chuseok appear under member filters without changing family records', () => {
+  const { context, cells, nodes, click } = fixture();
+  const { state } = context;
+  state.viewDate = new Date(2027, 1, 1);
+  state.events = [{ id: 'one', date: '2027-02-07', title: '가족 모임', member: 'A', time: '12:00' },
+    { id: 'two', date: '2027-02-07', title: '다른 일정', member: 'B' }];
+  state.calendarMember = 'A';
+  context.renderCalendar();
+  expect(cells.find(c => c.dataset.date === '2027-02-07')['aria-label']).toContain('설날, 일정 1개');
+  expect(cells.find(c => c.dataset.date === '2027-02-09')['aria-label']).toContain('설날 대체공휴일');
+  click('list');
+  const html = nodes['#calendarMonthList'].innerHTML;
+  expect(html.match(/<article /g)).toHaveLength(4);
+  expect(html.match(/data-id=/g)).toHaveLength(1);
+  expect(html).toContain('설날 대체공휴일');
+  expect(html).not.toContain('다른 일정');
+  expect(nodes['#calendarMonthCount'].textContent).toBe('일정 1개 · 공휴일 4일');
+  state.viewDate = new Date(2027, 8, 1);
+  expect(context.calendarMonthEvents().map(event => [event.date, event.title])).toEqual([
+    ['2027-09-14', '추석 연휴'], ['2027-09-15', '추석'], ['2027-09-16', '추석 연휴'],
+  ]);
+  expect(state.events.map(event => event.id)).toEqual(['one', 'two']);
+});
+
+test('Korean holidays handle the year boundary, substitutes and overlapping holidays', () => {
+  const { context, cells } = fixture();
+  expect(cells.find(c => c.dataset.date === '2027-01-01')['aria-label']).toContain('신정');
+  expect(context.calendarEventsInRange('2027-01-01', '2027-12-31')).toHaveLength(24);
+  expect(context.publicHolidayEvent('2026-07-17').member).toBe('공휴일');
+  expect(context.publicHolidayEvent('2027-07-19').title).toBe('제헌절 대체공휴일');
+  expect(context.publicHolidayEvent('2027-06-07')).toBeNull();
+  expect(context.publicHolidayEvent('2028-10-03').title).toBe('추석 · 개천절');
+  expect(context.publicHolidayEvent('2028-10-05').member).toBe('공휴일(예정)');
 });

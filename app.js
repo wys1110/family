@@ -5,7 +5,30 @@ const DEFAULT_FAMILY_MEMBERS = [
   { name: "아기", color: "#4B91A8" },
 ];
 const MEMBER_COLORS = ["#5F8069", "#B57D4B", "#A56D78", "#4B91A8", "#76699A", "#A58A45", "#B5554E", "#4C857D"];
-const KOREAN_PUBLIC_HOLIDAYS_2026 = Object.freeze({
+// 우주항공청 월력요항(2025~27) 및 한국천문연구원 달력자료(2028년은 발표 전).
+// https://www.kasa.go.kr/prog/plcyBrf/brief/kor/sub01_01_04/view.do?plcyBrfNo=431
+// https://astro.kasi.re.kr/kor/life/post/calendarData?year=2028
+const PUBLIC_HOLIDAY_STYLE = "--member-color:#D94C5C";
+const KOREAN_PUBLIC_HOLIDAYS = Object.freeze({
+  "2025-01-01": "신정",
+  "2025-01-27": "임시공휴일",
+  "2025-01-28": "설날 연휴",
+  "2025-01-29": "설날",
+  "2025-01-30": "설날 연휴",
+  "2025-03-01": "삼일절",
+  "2025-03-03": "삼일절 대체공휴일",
+  "2025-05-05": "어린이날 · 부처님오신날",
+  "2025-05-06": "부처님오신날 대체공휴일",
+  "2025-06-03": "대통령선거일",
+  "2025-06-06": "현충일",
+  "2025-08-15": "광복절",
+  "2025-10-03": "개천절",
+  "2025-10-05": "추석 연휴",
+  "2025-10-06": "추석",
+  "2025-10-07": "추석 연휴",
+  "2025-10-08": "추석 대체공휴일",
+  "2025-10-09": "한글날",
+  "2025-12-25": "성탄절",
   "2026-01-01": "신정",
   "2026-02-16": "설날 연휴",
   "2026-02-17": "설날",
@@ -28,8 +51,49 @@ const KOREAN_PUBLIC_HOLIDAYS_2026 = Object.freeze({
   "2026-10-05": "개천절 대체공휴일",
   "2026-10-09": "한글날",
   "2026-12-25": "성탄절",
+  "2027-01-01": "신정",
+  "2027-02-06": "설날 연휴",
+  "2027-02-07": "설날",
+  "2027-02-08": "설날 연휴",
+  "2027-02-09": "설날 대체공휴일",
+  "2027-03-01": "삼일절",
+  "2027-05-01": "노동절",
+  "2027-05-03": "노동절 대체공휴일",
+  "2027-05-05": "어린이날",
+  "2027-05-13": "부처님오신날",
+  "2027-06-06": "현충일",
+  "2027-07-17": "제헌절",
+  "2027-07-19": "제헌절 대체공휴일",
+  "2027-08-15": "광복절",
+  "2027-08-16": "광복절 대체공휴일",
+  "2027-09-14": "추석 연휴",
+  "2027-09-15": "추석",
+  "2027-09-16": "추석 연휴",
+  "2027-10-03": "개천절",
+  "2027-10-04": "개천절 대체공휴일",
+  "2027-10-09": "한글날",
+  "2027-10-11": "한글날 대체공휴일",
+  "2027-12-25": "성탄절",
+  "2027-12-27": "성탄절 대체공휴일",
+  "2028-01-01": "신정",
+  "2028-01-26": "설날 연휴",
+  "2028-01-27": "설날",
+  "2028-01-28": "설날 연휴",
+  "2028-03-01": "삼일절",
+  "2028-04-12": "국회의원선거일",
+  "2028-05-01": "노동절",
+  "2028-05-02": "부처님오신날",
+  "2028-05-05": "어린이날",
+  "2028-06-06": "현충일",
+  "2028-07-17": "제헌절",
+  "2028-08-15": "광복절",
+  "2028-10-02": "추석 연휴",
+  "2028-10-03": "추석 · 개천절",
+  "2028-10-04": "추석 연휴",
+  "2028-10-05": "대체공휴일",
+  "2028-10-09": "한글날",
+  "2028-12-25": "성탄절",
 });
-const KOREAN_NATIONAL_OBSERVANCES_2026 = new Set(["2026-07-17"]);
 const DEMO_MODE = Boolean(window.FAMILY_DEMO?.active);
 const storageKey = (key) => window.FAMILY_DEMO?.storageKey(key) || key;
 const STORAGE_KEY = storageKey("family-calendar-events-v1");
@@ -1214,21 +1278,24 @@ function switchView(view) {
 }
 
 function publicHolidayEvent(key) {
-  const title = KOREAN_PUBLIC_HOLIDAYS_2026[key];
-  return title ? { id: `public-holiday-${key}`, title, date: key, endDate: key, time: "", member: "공휴일", isPublicHoliday: true, isDayOff: !KOREAN_NATIONAL_OBSERVANCES_2026.has(key) } : null;
+  const title = KOREAN_PUBLIC_HOLIDAYS[key];
+  if (!title) return null;
+  const member = key.startsWith("2028-") ? "공휴일(예정)" : "공휴일";
+  return { id: `public-holiday-${key}`, title, date: key, endDate: key, time: "", member, isPublicHoliday: true };
 }
 
-function publicHolidayEvents() {
-  return Object.keys(KOREAN_PUBLIC_HOLIDAYS_2026).map(publicHolidayEvent);
+function calendarEventsInRange(first, last) {
+  const holidays = Object.keys(KOREAN_PUBLIC_HOLIDAYS).filter(key => key >= first && key <= last).map(publicHolidayEvent);
+  const events = state.events.filter(event => (!state.calendarMember || event.member === state.calendarMember)
+    && event.date <= last && (event.endDate || event.date) >= first);
+  return holidays.concat(events);
 }
 
 function calendarWeekSegments(gridStart) {
   const gridEnd = new Date(gridStart);
   gridEnd.setDate(gridStart.getDate() + 41);
   const first = dateKey(gridStart), last = dateKey(gridEnd);
-  const inGrid = event => event.date <= last && (event.endDate || event.date) >= first;
-  const events = state.events.filter(event => (!state.calendarMember || event.member === state.calendarMember) && inGrid(event));
-  events.push(...publicHolidayEvents().filter(inGrid));
+  const events = calendarEventsInRange(first, last);
   return Array.from({ length: 6 }, (_, weekIndex) => {
     const weekStart = new Date(gridStart); weekStart.setDate(gridStart.getDate() + weekIndex * 7);
     const weekEnd = new Date(weekStart); weekEnd.setDate(weekStart.getDate() + 6);
@@ -1257,18 +1324,24 @@ function calendarWeekSegments(gridStart) {
 function calendarMonthEvents() {
   const first = dateKey(new Date(state.viewDate.getFullYear(), state.viewDate.getMonth(), 1));
   const last = dateKey(new Date(state.viewDate.getFullYear(), state.viewDate.getMonth() + 1, 0));
-  return state.events.filter((event) => (!state.calendarMember || event.member === state.calendarMember)
-    && event.date <= last && (event.endDate || event.date) >= first)
-    .sort((a, b) => a.date.localeCompare(b.date) || (a.time || "99:99").localeCompare(b.time || "99:99"));
+  const order = event => event.isPublicHoliday ? "" : event.time || "99:99";
+  return calendarEventsInRange(first, last).sort((a, b) => a.date.localeCompare(b.date) || order(a).localeCompare(order(b)));
+}
+
+function calendarCount(events, holidays) {
+  return holidays ? `일정 ${events}개 · 공휴일 ${holidays}일` : `${events}개 일정`;
 }
 
 function renderCalendarMonthList() {
   const events = calendarMonthEvents();
-  $("#calendarMonthCount").textContent = `${events.length}개 일정`;
+  const holidays = events.filter(event => event.isPublicHoliday).length;
+  $("#calendarMonthCount").textContent = calendarCount(events.length - holidays, holidays);
   const list = $("#calendarMonthList");
   list.innerHTML = events.length ? events.map((event) => {
     const day = new Intl.DateTimeFormat("ko-KR", { month: "numeric", day: "numeric", weekday: "short" }).format(parseDate(event.date));
-    return `<button class="upcoming-event-item" type="button" data-id="${escapeHtml(event.id)}" style="${memberStyle(event.member)}"><i class="bar" aria-hidden="true"></i><time datetime="${escapeHtml(event.date)}">${escapeHtml(day)}<small>${escapeHtml(event.time || "종일")}</small></time><span><strong>${escapeHtml(event.title)}</strong><small>${escapeHtml(event.member)}${formatEventRange(event) ? ` · ${escapeHtml(formatEventRange(event))}` : ""}</small></span><b aria-hidden="true">수정</b></button>`;
+    const date = `<i class="bar" aria-hidden="true"></i><time datetime="${escapeHtml(event.date)}">${escapeHtml(day)}<small>${escapeHtml(event.time || "종일")}</small></time>`;
+    if (event.isPublicHoliday) return `<article class="upcoming-event-item" style="${PUBLIC_HOLIDAY_STYLE}">${date}<span><strong>${escapeHtml(event.title)}</strong><small>대한민국 ${escapeHtml(event.member)}</small></span></article>`;
+    return `<button class="upcoming-event-item" type="button" data-id="${escapeHtml(event.id)}" style="${memberStyle(event.member)}">${date}<span><strong>${escapeHtml(event.title)}</strong><small>${escapeHtml(event.member)}${formatEventRange(event) ? ` · ${escapeHtml(formatEventRange(event))}` : ""}</small></span><b aria-hidden="true">수정</b></button>`;
   }).join("") : '<div class="empty-state"><strong>이 달에 표시할 일정이 없어요</strong><span>구성원을 바꾸거나 새 일정을 추가해 보세요.</span></div>';
   list.querySelectorAll("[data-id]").forEach((button) => button.addEventListener("click", () => openEventDialog(state.events.find((event) => event.id === button.dataset.id))));
 }
@@ -1337,11 +1410,14 @@ function renderCalendar() {
     const isRange = (segment.event.endDate || segment.event.date) > segment.event.date;
     if (!segment.event.isPublicHoliday) bar.type = "button";
     bar.className = `calendar-event-bar${segment.event.isPublicHoliday ? " public-holiday-event" : ""}${isRange ? " range-event" : ""}${segment.continuesBefore ? " continues-before" : ""}${segment.continuesAfter ? " continues-after" : ""}`;
-    bar.style.cssText = `grid-column:${segment.startColumn}/${segment.endColumn};grid-row:${weekIndex + 1};--event-top:${34 + segment.lane * 18}px;${segment.event.isPublicHoliday ? "--member-color:#D94C5C" : memberStyle(segment.event.member)}`;
+    bar.style.cssText = `grid-column:${segment.startColumn}/${segment.endColumn};grid-row:${weekIndex + 1};--event-top:${34 + segment.lane * 18}px;${segment.event.isPublicHoliday ? PUBLIC_HOLIDAY_STYLE : memberStyle(segment.event.member)}`;
     bar.dataset.eventId = segment.event.id;
     bar.setAttribute("aria-label", `${segment.event.title}, ${formatEventRange(segment.event) || segment.event.date}`);
     const timePrefix = !isRange && segment.event.time ? `${segment.event.time} ` : "";
-    bar.innerHTML = `<span>${escapeHtml(timePrefix + segment.event.title)}</span>`;
+    const label = segment.event.isPublicHoliday
+      ? segment.event.title.replace(/^.*대체공휴일$/, "대체휴일").replace("설날 연휴", "설 연휴")
+      : timePrefix + segment.event.title;
+    bar.innerHTML = `<span>${escapeHtml(label)}</span>`;
     if (!segment.event.isPublicHoliday) bar.addEventListener("click", (event) => {
       event.stopPropagation();
       if (Date.now() < suppressCalendarClickUntil) return;
@@ -1356,10 +1432,10 @@ function renderAgenda() {
   const date = parseDate(state.selectedDate); const events = state.events.filter((event) => (!state.calendarMember || event.member === state.calendarMember) && eventOccursOn(event, state.selectedDate)).sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
   const holiday = publicHolidayEvent(state.selectedDate);
   $("#agendaTitle").textContent = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "short" }).format(date);
-  $("#agendaCount").textContent = `${events.length + Number(Boolean(holiday))}개 일정`;
+  $("#agendaCount").textContent = calendarCount(events.length, holiday ? 1 : 0);
   const list = $("#agendaList");
   if (!events.length && !holiday) { list.innerHTML = `<div class="empty-state"><strong>아직 일정이 없어요</strong><span>같은 날짜를 두 번 탭하면 새 일정을 추가할 수 있어요.</span></div>`; return; }
-  const holidayHtml = holiday ? `<article class="agenda-item holiday-agenda-item"><i class="bar"></i><div class="agenda-main"><span><strong>${escapeHtml(holiday.title)}</strong><small><i class="member-dot"></i>${holiday.isDayOff ? "대한민국 공휴일" : "대한민국 국경일"}</small></span><span class="event-when"><small>종일</small></span></div></article>` : "";
+  const holidayHtml = holiday ? `<article class="agenda-item holiday-agenda-item"><i class="bar"></i><div class="agenda-main"><span><strong>${escapeHtml(holiday.title)}</strong><small><i class="member-dot"></i>대한민국 ${escapeHtml(holiday.member)}</small></span><span class="event-when"><small>종일</small></span></div></article>` : "";
   list.innerHTML = holidayHtml + events.map((event) => `<article class="agenda-item" style="${memberStyle(event.member)}" data-id="${event.id}"><i class="bar"></i><button class="agenda-main" type="button"><span><strong>${escapeHtml(event.title)}</strong><small><i class="member-dot"></i>${escapeHtml(event.member)}${event.note ? ` · ${escapeHtml(event.note)}` : ""}</small></span><span class="event-when">${formatEventRange(event) ? `<b>${escapeHtml(formatEventRange(event))}</b>` : ""}<small>${event.time || "종일"}</small></span></button><button class="edit-event-button" type="button" aria-label="${escapeHtml(event.title)} 수정">편집</button><button class="drag-handle" type="button" aria-label="${escapeHtml(event.title)} 날짜 이동" title="날짜로 끌어 이동"><span aria-hidden="true">⠿</span></button></article>`).join("");
   list.querySelectorAll(".agenda-item[data-id]").forEach((item) => {
     const event = state.events.find((entry) => entry.id === item.dataset.id);
