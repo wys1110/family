@@ -14,8 +14,11 @@ test('month list includes overlapping ranges, filters members, sorts and does no
   ...Array.from({length:25},(_,i)=>({id:`event${i}`,date:'2026-10-03',time:'09:00',member:'엄마'}))];
  const state={events,calendarMember:'엄마',viewDate:new Date(2026,9,1)};
  const context={state,dateKey:d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+ vm.runInNewContext(source.slice(source.indexOf('const PUBLIC_HOLIDAY_STYLE'),source.indexOf('const DEMO_MODE')),context);
+ load('publicHolidayEvent','calendarWeekSegments',context);
  const select=load('calendarMonthEvents','renderCalendarMonthList',context);
- expect(select().map(e=>e.id)).toEqual(['cross',...events.slice(3).map(e=>e.id)]);
+ expect(select().map(e=>e.id)).toEqual(['cross','public-holiday-2026-10-03',...events.slice(3).map(e=>e.id),
+  'public-holiday-2026-10-05','public-holiday-2026-10-09']);
  expect(events).toHaveLength(28);
 });
 test('growth period is inclusive, combines category/photo and rejects reversed dates',()=>{
