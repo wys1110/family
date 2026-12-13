@@ -1,5 +1,5 @@
--- Fresh-install step 1 of 3 (empty projects only). Before connecting the app,
--- run both invite migrations in the order required by README.
+-- Fresh-install step 1 of 4 (empty projects only). Before connecting the app,
+-- run the invite and membership migrations in the order required by README.
 -- Do not rerun this snapshot on an existing database.
 create extension if not exists pgcrypto;
 

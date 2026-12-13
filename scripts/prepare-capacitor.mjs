@@ -18,7 +18,10 @@ for (const entry of await readdir(root)) {
   const source = join(root, entry);
   const info = await stat(source);
   if (info.isDirectory()) {
-    if (entry === 'assets') await cp(source, join(dist, entry), { recursive: true });
+    if (entry === 'assets') await cp(source, join(dist, entry), {
+      recursive: true,
+      filter: path => path !== join(source, 'story-motion', 'milo', 'narration.m4a'),
+    });
     continue;
   }
   if (publicExtensions.has(extname(entry).toLowerCase())) await cp(source, join(dist, entry));

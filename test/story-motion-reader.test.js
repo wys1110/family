@@ -25,27 +25,25 @@ function openReader({ reducedMotion = true, artwork = false, query = '', prepare
     frames.clear();
     for (const callback of pending) callback(timestamp);
   }
-  const voice = Object.assign(node('#voice'), {
-    currentTime: 0, readyState: 1, paused: true,
-    play: vi.fn(async () => {
-      voice.paused = false;
-      voice.dispatchEvent(new Event('playing'));
-    }),
-    pause() {
-      voice.paused = true;
-      voice.dispatchEvent(new Event('pause'));
-    },
-  });
+  let elapsed = 0;
+  const voice = {
+    getVoices: () => [{ lang: 'ko-KR', localService: true }],
+    speak: vi.fn(sentence => { voice.current = sentence; sentence.onstart(); }),
+    cancel: vi.fn(),
+    finish() { voice.current.onend(); },
+    advance(seconds) { elapsed += seconds * 1000; },
+  };
   const document = Object.assign(new EventTarget(), { querySelector: node, querySelectorAll: () => [] });
   const mediaQuery = Object.assign(new EventTarget(), { matches: reducedMotion });
   const window = Object.assign(new EventTarget(), {
+    speechSynthesis: voice, SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
     matchMedia: () => mediaQuery,
     miloArtworkReady: Promise.resolve(artwork),
     prepareMiloScene,
     drawStoryFrame: vi.fn(),
   });
   const context = vm.createContext({
-    document, window, Image: class { naturalWidth = 720; }, URL, URLSearchParams,
+    document, window, performance: {now: () => elapsed}, Image: class { naturalWidth = 720; }, URL, URLSearchParams,
     requestAnimationFrame(callback) { frames.set(++frameId, callback); return frameId; },
     cancelAnimationFrame(id) { frames.delete(id); },
     location: new URL('https://example.test/family/assets/story-motion/milo/' + query),
@@ -56,9 +54,7 @@ function openReader({ reducedMotion = true, artwork = false, query = '', prepare
 }
 
 test('a parent can read all seven captions and turn back without starting narration', () => {
-  const openingTag = read('index.html').match(/<audio\b[^>]*>/i)?.[0];
-  expect(openingTag).toBeDefined();
-  expect(openingTag).not.toMatch(/\b(?:autoplay|loop)\b/i);
+  expect(read('index.html')).not.toMatch(/narration\.m4a|<audio/i);
 
   const { node, click, voice, timing } = openReader();
   const edges = [...timing.starts, timing.duration];
@@ -70,7 +66,7 @@ test('a parent can read all seven captions and turn back without starting narrat
   const captions = new Set();
   for (const [page, start] of timing.starts.entries()) {
     if (page) click('#next');
-    expect(voice.currentTime).toBe(start);
+    expect(voice.speak).not.toHaveBeenCalled();
     expect(node('#page-num').textContent).toBe(String(page + 1));
     expect(node('#line-ko').textContent).toMatch(/[가-힣]/);
     expect(node('#line-en').textContent).toMatch(/[a-z]/i);
@@ -79,32 +75,41 @@ test('a parent can read all seven captions and turn back without starting narrat
   expect(captions.size).toBe(timing.starts.length);
   expect(node('#next').disabled).toBe(true);
   click('#prev');
-  expect(voice.currentTime).toBe(timing.starts.at(-2));
-  expect(voice.play).not.toHaveBeenCalled();
+  expect(node('#page-num').textContent).toBe('6');
+  expect(voice.speak).not.toHaveBeenCalled();
 });
 
-test('narration starts at the chosen page, advances with the audio clock and replays only on request', () => {
-  const { node, click, timing, voice } = openReader();
+test('local narration follows each completed sentence, stops at seven, and replays only on request', () => {
+  const { node, click, voice } = openReader();
   click('#next');
   click('#play');
-  expect(voice.currentTime).toBe(timing.starts[1]);
-  expect(voice.play).toHaveBeenCalledTimes(1);
-
-  voice.currentTime = timing.starts[2];
-  voice.dispatchEvent(new Event('timeupdate'));
-  expect(node('#page-num').textContent).toBe('3');
-
-  voice.currentTime = timing.duration;
-  voice.paused = true;
-  voice.dispatchEvent(new Event('ended'));
-  expect(node('#page-num').textContent).toBe(String(timing.starts.length));
-  expect(voice.play).toHaveBeenCalledTimes(1);
+  expect(voice.current.text).toBe(node('#line-ko').textContent);
+  expect(voice.current.voice.localService).toBe(true);
+  expect(voice.current.lang).toBe('ko-KR');
+  for (let page = 2; page <= 7; page++) {
+    expect(node('#page-num').textContent).toBe(String(page));
+    expect(voice.current.text).toBe(node('#line-ko').textContent);
+    voice.finish();
+  }
+  expect(voice.speak).toHaveBeenCalledTimes(6);
+  expect(node('#play-label').textContent).toBe('다시 듣기');
   click('#play');
-  expect(voice.currentTime).toBe(0);
   expect(node('#page-num').textContent).toBe('1');
-  expect(voice.play).toHaveBeenCalledTimes(2);
+  expect(voice.speak).toHaveBeenCalledTimes(7);
 });
 
+test('a cancelled utterance cannot advance a new page and no remote voice is used', () => {
+  const { node, click, voice } = openReader();
+  click('#play');
+  click('#next');
+  voice.finish();
+  expect(node('#page-num').textContent).toBe('2');
+  expect(voice.cancel).toHaveBeenCalledOnce();
+  voice.getVoices = () => [{lang:'ko-KR',localService:false}];
+  click('#play');
+  expect(voice.speak).toHaveBeenCalledOnce();
+  expect(node('#notice').textContent).toContain('한국어');
+});
 
 test('the illustration loops silently, can freeze independently and suspends when hidden', async () => {
   const r = openReader({ reducedMotion: false, artwork: true });
@@ -117,30 +122,29 @@ test('the illustration loops silently, can freeze independently and suspends whe
   expect(phases.some(phase => phase < .1)).toBe(true);
   expect(phases.every(phase => phase >= 0 && phase <= 1)).toBe(true);
   expect(draw.mock.calls.every(call => call[1] === 0)).toBe(true);
-  expect(r.voice.play).not.toHaveBeenCalled();
+  expect(r.voice.speak).not.toHaveBeenCalled();
   r.click('#motion-toggle');
   expect(r.frames.size).toBe(0);
   expect(r.node('#motion-toggle').textContent).toBe('그림 움직이기');
   r.click('#play');
-  expect(r.voice.play).toHaveBeenCalledOnce();
+  expect(r.voice.speak).toHaveBeenCalledOnce();
   expect(r.frames.size).toBe(0);
   const count = draw.mock.calls.length;
-  r.voice.currentTime = .7;
-  r.voice.dispatchEvent(new Event('timeupdate'));
+  r.voice.advance(.7);
+  r.tick(7600);
   expect(draw).toHaveBeenCalledTimes(count);
-  r.voice.currentTime = r.timing.starts[1];
-  r.voice.dispatchEvent(new Event('timeupdate'));
+  r.voice.finish();
   expect(draw.mock.lastCall[1]).toBe(1);
   r.click('#motion-toggle');
   expect(r.frames.size).toBe(1);
   r.document.hidden = true;
   r.document.dispatchEvent(new Event('visibilitychange'));
   expect(r.frames.size).toBe(0);
-  expect(r.voice.paused).toBe(true);
+  expect(r.voice.cancel).toHaveBeenCalledOnce();
   r.document.hidden = false;
   r.document.dispatchEvent(new Event('visibilitychange'));
   expect(r.frames.size).toBe(1);
-  expect(r.voice.play).toHaveBeenCalledOnce();
+  expect(r.voice.speak).toHaveBeenCalledTimes(2);
 });
 
 test('reduced motion opens with a still, and explicit playback can animate without sound', async () => {
@@ -161,16 +165,16 @@ test('reduced motion opens with a still, and explicit playback can animate witho
   expect(r.frames.size).toBe(1);
   r.mediaQuery.dispatchEvent(new Event('change'));
   expect(r.frames.size).toBe(0);
-  expect(r.voice.play).not.toHaveBeenCalled();
+  expect(r.voice.speak).not.toHaveBeenCalled();
 });
 
 test('a link to the current page opens quietly and starts narration there on request', () => {
   const r = openReader({ query: '?demo=1&page=4' });
   expect(r.node('#page-num').textContent).toBe('4');
   expect(r.node('#line-ko').textContent).toContain('바구니');
-  expect(r.voice.play).not.toHaveBeenCalled();
+  expect(r.voice.speak).not.toHaveBeenCalled();
   r.click('#play');
-  expect(r.voice.currentTime).toBe(r.timing.starts[3]);
+  expect(r.voice.current.text).toBe(r.node('#line-ko').textContent);
   for (const value of ['0', '8', '2.5', '02', '-1', 'oops']) {
     expect(openReader({ query: '?page=' + value }).node('#page-num').textContent).toBe('1');
   }
@@ -192,7 +196,7 @@ test('the sock goes on once, stays on, and replays from the first pose on reques
     expect(phases).toEqual([...phases].sort((a, b) => a - b));
     expect(r.frames.size).toBe(0);
     expect(r.node('#motion-toggle').textContent).toBe('그림 다시 보기');
-    expect(r.voice.play).not.toHaveBeenCalled();
+    expect(r.voice.speak).not.toHaveBeenCalled();
   };
   silentPass();
   draw.mockClear();
@@ -217,10 +221,10 @@ test('reduced motion shows the sock already on until the reader chooses to repla
   for (let ms = 0; ms <= 500; ms += 50) r.tick(ms);
   expect(draw.mock.lastCall[2]).toBeGreaterThan(0);
   expect(draw.mock.lastCall[2]).toBeLessThan(1);
-  expect(r.voice.play).not.toHaveBeenCalled();
+  expect(r.voice.speak).not.toHaveBeenCalled();
 });
 
-test('listening from the settled sock page replays the action with the recorded narration', async () => {
+test('listening from the settled sock page replays the action with live narration', async () => {
   const r = openReader({ query: '?page=2', reducedMotion: false, artwork: true });
   await new Promise(resolve => setImmediate(resolve));
   const draw = r.window.drawStoryFrame;
@@ -230,12 +234,12 @@ test('listening from the settled sock page replays the action with the recorded 
   r.click('#play');
   expect(draw.mock.lastCall.slice(1)).toEqual([1, 0]);
   const [start, end] = r.timing.starts.slice(1, 3);
-  r.voice.currentTime = start + (end - start) / 2;
+  r.voice.advance((end - start) / 2);
   r.tick(6000);
   r.tick(6050);
   expect(draw.mock.lastCall[1]).toBe(1);
   expect(draw.mock.lastCall[2]).toBeCloseTo(.5);
-  r.voice.currentTime = end;
+  r.voice.finish();
   r.tick(6100);
   expect(r.node('#page-num').textContent).toBe('3');
 });
@@ -246,8 +250,7 @@ test('a narrated turn with reduced motion shows the completed pose once its artw
   const r = openReader({ artwork: true, prepareMiloScene: page => page === 1 ? loading : null });
   await new Promise(resolve => setImmediate(resolve));
   r.click('#play');
-  r.voice.currentTime = r.timing.starts[1];
-  r.voice.dispatchEvent(new Event('timeupdate'));
+  r.voice.finish();
   expect(r.node('#page-num').textContent).toBe('2');
   expect(r.node('#scene').hidden).toBe(true);
   finishLoading();

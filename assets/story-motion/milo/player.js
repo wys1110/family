@@ -30,7 +30,10 @@
     artNotice.hidden = false;
   }
 
-  const voice = document.querySelector("#voice");
+  const speech = window.speechSynthesis;
+  speech?.getVoices?.();
+  let utterance = null;
+  let startedAt = 0;
   const previous = document.querySelector("#prev");
   const next = document.querySelector("#next");
   const play = document.querySelector("#play");
@@ -57,7 +60,7 @@
   let finished = false;
   let manual = true;
   let played = false;
-  let selectedTime = null;
+
 
   function draw(position) {
     phase = position;
@@ -124,23 +127,10 @@
     playShape.toggleAttribute("hidden", playing || starting);
   }
 
-  function timeOnPage() {
-    const time = voice.currentTime;
-    let index = 0;
-    while (index + 1 < lines.length && time >= timing.starts[index + 1]) index++;
-    const begin = timing.starts[index];
-    const end = timing.starts[index + 1] ?? timing.duration;
-    return [index, Math.min(1, Math.max(0, (time - begin) / (end - begin)))];
-  }
-
   function updateNarratedPage() {
-    if (!playing || manual || finished || !timing) return;
-    const [index, progress] = timeOnPage();
-    const changed = page !== index;
-    if (changed) setPage(index);
-    if (motionEnabled) draw(page === 1 && !changed ? Math.max(phase, progress) : progress);
-    else if (changed) draw(stillPosition());
-    if (changed) scheduleFrame();
+    if (!playing || !motionEnabled) return;
+    const duration = timing ? (timing.starts[page + 1] ?? timing.duration) - timing.starts[page] : 3;
+    draw(Math.min(1, (performance.now() - startedAt) / (duration * 1000)));
   }
 
   function stillPosition() {
@@ -210,109 +200,90 @@
     scheduleFrame();
   }
 
-  function seek(seconds) {
-    if (voice.readyState === 0) {
-      selectedTime = seconds;
-      return;
-    }
-    selectedTime = null;
-    voice.currentTime = seconds;
+  // Speak only the built-in caption on demand. Never distribute a recorded system voice.
+  function stopVoice() {
+    const cancel = Boolean(utterance);
+    utterance = null;
+    playing = starting = false;
+    if (cancel) speech.cancel();
+    updateButton();
   }
 
   function turnTo(index) {
     if (index < 0 || index >= lines.length) return;
     manual = true;
-    playing = false;
-    starting = false;
     finished = false;
     stopFrames();
-    voice.pause();
+    stopVoice();
     notice.textContent = "";
     setPage(index);
-    if (timing) seek(timing.starts[index]);
     direction = 1;
     draw(openingPosition());
     scheduleFrame();
     updateButton();
   }
 
-  async function toggleVoice() {
-    if (playing || starting) {
-      voice.pause();
-      playing = false;
-      starting = false;
-      scheduleFrame();
-      updateButton();
+  function speakPage() {
+    const voice = speech?.getVoices?.().find(v => /^ko(-|_|$)/i.test(v.lang) && v.localService);
+    if (!voice || !window.SpeechSynthesisUtterance) {
+      stopVoice();
+      notice.textContent = "기기에 한국어 음성이 없어요. 화살표로 넘겨 읽을 수 있어요.";
       return;
     }
-    if (!timing) {
-      notice.textContent = "낭독 파일을 불러오지 못했어요. 화살표로 넘겨 읽을 수 있어요.";
-      return;
-    }
-    if (finished) turnTo(0);
-    if (voice.error) voice.load();
-    if (manual) {
-      seek(timing.starts[page]);
-      if (page === 1 && motionEnabled) draw(0);
-    }
+    const sentence = new window.SpeechSynthesisUtterance(lines[page][0]);
+    sentence.lang = voice.lang;
+    sentence.voice = voice;
+    sentence.rate = .9;
+    utterance = sentence;
     notice.textContent = "";
     manual = false;
     starting = true;
+    playing = false;
     updateButton();
-    try {
-      await voice.play();
-    } catch (error) {
-      if (error.name === "AbortError") return;
+    sentence.onstart = () => {
+      if (utterance !== sentence) return;
+      startedAt = performance.now();
       starting = false;
-      playing = false;
-      notice.textContent = "한국어 낭독을 재생할 수 없어요. 화살표로 넘겨 읽을 수 있어요.";
+      playing = played = true;
+      draw(motionEnabled ? 0 : stillPosition());
+      updateMotion();
       updateButton();
-    }
+    };
+    sentence.onend = () => {
+      if (utterance !== sentence) return;
+      utterance = null;
+      playing = starting = false;
+      if (!pageActive || document.hidden) return updateButton();
+      if (page < lines.length - 1) {
+        setPage(page + 1);
+        draw(openingPosition());
+        speakPage();
+        return;
+      }
+      finished = true;
+      if (motionEnabled) draw(1);
+      direction = -1;
+      scheduleFrame();
+      updateButton();
+    };
+    sentence.onerror = () => {
+      if (utterance !== sentence) return;
+      utterance = null;
+      stopVoice();
+      notice.textContent = "한국어 낭독을 재생할 수 없어요. 화살표로 넘겨 읽을 수 있어요.";
+    };
+    try { speech.speak(sentence); } catch { sentence.onerror(); }
   }
 
-  voice.addEventListener("loadedmetadata", () => {
-    if (selectedTime !== null) seek(selectedTime);
-  });
-  voice.addEventListener("playing", () => {
-    starting = false;
-    playing = true;
-    played = true;
-    updateButton();
-    updateMotionLabel();
-    updateNarratedPage();
-    scheduleFrame();
-  });
-  voice.addEventListener("pause", () => {
-    if (!voice.paused) return;
-    starting = false;
-    playing = false;
-    updateMotionLabel();
-    scheduleFrame();
-    updateButton();
-  });
-  voice.addEventListener("ended", () => {
-    if (manual) return;
-    playing = false;
-    starting = false;
-    finished = true;
-    const changed = page !== lines.length - 1;
-    setPage(lines.length - 1);
-    if (motionEnabled) draw(1);
-    else if (changed) draw(still);
-    direction = -1;
-    scheduleFrame();
-    updateButton();
-  });
-  voice.addEventListener("error", () => {
-    playing = false;
-    starting = false;
-    scheduleFrame();
-    notice.textContent = "낭독을 불러오지 못했어요. 화살표로 넘겨 읽을 수 있어요.";
-    updateButton();
-  });
-  voice.addEventListener("timeupdate", () => {
-    if (playing && !document.hidden && !frame) updateNarratedPage();
-  });
+  function toggleVoice() {
+    if (playing || starting) {
+      stopVoice();
+      scheduleFrame();
+      return;
+    }
+    if (finished) turnTo(0);
+    speakPage();
+  }
 
   const back = document.querySelector("#back");
   const appRoot = new URL("../../../", location.href);
@@ -346,10 +317,7 @@
 
   function pauseBackground() {
     stopFrames();
-    voice.pause();
-    playing = false;
-    starting = false;
-    updateButton();
+    stopVoice();
   }
   window.addEventListener("pagehide", () => {
     pageActive = false;
@@ -365,7 +333,7 @@
       draw(0);
     } else {
       motionEnabled = !motionEnabled;
-      if (page === 1 && playing && motionEnabled) draw(timeOnPage()[1]);
+      if (page === 1 && playing && motionEnabled) updateNarratedPage();
     }
     updateMotion();
   });

@@ -8,7 +8,7 @@ test('public packaging includes demo mode and excludes standalone design preview
   const root = mkdtempSync(join(tmpdir(), 'family-public-'));
   const files = ['index.html', 'demo-mode.js', 'app.js', 'config.js', 'styles.css', 'service-worker.js', 'manifest.webmanifest', 'assets/icons/chat.svg'];
   const excludedFiles = [
-    '.env', '.local.js', 'queue.json', 'README.md', 'vitest.config.js', 'docs/report.html',
+    'assets/story-motion/milo/narration.m4a', '.env', '.local.js', 'queue.json', 'README.md', 'vitest.config.js', 'docs/report.html',
     'test/example.js', 'scripts/server.mjs', 'supabase/schema.sql', 'node_modules/example/index.js',
     'android/config.json', 'dist/stale.js',
     'design-preview.html', 'design-preview.js', 'design-preview.css', 'design-preview-palette.css',

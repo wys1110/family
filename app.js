@@ -450,6 +450,7 @@ async function bootstrapData(attempt = 0, displayReady = null) {
       // and its data are being resolved.
       state.household = null;
       state.householdRole = null;
+      state.membershipSince = null;
       state.babies = [];
       state.archivedBabies = [];
       state.events = [];
@@ -458,10 +459,11 @@ async function bootstrapData(attempt = 0, displayReady = null) {
       state.activeBabyId = null;
       if (!displayReady && document.documentElement.dataset.familyModulesReady === "true") render();
       updateAuthGate();
-      const { data: memberships, error } = await withAuthRecovery(() => state.supabase.from("household_members").select("household_id, role, households(id,name,invite_code)").eq("user_id", state.session.user.id).order("created_at", { ascending: true }).limit(1), state.supabase, sessionKey);
+      const { data: memberships, error } = await withAuthRecovery(() => state.supabase.from("household_members").select("household_id, role, created_at, households(id,name,invite_code)").eq("user_id", state.session.user.id).order("created_at", { ascending: true }).limit(1), state.supabase, sessionKey);
       if (!isCurrentBootstrap(requestId, sessionKey)) return false;
       if (error) throw error;
       state.householdRole = memberships?.[0]?.role || null;
+      state.membershipSince = memberships?.[0]?.created_at || null;
       state.household = memberships?.[0]?.households || null;
       if (state.household) loaded = await loadRemoteData(requestId, sessionKey, state.household.id);
       else { state.babies = []; state.archivedBabies = []; state.events = []; state.growthEntries = []; state.familyMembers = [...DEFAULT_FAMILY_MEMBERS]; }

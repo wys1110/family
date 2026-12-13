@@ -38,8 +38,8 @@ beforeAll(async () => {
 afterAll(async () => { await db?.close(); });
 
 test('README requires the snapshot then existing invite hardening before connecting the app', () => {
-  expect(files).toEqual(['supabase/schema.sql', 'supabase/migrations/20260912032358_family_invite_security_parity.sql', 'supabase/migrations/20261025094000_revoke_removed_member_invites.sql']);
-  expect(read('supabase/schema.sql')).toContain('Fresh-install step 1 of 3');
+  expect(files).toEqual(['supabase/schema.sql', 'supabase/migrations/20260912032358_family_invite_security_parity.sql', 'supabase/migrations/20261025094000_revoke_removed_member_invites.sql', 'supabase/migrations/20261213102815_family_leave_membership.sql']);
+  expect(read('supabase/schema.sql')).toContain('Fresh-install step 1 of 4');
 });
 test('fresh invites are long and expire; only the owner can use invite management RPCs', async () => {
   const result = await asUser(owner, 'select * from get_household_invite()');
@@ -112,4 +112,40 @@ test('fresh-install todo recurrence also rejects other households before reservi
     values ('${otherHome}', 'Synthetic child', '${otherUser}', '${parent}')`)).rejects.toMatchObject({ code: '42501' });
   expect((await asUser(owner, `insert into family_todos(household_id, title, created_by, recurrence_parent_id)
     values ('${home}', 'Synthetic child', '${owner}', '${parent}') returning id`)).rows).toHaveLength(1);
+});
+
+test('only the signed-in member can leave their current membership, preserving the family and expiring prior links', async () => {
+  const user = '55555555-5555-4555-8555-555555555555';
+  const outsider = '66666666-6666-4666-8666-666666666666';
+  await db.query('insert into auth.users(id) values ($1),($2)', [user, outsider]);
+  const invite = async () => (await asUser(owner, 'select * from get_household_invite()')).rows[0].invite_code;
+  const code = await invite();
+  await asUser(user, `select join_household('${code}')`);
+  const stamp = async who => (await asUser(who, 'select created_at::text as at from household_members where user_id = auth.uid()')).rows[0].at;
+  const first = await stamp(user);
+  const leave = async (who, target = user, at = first, household = home) =>
+    (await asUser(who, `select leave_household('${household}','${target}','${at}') as ok`)).rows[0].ok;
+  expect((await db.query("select has_function_privilege('anon','public.leave_household(uuid,uuid,timestamptz)','execute') as allowed")).rows[0].allowed).toBe(false);
+  expect((await db.query("select has_table_privilege('authenticated','public.household_members','delete') as allowed")).rows[0].allowed).toBe(false);
+  expect(await leave(owner, owner, await stamp(owner))).toBe(false);
+  expect(await leave(outsider)).toBe(false);
+  expect(await leave(user, owner)).toBe(false);
+  expect(await leave(user, user, first, outsider)).toBe(false);
+  expect(await invite()).toBe(code);
+  expect(await leave(user)).toBe(true);
+  expect(await leave(user)).toBe(false);
+  expect((await asUser(user, 'select name from babies')).rows).toEqual([]);
+  expect((await asUser(owner, 'select name from babies')).rows).toHaveLength(1);
+  expect((await asUser(user, `select join_household('${code}') as id`)).rows[0].id).toBeNull();
+  const fresh = await invite();
+  expect(fresh).not.toBe(code);
+  await asUser(user, `select join_household('${fresh}')`);
+  expect(await leave(user)).toBe(false);
+  expect(await invite()).toBe(fresh);
+  expect((await asUser(user, 'select name from babies')).rows).toHaveLength(1);
+  expect(await leave(user, user, await stamp(user))).toBe(true);
+  const other = (await asUser(outsider, "select create_household('새 합성 가족') as id")).rows[0].id;
+  const otherCode = (await asUser(outsider, 'select * from get_household_invite()')).rows[0].invite_code;
+  expect((await asUser(user, `select join_household('${otherCode}') as id`)).rows[0].id).toBe(other);
+  expect((await asUser(user, 'select name from babies')).rows).toEqual([]);
 });

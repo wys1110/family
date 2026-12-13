@@ -32,6 +32,8 @@ jobs:
           test -s "$app/public/assets/lullaby-rain.wav"
           test -s "$app/public/assets/lullaby-waves.wav"
           if grep -Eq '바스락선생|buseureok|rustle' "$app/public/lullaby.js"; then exit 1; fi
+          test ! -e "$app/public/assets/story-motion/milo/narration.m4a"
+          cmp "$app/public/invite-link.js" invite-link.js
           cmp "$app/public/simple-family.js" simple-family.js
           cmp "$app/public/care-widget.js" care-widget.js
           ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/family-ios-unsigned-device.zip"

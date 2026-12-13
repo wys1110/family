@@ -614,6 +614,7 @@
       <div class="settings-family-space-summary"><span data-settings-space-members>구성원 확인 중</span><span data-settings-space-scope>가족별로 분리 저장</span></div>
       <div class="settings-family-space-actions">
         <button type="button" data-settings-family-invite>초대 링크 공유</button>
+        <button type="button" data-settings-family-leave hidden>가족 나가기</button>
         <button type="button" data-settings-family-logout>로그아웃</button>
       </div>
     `;
@@ -625,12 +626,18 @@
       card.querySelector('[data-settings-space-account]').textContent = session?.user?.email ? maskEmail(session.user.email) : context.mode === 'local' ? '이 브라우저에만 저장 중' : '로그인 계정 확인 필요';
       card.querySelector('[data-settings-space-members]').textContent = `${listMembers().length}명 구성원`;
       card.querySelector('[data-settings-family-invite]').hidden = context.mode !== 'remote';
+      card.querySelector('[data-settings-family-leave]').hidden = context.mode !== 'remote' || state.householdRole !== 'member' || !state.membershipSince;
       card.querySelector('[data-settings-family-logout]').hidden = !session;
     };
     card.querySelector('[data-settings-family-invite]').addEventListener('click', () => {
       const accountInviteButton = document.querySelector('#accountContent #shareFamilyInvite');
       if (accountInviteButton) accountInviteButton.click();
       else notify('계정 메뉴에서 가족 초대 링크를 열어 주세요');
+    });
+    card.querySelector('[data-settings-family-leave]').addEventListener('click', () => {
+      if (typeof openAccountDialog !== 'function' || state.householdRole !== 'member') return;
+      openAccountDialog();
+      document.querySelector('#accountContent #leaveFamily')?.click();
     });
     card.querySelector('[data-settings-family-logout]').addEventListener('click', () => {
       if (typeof signOutCurrentUser === 'function') signOutCurrentUser(card.querySelector('[data-settings-family-logout]'));

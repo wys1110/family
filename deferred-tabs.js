@@ -104,6 +104,11 @@
     restoreInitial: () => {
       if (!initialContextReady) return;
       const saved = api.initialView;
+      if (saved === 'travel') {
+        api.initialView = null;
+        window.switchView('calendar');
+        return;
+      }
       if (groups[saved] && (saved !== 'admin' || !nav.querySelector('[data-view="admin"]').hidden)) {
         api.initialView = null;
         window.switchView(saved);
