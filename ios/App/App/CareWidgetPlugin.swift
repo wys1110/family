@@ -13,7 +13,10 @@ public class CareWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "sync", returnType: CAPPluginReturnPromise)
     ]
 
-    private func refresh() { WidgetCenter.shared.reloadTimelines(ofKind: "FamilyCareWidget") }
+    private func refresh() {
+        WidgetCenter.shared.reloadTimelines(ofKind: "FamilyPatternWidget")
+        WidgetCenter.shared.reloadTimelines(ofKind: "FamilyCareWidget")
+    }
 
     private func date(_ call: CAPPluginCall, _ key: String) -> Date? {
         guard let milliseconds = call.getDouble(key), milliseconds.isFinite, milliseconds > 0 else { return nil }
@@ -28,11 +31,15 @@ public class CareWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         do {
+            let encoded = call.getString("clock") ?? ""
+            guard encoded.utf8.count <= 750000 else { throw CareWidgetError.unavailable }
             try CareWidgetStore.publish(userId: user, householdId: household, babyId: baby,
                                         babyName: call.getString("babyName") ?? "아기",
                                         feedingMl: call.getInt("feedingMl") ?? 120,
                                         lastFeedAt: date(call, "lastFeedAt"), lastStoolAt: date(call, "lastStoolAt"),
-                                        apiURL: apiURL, apiKey: key, accessToken: token)
+                                        apiURL: apiURL, apiKey: key, accessToken: token,
+                                        clock: Data(base64Encoded: encoded), sleepTicket: call.getString("sleepTicket"),
+                                        sleeping: call.getBool("sleeping") ?? false)
             let scope = CareWidgetStore.snapshot().scope
             refresh()
             call.resolve(["scope": scope])

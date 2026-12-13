@@ -24,8 +24,23 @@ test('native bridge is loaded by the app shell and only intercepts external link
   const html = read('index.html');
   const bridge = read('native-bridge.js');
 
-  expect(html).toContain('<script src="native-bridge.js?v=20261106-ios-auth-v2"></script>');
+  expect(html).toContain('<script src="native-bridge.js?v=20261213-native-auth-v3"></script>');
   expect(bridge).toContain("capacitor?.isNativePlatform?.()");
   expect(bridge).toContain("/^https?:$/i");
   expect(bridge).toContain("app.exitApp?.()");
+});
+
+test('the Android home screen provides an isolated clock and the four family shortcuts', () => {
+  const root = 'android/app/src/main/';
+  const manifest = read(root+'AndroidManifest.xml');
+  expect(manifest).toMatch(/receiver android:name="\.CareWidget" android:exported="false"/);
+  expect(manifest).toContain('android:allowBackup="false"');
+  expect(manifest).toContain('android:host="login-callback"');
+  const controls = read(root+'res/layout/care_widget.xml');
+  const provider = read(root+'java/com/wys1110/family/CareWidget.java');
+  expect(provider).toContain('PendingIntent.FLAG_IMMUTABLE');
+  for (const kind of ['clock','sleep','feed','diaper','lullaby']) {
+    expect(controls).toContain('@+id/'+kind+'"');
+    expect(provider).toContain('setOnClickPendingIntent(R.id.'+kind+',');
+  }
 });

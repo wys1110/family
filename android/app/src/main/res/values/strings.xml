@@ -4,4 +4,13 @@
     <string name="title_activity_main">우리 가족</string>
     <string name="package_name">com.wys1110.family</string>
     <string name="custom_url_scheme">com.wys1110.family</string>
+    <string name="care_title">돌봄 패턴</string>
+    <string name="care_description">하루 기록과 수면, 수유, 기저귀, 자장가 바로가기</string>
+    <string name="care_connect">우리 가족 열기</string>
+    <string name="sleep_start">수면 시작</string>
+    <string name="sleep_stop">수면 끝</string>
+    <string name="care_sleep">수면</string>
+    <string name="care_diaper">기저귀</string>
+    <string name="care_feed">수유</string>
+    <string name="care_lullaby">자장가</string>
 </resources>

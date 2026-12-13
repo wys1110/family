@@ -177,3 +177,116 @@ private struct CareWidgetView: View {
             .contentShape(Rectangle())
     }
 }
+
+// The clock is rendered from the same local-day records as the Android widget.
+struct PatternWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "FamilyPatternWidget", provider: CareProvider()) { entry in
+            if #available(iOS 17.0, *) {
+                PatternView(entry: entry).containerBackground(Color.white, for: .widget)
+            } else {
+                PatternView(entry: entry).background(Color.white)
+            }
+        }
+        .contentMarginsDisabled()
+        .configurationDisplayName("돌봄 패턴")
+        .description("하루 기록과 수면, 수유, 기저귀, 자장가 바로가기")
+        .supportedFamilies([.systemMedium])
+    }
+}
+
+private struct PatternView: View {
+    let entry: CareTimelineEntry
+    private var snapshot: CareWidgetSnapshot { entry.snapshot }
+    private var canToggle: Bool { snapshot.sleepTicket != nil }
+
+    private func destination(_ action: String) -> URL {
+        var url = URLComponents()
+        url.scheme = "com.wys1110.family"
+        url.host = "care-widget"
+        url.path = "/" + action
+        var items = [URLQueryItem(name: "scope", value: snapshot.scope)]
+        if action == "sleep", let ticket = snapshot.sleepTicket {
+            items.append(URLQueryItem(name: "ticket", value: ticket))
+        }
+        url.queryItems = items
+        return url.url!
+    }
+
+    var body: some View {
+        GeometryReader { box in
+            HStack(spacing: 6) {
+                Link(destination: destination("clock")) {
+                    if let bytes = snapshot.clock, let image = UIImage(data: bytes) {
+                        Image(uiImage: image).resizable().scaledToFit().privacySensitive()
+                            .accessibilityLabel("돌봄 패턴 시계 열기")
+                    } else {
+                        VStack(spacing: 6) {
+                            Image(systemName: "clock").font(.largeTitle)
+                            Text(entry.sample ? "돌봄 패턴" : "우리 가족 열기").font(.subheadline.bold())
+                        }.foregroundStyle(Color.indigo).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }.frame(width: box.size.width * 0.46)
+                VStack(spacing: 2) {
+                    shortcut(canToggle ? "sleep" : "clock", canToggle ? (snapshot.sleeping ? "수면 끝" : "수면 시작") : "수면",
+                             0x475caa, 0xe9edff)
+                    shortcut("diaper", "기저귀", 0x85560c, 0xfff0cd)
+                }
+                VStack(spacing: 2) {
+                    shortcut("quick-feed", "수유", 0xb34523, 0xffe9df)
+                    shortcut("lullaby", "자장가", 0x147668, 0xdbf4ed)
+                }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .buttonStyle(.plain)
+    }
+
+    private func color(_ rgb: Int) -> Color {
+        Color(red: Double(rgb >> 16) / 255, green: Double(rgb >> 8 & 255) / 255, blue: Double(rgb & 255) / 255)
+    }
+
+    private func shortcut(_ action: String, _ title: String, _ ink: Int, _ tile: Int) -> some View {
+        Link(destination: destination(action)) {
+            VStack(spacing: 3) {
+                CareGlyph(action: action)
+                    .stroke(color(ink), style: StrokeStyle(lineWidth: 1.65, lineCap: .round, lineJoin: .round))
+                    .frame(width: 23, height: 23)
+                    .frame(width: 44, height: 34)
+                    .background(color(tile), in: RoundedRectangle(cornerRadius: 13))
+                Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    .minimumScaleFactor(0.75).foregroundStyle(color(0x332f41))
+            }.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+        }.accessibilityLabel(title)
+    }
+}
+
+private struct CareGlyph: Shape {
+    let action: String
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        func line(_ x: CGFloat, _ y: CGFloat) { path.addLine(to: CGPoint(x: x, y: y)) }
+        func move(_ x: CGFloat, _ y: CGFloat) { path.move(to: CGPoint(x: x, y: y)) }
+        func curve(_ x: CGFloat, _ y: CGFloat, _ cx: CGFloat, _ cy: CGFloat) {
+            path.addQuadCurve(to: CGPoint(x: x, y: y), control: CGPoint(x: cx, y: cy))
+        }
+        switch action {
+        case "quick-feed":
+            move(10,3); line(14,3); line(14,6); line(16,6); line(16,9); line(18,12)
+            line(18,20); curve(16,22,18,22); line(8,22); curve(6,20,6,22); line(6,12)
+            line(8,9); line(8,6); line(10,6); path.closeSubpath()
+            move(8,9); line(16,9); move(7,15); line(11,15); move(7,18); line(11,18)
+        case "diaper":
+            move(3,5); line(21,5); line(21,12); curve(12,21,21,20); curve(3,12,3,20); path.closeSubpath()
+            move(3,10); line(21,10); move(4,12); curve(9,20,9,12); move(20,12); curve(15,20,15,12)
+        case "lullaby":
+            path.addEllipse(in: CGRect(x: 4, y: 13, width: 8, height: 8))
+            move(12,17); line(12,2); line(19,6); line(19,10); line(12,6)
+        default:
+            move(20,15); curve(9,4,9,15)
+            path.addCurve(to: CGPoint(x: 20, y: 15), control1: CGPoint(x: -5, y: 10), control2: CGPoint(x: 13, y: 29))
+            path.closeSubpath()
+        }
+        return path.applying(CGAffineTransform(scaleX: rect.width / 24, y: rect.height / 24))
+    }
+}

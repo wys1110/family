@@ -7,6 +7,7 @@ import WidgetKit
 struct FamilyWidgetBundle: WidgetBundle {
     var body: some Widget {
         SleepWidget()
+        PatternWidget()
         CareWidget()
     }
 }
