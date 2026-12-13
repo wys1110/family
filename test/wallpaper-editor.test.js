@@ -57,7 +57,7 @@ function createHarness({ decode } = {}) {
   const reset = eventTarget({ disabled: false });
   const cancel = eventTarget({ disabled: false });
   const footerCancel = eventTarget({ disabled: false });
-  const apply = eventTarget({ disabled: false, setAttribute: vi.fn() });
+  const apply = eventTarget({ textContent: "적용", disabled: false, setAttribute: vi.fn() });
   const onSave = vi.fn();
   const onChoosePhoto = vi.fn();
   const createObjectURL = vi.fn(() => "blob:editor-preview");
@@ -194,6 +194,50 @@ describe("wallpaper editor controller", () => {
     expect(harness.dialog.open).toBe(true);
   });
 
+  test("shows a safe error inside the growth editor and retries the same photo", async () => {
+    const h = createHarness();
+    const file = { name: "growth.jpg" };
+    const message = "사진을 올리지 못했어요. 다시 시도해 주세요";
+    h.controller.open({ surface: "growth", file, zoom: 2 });
+    await h.previewImage.dispatch("load");
+    h.onSave.mockResolvedValueOnce({ error: message })
+      .mockRejectedValueOnce(new Error("raw server details"))
+      .mockResolvedValueOnce({ error: { message: "raw server details" } })
+      .mockResolvedValueOnce(true);
+    await h.apply.dispatch("click");
+    expect(h.previewStatus).toEqual({ hidden: false, textContent: message });
+    for (let i = 0; i < 2; i += 1) {
+      await h.apply.dispatch("click");
+      expect(h.dialog.open).toBe(true);
+      expect(h.previewStatus.hidden).toBe(false);
+      expect(h.previewStatus.textContent).toContain("다시");
+      expect(h.previewStatus.textContent).not.toContain("raw");
+      expect(h.apply.disabled).toBe(false);
+      expect(h.revokeObjectURL).not.toHaveBeenCalled();
+    }
+    await h.apply.dispatch("click");
+    expect(h.dialog.open).toBe(false);
+    expect(h.onSave.mock.calls[3]).toEqual(h.onSave.mock.calls[0]);
+    expect(h.onSave.mock.calls[3][0].file).toBe(file);
+    expect(h.previewStatus.hidden).toBe(true);
+  });
+
+  test("a late failure cannot change a new edit after a forced close", async () => {
+    const h = createHarness();
+    let finish;
+    h.onSave.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    h.controller.open({ surface: "growth", url: "old.jpg" });
+    const pending = h.apply.dispatch("click");
+    h.dialog.close();
+    expect(h.controller.open({ surface: "calendar", url: "new.jpg" })).toBe(true);
+    await h.dialog.dispatch("close"); // A queued close from the previous dialog.
+    finish({ error: "이전 사진 실패" });
+    await pending;
+    expect(h.dialog.open).toBe(true);
+    expect(h.previewStatus.hidden).toBe(true);
+    expect(h.apply.textContent).toBe("적용");
+  });
+
   test("allows only one Apply save at a time and restores the control after failure", async () => {
     const harness = createHarness();
     let finishSave;
@@ -205,6 +249,7 @@ describe("wallpaper editor controller", () => {
 
     expect(harness.onSave).toHaveBeenCalledTimes(1);
     expect(harness.apply.disabled).toBe(true);
+    expect(harness.apply.textContent).toBe("저장 중…");
     expect(harness.apply.setAttribute).toHaveBeenCalledWith("aria-busy", "true");
 
     finishSave(false);
@@ -212,6 +257,9 @@ describe("wallpaper editor controller", () => {
 
     expect(harness.dialog.open).toBe(true);
     expect(harness.apply.disabled).toBe(false);
+    expect(harness.apply.textContent).toBe("적용");
+    expect(harness.previewStatus.hidden).toBe(false);
+    expect(harness.previewStatus.textContent).toContain("다시");
     expect(harness.apply.setAttribute).toHaveBeenLastCalledWith("aria-busy", "false");
     for (const control of [harness.cancel, harness.footerCancel, harness.choose, harness.reset, harness.zoomInput, harness.positionXInput, harness.positionYInput]) {
       expect(control.disabled).toBe(false);
@@ -260,11 +308,11 @@ describe("wallpaper editor controller", () => {
     expect(harness.zoomOutput.textContent).toBe("1.00×");
     harness.choose.dispatch("click");
     expect(harness.onChoosePhoto).toHaveBeenCalledWith("calendar");
-    harness.dialog.dispatch("close");
+    harness.dialog.close();
     expect(harness.revokeObjectURL).toHaveBeenCalledWith("blob:editor-preview");
 
     harness.controller.open({ surface: "growth", url: "https://example.test/signed.jpg", zoom: 1 });
-    harness.dialog.dispatch("close");
+    harness.dialog.close();
     expect(harness.revokeObjectURL).toHaveBeenCalledTimes(1);
   });
 
@@ -351,7 +399,7 @@ describe("wallpaper editor surface", () => {
     expect(html).toContain("초기화");
     expect(html).toContain("취소");
     expect(html).toContain("적용");
-    expect(config).toContain('{ name: "wallpaper-editor", version: "20260815-v1" }');
+    expect(config).toContain('{ name: "wallpaper-editor", version: "20261213-save-feedback-v2" }');
   });
 
   test("uses target-card ratios, restrained crop affordance, and accessible touch targets", () => {

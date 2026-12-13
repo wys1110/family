@@ -202,7 +202,7 @@ struct PatternWidget: Widget {
         }
         .contentMarginsDisabled()
         .configurationDisplayName("돌봄 패턴")
-        .description("오늘 분유량과 최근 돌봄 기록을 확인하고 바로 기록해요.")
+        .description("오늘 분유·직수·유축 합계와 최근 돌봄 기록을 확인하고 바로 기록해요.")
         .supportedFamilies([.systemMedium])
     }
 }
@@ -232,7 +232,7 @@ private struct PatternView: View {
                     if #available(iOS 17.0, *), let panel = snapshot.panel, panel != .lullaby {
                         if panel == .feedMenu { feedingMenu } else { recordEditor(panel) }
                     } else {
-                        Link(destination: destination("clock")) { summary }
+                        Link(destination: destination("clock")) { summary(compact: box.size.height < 140 || snapshot.status != nil) }
                             .frame(width: box.size.width * 0.49)
                             .accessibilityHint("앱에서 성장 시계 열기")
                         if #available(iOS 17.0, *), snapshot.panel == .lullaby {
@@ -261,38 +261,37 @@ private struct PatternView: View {
         .buttonStyle(.plain)
     }
 
-    @ViewBuilder private var summary: some View {
+    @ViewBuilder private func summary(compact: Bool) -> some View {
         if snapshot.scope.isEmpty && !entry.sample {
             Text("앱에서 아이를 선택해 주세요").font(.subheadline.bold())
                 .foregroundStyle(color(0x475caa)).multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             let name = snapshot.babyName.isEmpty ? "아기" : snapshot.babyName
-            VStack(spacing: 3) {
+            let photoSize: CGFloat = compact ? 24 : 30
+            VStack(spacing: compact ? 1 : 2) {
                 HStack(spacing: 4) {
                     Group {
                         if let bytes = snapshot.babyPhoto, let image = UIImage(data: bytes) {
                             Image(uiImage: image).resizable().scaledToFill()
                         } else {
-                            Text(String(name.prefix(1))).font(.system(size: 15, weight: .bold))
+                            Text(String(name.prefix(1))).font(.system(size: 14, weight: .bold))
                                 .foregroundStyle(color(0x6552a7))
                                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(color(0xeee9fa))
                         }
-                    }.frame(width: 31, height: 31).clipShape(Circle()).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(name).font(.system(size: 14, weight: .bold))
-                        if let days = snapshot.babyAgeDays {
-                            Text("D+\(days)").font(.system(size: 11, weight: .semibold)).foregroundStyle(color(0x69647b))
-                        }
+                    }.frame(width: photoSize, height: photoSize).clipShape(Circle()).accessibilityHidden(true)
+                    Text(name).font(.system(size: 14, weight: .bold))
+                    if let days = snapshot.babyAgeDays {
+                        Text("D+\(days)").font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(color(0x69647b)).layoutPriority(1)
                     }
                     Spacer(minLength: 0)
-                    VStack(alignment: .trailing, spacing: 0) {
-                        Text("오늘 분유").font(.system(size: 10, weight: .semibold))
-                        HStack(alignment: .firstTextBaseline, spacing: 2) {
-                            Text("\(snapshot.formulaTodayMl)").font(.system(size: 17, weight: .heavy))
-                            Text("mL").font(.system(size: 10, weight: .bold))
-                        }
-                    }.foregroundStyle(color(0x6552a7)).layoutPriority(1)
+                    Text("오늘").font(.system(size: 11, weight: .bold)).foregroundStyle(color(0x6552a7)).fixedSize()
+                }
+                HStack(spacing: 1) {
+                    milkTotal("분유", snapshot.formulaTodayMl, "mL")
+                    milkTotal("직수", snapshot.breastTodayMinutes, "분")
+                    milkTotal("유축", snapshot.pumpedTodayMl, "mL")
                 }
                 Rectangle().fill(color(0xe9e5f3)).frame(height: 1)
                 summaryRow("분유", snapshot.lastFormulaAt, 0xb34523)
@@ -301,10 +300,23 @@ private struct PatternView: View {
                            0x475caa, ongoing: snapshot.sleeping)
                 summaryRow("기저귀", snapshot.lastDiaperAt, 0x85560c)
             }
-            .padding(.leading, 3).padding(.vertical, 3)
+            .padding(.leading, 3).padding(.vertical, compact ? 0 : 2)
             .foregroundStyle(color(0x332f41)).lineLimit(1).minimumScaleFactor(0.7)
             .contentShape(Rectangle()).privacySensitive()
         }
+    }
+
+    private func milkTotal(_ label: String, _ value: Int, _ unit: String) -> some View {
+        VStack(spacing: 0) {
+            Text(label).font(.system(size: 11, weight: .semibold))
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                Text(String(value)).font(.system(size: 14, weight: .heavy)).monospacedDigit()
+                Text(unit).font(.system(size: 9, weight: .bold)).fixedSize()
+            }
+        }
+        .foregroundStyle(color(0x6552a7))
+        .frame(minWidth: 0, maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 
     private func summaryRow(_ title: String, _ date: Date?, _ ink: Int, ongoing: Bool = false) -> some View {

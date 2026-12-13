@@ -856,7 +856,9 @@ function renderWallpapers() {
     if (showImage) applyWallpaperCrop(image, wallpaper);
     if (showImage && image.getAttribute("src") !== url) image.src = url;
     if (!showImage) image.removeAttribute("src");
-    node.querySelector("[data-wallpaper-remove]").hidden = !url;
+    const member = state.householdRole === "member";
+    node.querySelector("[data-wallpaper-remove]").hidden = !url || member;
+    if (surface === "calendar") node.querySelector("[data-wallpaper-change]").hidden = member;
   });
 }
 async function hydrateWallpaperUrls(rows, householdId) {
@@ -880,6 +882,33 @@ async function hydrateWallpaperUrls(rows, householdId) {
     return [surface, { path: row.photo_path, url: urls.get(row.photo_path) || "", ...crop }];
   }));
 }
+let growthWallpaperRefresh;
+async function refreshGrowthWallpaper() {
+  if (document.hidden || state.activeView !== "growth" || $("#wallpaperEditorDialog").open || state.authTransitionPending) return;
+  const context = captureWallpaperContext("growth");
+  if (!context || (growthWallpaperRefresh && wallpaperMutationIsCurrent(growthWallpaperRefresh))) return;
+  growthWallpaperRefresh = context;
+  const current = () => growthWallpaperRefresh === context && wallpaperMutationIsCurrent(context) && !$("#wallpaperEditorDialog").open;
+  try {
+    const { data, error } = await withAuthRecovery(() => context.supabase.from("household_wallpapers")
+      .select("*").eq("household_id", context.householdId).eq("surface", "growth").maybeSingle(),
+      context.supabase, context.userId, current);
+    if (error || !current()) return;
+    const last = context.previous;
+    if (!data && !last) return;
+    if (data && last?.url && data.photo_path === last.path && data.position_x === last.positionX &&
+        data.position_y === last.positionY && data.zoom === last.zoom && !document.querySelector('[data-wallpaper-surface="growth"] [data-failed-src]')) return;
+    const next = await hydrateWallpaperUrls(data ? [data] : [], context.householdId);
+    if (!current() || !next || (data && !next.growth?.url)) return;
+    state.wallpapers = { ...state.wallpapers, growth: next.growth };
+    renderWallpapers();
+    window.FAMILY_CARE_WIDGET?.recordsChanged();
+  } catch {
+    // Keep the current photo when offline and retry on the next visit.
+  } finally {
+    if (growthWallpaperRefresh === context) growthWallpaperRefresh = null;
+  }
+}
 async function photoDataUrl(file) { return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file); }); }
 function wallpaperExtension(file) { const type = file.type || "image/jpeg"; return type.includes("png") ? "png" : type.includes("webp") ? "webp" : type.includes("heic") ? "heic" : "jpg"; }
 async function saveWallpaper(surface, file, crop) {
@@ -888,25 +917,31 @@ async function saveWallpaper(surface, file, crop) {
   if (!context) return false;
   const path = `${context.householdId}/wallpapers/${surface}/${uid()}.${wallpaperExtension(file)}`;
   const storage = context.supabase.storage.from(GROWTH_PHOTO_BUCKET);
-  const cleanupNewUpload = () => withAuthRecovery(() => storage.remove([path]), context.supabase, context.userId, () => wallpaperMutationIsCurrent(context));
+  const canRemove = state.householdRole !== "member";
+  const discard = async (target) => {
+    if (!canRemove) return;
+    try { await withAuthRecovery(() => storage.remove([target]), context.supabase, context.userId, () => wallpaperSessionIsCurrent(context)); }
+    catch { /* A failed cleanup must not undo an already confirmed save. */ }
+  };
   const { error: uploadError } = await withAuthRecovery(() => storage.upload(path, file, { contentType: file.type || "image/jpeg", cacheControl: "3600", upsert: false }), context.supabase, context.userId, () => wallpaperMutationIsCurrent(context));
   if (uploadError) {
-    if (wallpaperMutationIsCurrent(context)) toast("사진을 올리지 못했어요. 다시 시도해 주세요");
-    return false;
+    if (!wallpaperMutationIsCurrent(context)) return false;
+    return { error: uploadError.code === "42501" || Number(uploadError.statusCode || uploadError.status) === 403
+      ? "사진을 변경할 권한이 없어요. 로그인한 가족 공간을 확인해 주세요."
+      : "사진을 올리지 못했어요. 연결을 확인하고 다시 시도해 주세요." };
   }
-  if (!wallpaperMutationIsCurrent(context)) { await cleanupNewUpload(); return false; }
+  if (!wallpaperMutationIsCurrent(context)) { void discard(path); return false; }
   let signedUrl = "";
   try {
     const { data, error } = await withAuthRecovery(() => storage.createSignedUrl(path, 3600), context.supabase, context.userId, () => wallpaperMutationIsCurrent(context));
     if (error || !data?.signedUrl) throw error || new Error("Signed URL is missing");
     signedUrl = data.signedUrl;
   } catch {
-    await cleanupNewUpload();
-    if (wallpaperMutationIsCurrent(context)) toast("사진을 표시할 준비를 하지 못했어요. 다시 시도해 주세요");
-    return false;
+    void discard(path);
+    return wallpaperMutationIsCurrent(context) && { error: "사진을 표시할 준비를 하지 못했어요. 다시 시도해 주세요." };
   }
-  if (!wallpaperMutationIsCurrent(context)) { await cleanupNewUpload(); return false; }
-  const { error: saveError } = await withAuthRecovery(() => context.supabase.from("household_wallpapers").upsert({
+  if (!wallpaperMutationIsCurrent(context)) { void discard(path); return false; }
+  const { error: saveError, status } = await withAuthRecovery(() => context.supabase.from("household_wallpapers").upsert({
     household_id: context.householdId,
     surface,
     photo_path: path,
@@ -915,14 +950,22 @@ async function saveWallpaper(surface, file, crop) {
     zoom: crop.zoom,
     created_by: context.userId,
   }).select().single(), context.supabase, context.userId, () => wallpaperMutationIsCurrent(context));
-  if (saveError) {
-    await cleanupNewUpload();
-    if (wallpaperMutationIsCurrent(context)) toast("월페이퍼를 저장하지 못했어요. DB 업데이트를 확인해 주세요");
-    return false;
-  }
-  if (context.previous?.path && wallpaperPathIsOwned(context.previous.path, context.householdId, surface)) await withAuthRecovery(() => storage.remove([context.previous.path]), context.supabase, context.userId, () => wallpaperMutationIsCurrent(context));
   if (!wallpaperMutationIsCurrent(context)) return false;
-  state.wallpapers[surface] = { path, url: signedUrl, ...crop }; renderWallpapers();
+  if (saveError) {
+    // A lost reply can follow a committed write. Never delete that photo on an ambiguous failure.
+    if (status >= 400 && status < 500) {
+      void discard(path);
+      return { error: "사진을 저장하지 못했어요. 가족 공간과 권한을 확인해 주세요." };
+    }
+    const check = await withAuthRecovery(() => context.supabase.from("household_wallpapers")
+      .select("photo_path").eq("household_id", context.householdId).eq("surface", surface).maybeSingle(),
+      context.supabase, context.userId, () => wallpaperMutationIsCurrent(context));
+    if (!wallpaperMutationIsCurrent(context)) return false;
+    if (check.error || check.data?.photo_path !== path) return { error: "사진 저장을 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요." };
+  }
+  state.wallpapers = { ...state.wallpapers, [surface]: { path, url: signedUrl, ...crop } };
+  renderWallpapers();
+  if (context.previous?.path && wallpaperPathIsOwned(context.previous.path, context.householdId, surface)) void discard(context.previous.path);
   if (surface === "growth") window.FAMILY_CARE_WIDGET?.recordsChanged();
   toast("가족 월페이퍼를 바꿨어요");
   return true;
@@ -931,17 +974,19 @@ async function saveWallpaperCrop(surface, crop) {
   const context = captureWallpaperContext(surface);
   if (!context?.previous?.path || !wallpaperPathIsOwned(context.previous.path, context.householdId, surface)) return false;
   const { error } = await withAuthRecovery(() => context.supabase.from("household_wallpapers")
-    .update({ position_x: crop.positionX, position_y: crop.positionY, zoom: crop.zoom })
+    .update({ position_x: crop.positionX, position_y: crop.positionY, zoom: crop.zoom, created_by: context.userId })
     .eq("household_id", context.householdId)
     .eq("surface", surface)
+    .eq("photo_path", context.previous.path)
     .select("household_id")
     .single(), context.supabase, context.userId, () => wallpaperMutationIsCurrent(context));
   if (error) {
-    if (wallpaperMutationIsCurrent(context)) toast("월페이퍼 위치를 저장하지 못했어요. 다시 시도해 주세요");
-    return false;
+    return wallpaperMutationIsCurrent(context) && { error: error.code === "PGRST116"
+      ? "사진이 변경됐어요. 편집창을 닫고 새로고침해 주세요."
+      : "사진 위치를 저장하지 못했어요. 다시 시도해 주세요." };
   }
   if (!wallpaperMutationIsCurrent(context)) return false;
-  state.wallpapers[surface] = { ...context.previous, ...crop };
+  state.wallpapers = { ...state.wallpapers, [surface]: { ...context.previous, ...crop } };
   renderWallpapers();
   if (surface === "growth") window.FAMILY_CARE_WIDGET?.recordsChanged();
   toast("월페이퍼 위치를 저장했어요");
@@ -963,7 +1008,8 @@ function openWallpaperEditor(surface, file) {
   wallpaperEditorController.open({ surface, ...(file ? { file } : existing) });
 }
 async function saveWallpaperDraft(draft) {
-  if (!WALLPAPER_SURFACES.has(draft.surface)) return;
+  if (!WALLPAPER_SURFACES.has(draft.surface)) return false;
+  if (state.supabase && (!state.session || !state.household)) return { error: "로그인한 가족 공간을 확인해 주세요." };
   const crop = normalizeWallpaperCrop(draft);
   const existing = state.wallpapers[draft.surface];
   if (!state.supabase || !state.session || !state.household) {
@@ -1003,7 +1049,7 @@ async function prepareWallpaperEditorPhoto(surface, file, generation) {
   return true;
 }
 async function removeWallpaper(surface) {
-  if (!WALLPAPER_SURFACES.has(surface) || !state.wallpapers[surface]) return;
+  if (state.householdRole === "member" || !WALLPAPER_SURFACES.has(surface) || !state.wallpapers[surface]) return;
   const previous = state.wallpapers[surface];
   if (!state.supabase || !state.session || !state.household) {
     state.wallpapers[surface] = null;
@@ -1013,14 +1059,14 @@ async function removeWallpaper(surface) {
   }
   const context = captureWallpaperContext(surface);
   if (!context) return false;
-  const { error } = await withAuthRecovery(() => context.supabase.from("household_wallpapers").delete().eq("household_id", context.householdId).eq("surface", surface), context.supabase, context.userId, () => wallpaperMutationIsCurrent(context));
+  const { error } = await withAuthRecovery(() => context.supabase.from("household_wallpapers").delete().eq("household_id", context.householdId).eq("surface", surface).eq("photo_path", context.previous.path).select("household_id").single(), context.supabase, context.userId, () => wallpaperMutationIsCurrent(context));
   if (error) {
     if (wallpaperMutationIsCurrent(context)) toast("월페이퍼를 삭제하지 못했어요");
     return false;
   }
   if (context.previous.path && wallpaperPathIsOwned(context.previous.path, context.householdId, surface)) await withAuthRecovery(() => context.supabase.storage.from(GROWTH_PHOTO_BUCKET).remove([context.previous.path]), context.supabase, context.userId, () => wallpaperMutationIsCurrent(context));
   if (!wallpaperMutationIsCurrent(context)) return false;
-  state.wallpapers[surface] = null; renderWallpapers();
+  state.wallpapers = { ...state.wallpapers, [surface]: null }; renderWallpapers();
   if (surface === "growth") window.FAMILY_CARE_WIDGET?.recordsChanged();
   toast("월페이퍼를 삭제했어요");
   return true;
@@ -1035,7 +1081,10 @@ function releaseTouchTabFocus(event) {
 function bindUi() {
   if (!DEMO_MODE) {
     document.addEventListener("visibilitychange", refreshCalendarEvents);
+    document.addEventListener("visibilitychange", refreshGrowthWallpaper);
+    window.addEventListener("pageshow", refreshGrowthWallpaper);
     document.addEventListener("click", (event) => {
+      if (event.target.closest('[data-simple-view="growth"], .view-tab[data-view="growth"]')) queueMicrotask(refreshGrowthWallpaper);
       if (event.target.closest('.view-tab[data-view="calendar"], [data-calendar-mode="calendar"]')) void refreshCalendarEvents();
     });
     window.addEventListener("pageshow", refreshCalendarEvents);
@@ -1096,6 +1145,10 @@ function bindUi() {
     await prepareWallpaperEditorPhoto(surface, file, generation);
   });
   $("#wallpaperEditorDialog").addEventListener("close", invalidateWallpaperPhotoSelection);
+  window.addEventListener("family:auth-user-changed", () => {
+    invalidateWallpaperPhotoSelection();
+    $("#wallpaperEditorDialog").close();
+  });
   document.addEventListener("click", (event) => {
     const change = event.target.closest("[data-wallpaper-change]");
     if (change) return openWallpaperEditor(change.dataset.wallpaperChange);

@@ -286,8 +286,10 @@ public class CareWidget extends AppWidgetProvider {
     private static void summaryTimes(RemoteViews view, SharedPreferences prefs) {
         long now = System.currentTimeMillis();
         String today = CareActions.today();
-        int total = today.equals(prefs.getString("summaryDay", "")) ? prefs.getInt("formulaTodayMl", 0) : 0;
-        view.setTextViewText(R.id.formula_total, "오늘 분유 " + total + " mL");
+        boolean current = today.equals(prefs.getString("summaryDay", ""));
+        view.setTextViewText(R.id.formula_total, (current ? prefs.getInt("formulaTodayMl", 0) : 0) + "mL");
+        view.setTextViewText(R.id.breast_total, (current ? prefs.getInt("breastTodayMinutes", 0) : 0) + "분");
+        view.setTextViewText(R.id.pumped_total, (current ? prefs.getInt("pumpedTodayMl", 0) : 0) + "mL");
         view.setTextViewText(R.id.baby_age, CareActions.ageLabel(prefs.getInt("babyAgeDays", -1),
             prefs.getString("ageDay", ""), today));
         boolean sleeping = prefs.getBoolean("sleeping", false);

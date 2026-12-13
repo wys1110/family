@@ -119,13 +119,15 @@
         .catch(() => setPreviewReadiness(generation, false));
     };
 
-    const close = (force = false) => {
-      if (saveInFlight && !force) return false;
+    const close = () => {
+      if (saveInFlight) return false;
       if (dialog.open) dialog.close();
       return true;
     };
 
+    const applyLabel = applyButton.textContent;
     const setSaving = (saving) => {
+      applyButton.textContent = saving ? "저장 중…" : applyLabel;
       saveInFlight = saving;
       for (const control of [cancelButton, ...closeButtons, chooseButton, resetButton, zoomInput, positionXInput, positionYInput]) {
         control.disabled = saving;
@@ -217,22 +219,34 @@
       if (saveInFlight) event.preventDefault();
     });
     applyButton.addEventListener("click", async () => {
-      if (saveInFlight || !previewReady) return;
+      if (!dialog.open || saveInFlight || !previewReady) return;
       const saveGeneration = editGeneration;
+      setPreviewStatus();
       setSaving(true);
+      let saved;
       try {
-        const saved = await onSave({
+        saved = await onSave({
           surface: draft.surface,
           file: draft.file,
           ...normalizeCrop(draft),
         });
-        if (saved !== false && saveGeneration === editGeneration) close(true);
-      } finally {
-        setSaving(false);
+      } catch {
+        saved = false;
       }
+      if (saveGeneration !== editGeneration || !dialog.open) return;
+      setSaving(false);
+      if (saved === false || saved?.error != null) {
+        const message = typeof saved?.error === "string" ? saved.error.trim() : "";
+        setPreviewStatus(message || "사진을 저장하지 못했어요. 다시 시도해 주세요.");
+        return;
+      }
+      close();
     });
     dialog.addEventListener("close", () => {
+      if (dialog.open) return;
       editGeneration += 1;
+      if (saveInFlight) setSaving(false);
+      setPreviewStatus();
       pointers.clear();
       pinchStart = null;
       releaseObjectUrl();

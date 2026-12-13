@@ -137,14 +137,17 @@ test("member can create/read/update/delete their family todo; outsider and priva
   }
 });
 
-test("household and membership changes remain RPC-only, and wallpaper writes remain owner-only", async () => {
+test("household and membership changes remain RPC-only, and only growth wallpaper is shared for writing", async () => {
   expect((await userQuery(member, "select id from households")).rows).toEqual([{ id: home }]);
   await expect(userQuery(member, `update household_members set role='owner' where user_id='${member}'`)).rejects.toThrow("permission denied");
   await expect(userQuery(member, `insert into households(name,owner_id) values ('직접 생성','${member}')`)).rejects.toThrow("permission denied");
-  const insert = (user) => `insert into household_wallpapers(household_id,surface,photo_path,created_by) values ('${home}','growth','${home}/wallpapers/growth/synthetic.jpg','${user}')`;
-  await expect(userQuery(member, insert(member))).rejects.toThrow("row-level security");
-  await userQuery(owner, insert(owner));
-  expect((await userQuery(member, "select surface from household_wallpapers")).rows).toEqual([{ surface: "growth" }]);
+  const insert = (user, surface) => `insert into household_wallpapers(household_id,surface,photo_path,created_by) values ('${home}','${surface}','${home}/wallpapers/${surface}/synthetic.jpg','${user}')`;
+  await expect(userQuery(member, insert(member, "calendar"))).rejects.toThrow("row-level security");
+  await expect(userQuery(member, insert(owner, "growth"))).rejects.toThrow("row-level security");
+  await userQuery(member, insert(member, "growth"));
+  expect((await userQuery(owner, "select surface from household_wallpapers")).rows).toEqual([{ surface: "growth" }]);
+  await userQuery(owner, insert(owner, "calendar"));
+  expect((await userQuery(member, "select surface from household_wallpapers order by surface")).rows).toEqual([{ surface: "calendar" }, { surface: "growth" }]);
 });
 
 test("feature submission, owner review and notification inbox boundaries remain enforced", async () => {

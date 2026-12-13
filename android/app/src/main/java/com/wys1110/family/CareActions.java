@@ -76,12 +76,15 @@ final class CareActions {
         return age < 0 ? "" : "D+" + age;
     }
 
+    private static final String[] MILK_TOTALS = {"formulaTodayMl", "breastTodayMinutes", "pumpedTodayMl"};
+
     static void publishSummary(SharedPreferences.Editor edit, JSONObject summary, String today) {
         for (String key : new String[]{"lastFormulaAt", "lastSleepAt", "lastDiaperAt"}) {
             edit.putLong(key, Math.max(0L, summary.optLong(key, 0)));
         }
-        edit.putString("summaryDay", today).putInt("formulaTodayMl", today.equals(summary.optString("summaryDay"))
-            ? Math.max(0, summary.optInt("formulaTodayMl", 0)) : 0);
+        boolean current = today.equals(summary.optString("summaryDay"));
+        edit.putString("summaryDay", today);
+        for (String key : MILK_TOTALS) edit.putInt(key, current ? Math.max(0, summary.optInt(key, 0)) : 0);
     }
 
     static void confirmed(SharedPreferences prefs, SharedPreferences.Editor edit, JSONObject op, String today) throws Exception {
@@ -90,13 +93,23 @@ final class CareActions {
             case "stop" -> edit.putLong("lastSleepAt", Math.max(prefs.getLong("lastSleepAt", 0),
                 op.optLong("sleepStartedAt", prefs.getLong("sleepStartedAt", 0))));
             case "wet", "stool", "both" -> edit.putLong("lastDiaperAt", Math.max(prefs.getLong("lastDiaperAt", 0), at));
-            case "formula" -> {
+            case "formula", "pumped", "left", "right", "bilateral" -> {
                 JSONObject body = op.getJSONObject("body");
-                int ml = body.getInt("feeding_ml");
-                int total = today.equals(prefs.getString("summaryDay", "")) ? prefs.getInt("formulaTodayMl", 0) : 0;
-                if (today.equals(body.getString("entry_date"))) total += ml;
-                edit.putInt("feedingMl", ml).putLong("lastFormulaAt", Math.max(prefs.getLong("lastFormulaAt", 0), at))
-                    .putString("summaryDay", today).putInt("formulaTodayMl", total);
+                String key = switch (op.getString("action")) {
+                    case "formula" -> "formulaTodayMl";
+                    case "pumped" -> "pumpedTodayMl";
+                    default -> "breastTodayMinutes";
+                };
+                int amount = body.getInt(key.equals("breastTodayMinutes") ? "feeding_minutes" : "feeding_ml");
+                if (key.equals("formulaTodayMl")) edit.putInt("feedingMl", amount)
+                    .putLong("lastFormulaAt", Math.max(prefs.getLong("lastFormulaAt", 0), at));
+                boolean current = today.equals(prefs.getString("summaryDay", ""));
+                if (!current) {
+                    edit.putString("summaryDay", today);
+                    for (String field : MILK_TOTALS) edit.putInt(field, 0);
+                }
+                if (today.equals(body.getString("entry_date")))
+                    edit.putInt(key, (current ? prefs.getInt(key, 0) : 0) + amount);
             }
         }
     }
