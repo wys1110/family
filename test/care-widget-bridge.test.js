@@ -258,6 +258,52 @@ test.each(['android','ios'])('%s publishes only this child’s formula total and
   expect(r.plugin.publish.mock.lastCall[0]).toMatchObject({formulaTodayMl:0,lastFormulaAt:Date.parse('2020-01-01T23:30'),lastDiaperAt:null,lastSleepAt:null});
 });
 
+test.each(['android','ios'])('%s keeps direct minutes and expressed milk separate across edits and child changes', async platform => {
+  const r = boot({ platform });
+  const adaptive = readFileSync(new URL('../adaptive-feeding.js', import.meta.url), 'utf8');
+  const classifier = adaptive.slice(adaptive.indexOf('  function typeOf(entry)'), adaptive.indexOf('  function entries()'));
+  vm.runInNewContext(classifier + '\ngrowthCareType = typeOf;', r.js);
+  const date = '2026-02-02';
+  r.js.Date = class extends Date { static now() { return Date.parse(date + 'T12:00'); } };
+  const milk = (feedingType, time, feedingMl, feedingMinutes, extra) =>
+    feed('01', time, feedingMl, { date, feedingType, feedingMinutes, ...extra });
+  r.state.growthEntries = [
+    milk('젖병', '08:00', 90, 5, { title: '분유 수유' }),
+    milk('모유', '09:00', 500, 12), milk('모유', '', null, 8),
+    milk('유축모유', '10:00', 70, 4), milk('젖병', null, 30, null, { title: '유축모유 수유' }),
+    milk('이유식', '10:30', 150, 7),
+    milk('모유', '12:01', null, 30), milk('유축모유', '12:01', 55),
+    milk('모유', '23:59', null, 15, { date: '2026-02-01' }),
+    milk('유축모유', '23:59', 150, null, { date: '2026-02-01' }),
+    milk('모유', '', null, 0), milk('유축모유', '', 0),
+    milk('모유', '', null, 1.5), milk('유축모유', '', 42.5),
+    milk('모유', '', null, 241), milk('유축모유', '', 3001),
+    milk('모유', '', null, 7, { babyId: 'b2' }), milk('유축모유', '', 45, null, { babyId: 'b2' }),
+  ];
+  const latest = () => r.plugin.publish.mock.lastCall[0];
+  r.loaded(); await frame();
+  expect(latest()).toMatchObject({ summaryDay: date, formulaTodayMl: 90, breastTodayMinutes: 20,
+    pumpedTodayMl: 100, feedingMl: 70, lastFormulaAt: Date.parse(date + 'T08:00') });
+  if (platform === 'ios') expect(latest().lastFeedAt).toBe(Date.parse(date + 'T10:00'));
+  else expect(latest()).not.toHaveProperty('lastFeedAt');
+
+  // Only the totals change when these untimed entries are removed.
+  r.state.growthEntries.splice(4, 1);
+  await r.events.get('family:growth-entry-deleted')();
+  expect(latest()).toMatchObject({ pumpedTodayMl: 70, breastTodayMinutes: 20 });
+  r.state.growthEntries.splice(2, 1);
+  await r.events.get('family:growth-entry-deleted')();
+  expect(latest()).toMatchObject({ pumpedTodayMl: 70, breastTodayMinutes: 12 });
+
+  r.state.activeBabyId = 'b2';
+  r.events.get('familybabychange')(); await frame();
+  expect(latest()).toMatchObject({ babyId: 'b2', formulaTodayMl: 0, breastTodayMinutes: 7,
+    pumpedTodayMl: 45, lastFormulaAt: null });
+  r.state.growthEntries = [];
+  await r.events.get('family:growth-entry-deleted')();
+  expect(latest()).toMatchObject({ formulaTodayMl: 0, breastTodayMinutes: 0, pumpedTodayMl: 0 });
+});
+
 test('thumbnail is scoped, asynchronous, removed with the photo and never publishes a signed URL', async () => {
   const r=boot({platform:'android'}), images=[];
   r.js.Image=class {constructor(){images.push(this);this.naturalWidth=200;this.naturalHeight=100;}};
@@ -268,14 +314,16 @@ test('thumbnail is scoped, asynchronous, removed with the photo and never publis
   const photo={url:'signed.jpg',path:'h/wallpapers/growth/123.jpg'};
   r.state.wallpapers={growth:photo}; r.loaded();await frame();
   expect(r.plugin.publish.mock.lastCall[0].babyPhoto).toBe('');
-  images[0].onload();await frame();
-  expect(drawImage).toHaveBeenCalledWith(images[0],50,0,100,100,0,0,96,96);
+  images[0].onerror();
+  await r.window.FAMILY_CARE_WIDGET.recordsChanged();
+  images[1].onload();await frame();
+  expect(drawImage).toHaveBeenCalledWith(images[1],50,0,100,100,0,0,96,96);
   expect(r.plugin.publish.mock.lastCall[0].babyPhoto).toBe('synthetic');
   expect(JSON.stringify(r.plugin.publish.mock.calls)).not.toContain('signed.jpg');
   r.state.wallpapers.growth=null;await r.window.FAMILY_CARE_WIDGET.recordsChanged();
   expect(r.plugin.publish.mock.lastCall[0].babyPhoto).toBe('');
   r.state.wallpapers.growth=photo;await r.window.FAMILY_CARE_WIDGET.recordsChanged();
-  r.state.household.id='other'; r.loaded();await frame(); images[1].onload();await frame();
-  expect(images).toHaveLength(2);
+  r.state.household.id='other'; r.loaded();await frame(); images[2].onload();await frame();
+  expect(images).toHaveLength(3);
   expect(r.plugin.publish.mock.lastCall[0].babyPhoto).toBe('');
 });

@@ -48,6 +48,8 @@ struct CareWidgetSnapshot {
     var lastSleepAt: Date?
     var lastDiaperAt: Date?
     var formulaTodayMl = 0
+    var breastTodayMinutes = 0
+    var pumpedTodayMl = 0
     var summaryDay = ""
 
     static func dayKey(_ date: Date) -> String {
@@ -72,6 +74,8 @@ struct CareWidgetSnapshot {
         var copy = self
         copy.babyAgeDays = Self.age(babyAgeDays, since: summaryDay, at: date)
         copy.formulaTodayMl = 0
+        copy.breastTodayMinutes = 0
+        copy.pumpedTodayMl = 0
         copy.summaryDay = day
         return copy
     }
@@ -137,6 +141,8 @@ private struct CareProfile: Codable {
     var lastSleepAt: Date?
     var lastDiaperAt: Date?
     var formulaTodayMl: Int?
+    var breastTodayMinutes: Int?
+    var pumpedTodayMl: Int?
     var summaryDay: String?
     var babyPhoto: Data?
     var babyAgeDays: Int?
@@ -268,28 +274,39 @@ private struct CareLedger: Codable {
     // Called only after the server confirms a write or conditional undo.
     mutating func applySummary(at index: Int) {
         let entry = entries[index]
-        guard var p = profile, entry.owner == p.owner, entry.kind == .feed || entry.kind.isDiaper else { return }
-        let formula = entry.kind == .feed
-        var latest = formula ? p.lastFormulaAt : p.lastDiaperAt
-        let today = CareWidgetSnapshot.dayKey(Date())
-        var total = p.summaryDay == today ? p.formulaTodayMl ?? 0 : 0
-        if entry.phase == .undo {
-            guard entry.summaryApplied == true else { return }
-            if let at = latest, Int(at.timeIntervalSince1970 / 60) == Int(entry.at.timeIntervalSince1970 / 60) {
-                latest = entry.priorSummaryAt
+        guard var p = profile, entry.owner == p.owner, entry.kind.isMilk || entry.kind.isDiaper else { return }
+        let undo = entry.phase == .undo
+        if undo && entry.summaryApplied != true { return }
+        entries[index].summaryApplied = !undo
+        if entry.kind == .feed || entry.kind.isDiaper {
+            var latest = entry.kind == .feed ? p.lastFormulaAt : p.lastDiaperAt
+            if undo {
+                if let at = latest, Int(at.timeIntervalSince1970 / 60) == Int(entry.at.timeIntervalSince1970 / 60) {
+                    latest = entry.priorSummaryAt
+                }
+            } else {
+                entries[index].priorSummaryAt = latest
+                latest = max(entry.at, latest ?? entry.at)
             }
-            if formula && entry.day == today { total = max(0, total - entry.amount) }
-        } else {
-            entries[index].priorSummaryAt = latest
-            entries[index].summaryApplied = true
-            latest = max(entry.at, latest ?? entry.at)
-            if formula && entry.day == today { total += entry.amount }
+            if entry.kind == .feed { p.lastFormulaAt = latest }
+            else { p.lastDiaperAt = latest }
         }
-        if formula {
-            p.lastFormulaAt = latest
-            p.summaryDay = today
-            p.formulaTodayMl = total
-        } else { p.lastDiaperAt = latest }
+        let today = CareWidgetSnapshot.dayKey(Date())
+        if entry.kind.isMilk && entry.day == today {
+            if p.summaryDay != today {
+                p.formulaTodayMl = 0
+                p.breastTodayMinutes = 0
+                p.pumpedTodayMl = 0
+                p.summaryDay = today
+            }
+            let change = undo ? -entry.amount : entry.amount
+            switch entry.kind {
+            case .feed: p.formulaTodayMl = max(0, (p.formulaTodayMl ?? 0) + change)
+            case .breast: p.breastTodayMinutes = max(0, (p.breastTodayMinutes ?? 0) + change)
+            case .pumped: p.pumpedTodayMl = max(0, (p.pumpedTodayMl ?? 0) + change)
+            default: break
+            }
+        }
         profile = p
     }
 
@@ -303,7 +320,11 @@ private struct CareLedger: Codable {
         result.lastSleepAt = p.lastSleepAt
         result.lastDiaperAt = p.lastDiaperAt
         result.summaryDay = CareWidgetSnapshot.dayKey(now)
-        if result.summaryDay == p.summaryDay { result.formulaTodayMl = p.formulaTodayMl ?? 0 }
+        if result.summaryDay == p.summaryDay {
+            result.formulaTodayMl = p.formulaTodayMl ?? 0
+            result.breastTodayMinutes = p.breastTodayMinutes ?? 0
+            result.pumpedTodayMl = p.pumpedTodayMl ?? 0
+        }
         result.babyPhoto = p.babyPhoto
         result.babyAgeDays = CareWidgetSnapshot.age(p.babyAgeDays, since: p.ageDay, at: now)
         result.sleepTicket = p.sleepTicket
@@ -488,7 +509,8 @@ enum CareWidgetStore {
                         sleepTicket: String? = nil, sleeping: Bool = false,
                         sleepSessionId: String? = nil, sleepStartedAt: Date? = nil,
                         lastFormulaAt: Date? = nil, lastSleepAt: Date? = nil, lastDiaperAt: Date? = nil,
-                        formulaTodayMl: Int = 0, summaryDay: String? = nil,
+                        formulaTodayMl: Int = 0, breastTodayMinutes: Int = 0, pumpedTodayMl: Int = 0,
+                        summaryDay: String? = nil,
                         babyAgeDays: Int? = nil, babyPhoto: Data? = nil) throws {
         guard apiURL == origin || apiURL == origin + "/",
               let user = UUID(uuidString: userId), let household = UUID(uuidString: householdId),
@@ -510,12 +532,14 @@ enum CareWidgetStore {
             if !p.needsRefresh {
                 p.lastSleepAt = lastSleepAt
                 if !sameOwner || !state.entries.contains(where: {
-                    $0.owner == owner && $0.phase != .saved && ($0.kind == .feed || $0.kind.isDiaper)
+                    $0.owner == owner && $0.phase != .saved && ($0.kind.isMilk || $0.kind.isDiaper)
                 }) {
                     p.lastFormulaAt = lastFormulaAt
                     p.lastDiaperAt = lastDiaperAt
                     p.summaryDay = summaryDay
                     p.formulaTodayMl = min(Int(Int32.max), max(0, formulaTodayMl))
+                    p.breastTodayMinutes = min(Int(Int32.max), max(0, breastTodayMinutes))
+                    p.pumpedTodayMl = min(Int(Int32.max), max(0, pumpedTodayMl))
                 }
             }
             p.babyAgeDays = babyAgeDays

@@ -32,6 +32,8 @@
     <string name="care_stool">대변</string>
     <string name="care_both">둘 다</string>
     <string name="care_breast">직수</string>
+    <string name="care_today">오늘</string>
+    <string name="care_pumped_short">유축</string>
     <string name="care_pumped">유축모유</string>
     <string name="care_solid">이유식</string>
     <string name="care_medicine">약</string>

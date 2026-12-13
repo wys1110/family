@@ -74,7 +74,7 @@ function createRemoteSaveHarness({ saveFails = false, signedUrlFails = false, si
   const deleteFilters = [];
   const table = {
     upsert: vi.fn((payload) => ({
-      select: () => ({ single: async () => ({ error: saveFails ? new Error('db') : null, data: payload }) }),
+      select: () => ({ single: async () => ({ error: saveFails ? new Error('db') : null, status: saveFails ? 403 : 200, data: payload }) }),
     })),
     update: vi.fn(() => {
       const chain = {
@@ -87,7 +87,7 @@ function createRemoteSaveHarness({ saveFails = false, signedUrlFails = false, si
       const result = deleteDeferred?.promise || Promise.resolve({ error: saveFails ? new Error('db') : null });
       const chain = {
         eq(column, value) { deleteFilters.push([column, value]); return chain; },
-        then(resolve, reject) { return result.then(resolve, reject); },
+        select: () => ({ single: () => result }),
       };
       return chain;
     }),
@@ -223,7 +223,41 @@ describe('family wallpaper', () => {
     expect(app).toContain('position_x: crop.positionX');
     expect(app).toContain('position_y: crop.positionY');
     expect(app).toContain('zoom: crop.zoom');
-    expect(app).toMatch(/\.update\(\{ position_x: crop\.positionX, position_y: crop\.positionY, zoom: crop\.zoom \}\)[\s\S]*?\.eq\("household_id", context\.householdId\)[\s\S]*?\.eq\("surface", surface\)/);
+    expect(app).toMatch(/\.update\(\{ position_x: crop\.positionX, position_y: crop\.positionY, zoom: crop\.zoom, created_by: context\.userId \}\)[\s\S]*?\.eq\("household_id", context\.householdId\)[\s\S]*?\.eq\("surface", surface\)/);
+  });
+
+  test('a member can retry a rejected upload, change the position and cannot delete the family photo', async () => {
+    const h = createRemoteSaveHarness();
+    h.state.householdRole = 'member';
+    const previous = h.state.wallpapers;
+    previous.growth = { path: 'household-1/wallpapers/growth/old.jpg', url: 'old.jpg' };
+    const draft = { surface: 'growth', file: { type: 'image/jpeg' }, positionX: 35, positionY: 50, zoom: 1.2 };
+    h.storage.upload.mockResolvedValueOnce({ error: { statusCode: '403', message: 'private error' } });
+    expect((await h.saveWallpaperDraft(draft)).error).toContain('권한');
+    expect(h.table.upsert).not.toHaveBeenCalled();
+    expect(await h.saveWallpaperDraft(draft)).toBe(true);
+    expect(h.state.wallpapers).not.toBe(previous);
+    expect(h.state.wallpapers.calendar).toBe(previous.calendar);
+    expect(h.table.upsert).toHaveBeenCalledWith(expect.objectContaining({ surface: 'growth', created_by: 'user-1' }));
+    expect(await h.saveWallpaperDraft({ ...draft, file: undefined, zoom: 1.8 })).toBe(true);
+    expect(h.table.update).toHaveBeenCalledWith(expect.objectContaining({ created_by: 'user-1', zoom: 1.8 }));
+    expect(h.filters).toContainEqual(['photo_path', 'household-1/wallpapers/growth/new-id.jpg']);
+    await h.removeWallpaper('growth');
+    expect(h.table.delete).not.toHaveBeenCalled();
+    expect(h.storage.remove).not.toHaveBeenCalled();
+  });
+
+  test('a lost write response is verified before reporting success and never deletes an uncertain upload', async () => {
+    for (const confirmed of [false, true]) {
+      const h = createRemoteSaveHarness();
+      h.table.upsert.mockReturnValue({ select: () => ({ single: async () => ({ status: 0, error: new Error('offline') }) }) });
+      const chain = { eq: () => chain, maybeSingle: async () => ({ data: { photo_path: confirmed ? 'household-1/wallpapers/growth/new-id.jpg' : 'old' } }) };
+      h.table.select = () => chain;
+      const saved = await h.saveWallpaperDraft({ surface: 'growth', file: { type: 'image/jpeg' } });
+      expect(saved === true).toBe(confirmed);
+      expect(Boolean(h.state.wallpapers.growth)).toBe(confirmed);
+      expect(h.storage.remove).not.toHaveBeenCalled();
+    }
   });
 
   test('keeps remote state unchanged and cleans up an uploaded photo when its row save fails', async () => {
@@ -232,7 +266,7 @@ describe('family wallpaper', () => {
       surface: 'calendar', file: { type: 'image/jpeg' }, positionX: 20, positionY: 70, zoom: 1.8,
     });
 
-    expect(saved).toBe(false);
+    expect(saved.error).toContain('사진');
     expect(harness.table.upsert).toHaveBeenCalledWith(expect.objectContaining({
       household_id: 'household-1', surface: 'calendar', position_x: 20, position_y: 70, zoom: 1.8,
     }));
@@ -246,12 +280,12 @@ describe('family wallpaper', () => {
       surface: 'calendar', file: { type: 'image/jpeg' }, positionX: 20, positionY: 70, zoom: 1.8,
     });
 
-    expect(saved).toBe(false);
+    expect(saved.error).toContain('사진');
     expect(harness.table.upsert).not.toHaveBeenCalled();
     expect(harness.storage.remove).toHaveBeenCalledTimes(1);
     expect(harness.storage.remove).toHaveBeenCalledWith(['household-1/wallpapers/calendar/new-id.jpg']);
     expect(harness.state.wallpapers.calendar).toBe(harness.previous);
-    expect(harness.toast).toHaveBeenCalledWith('사진을 표시할 준비를 하지 못했어요. 다시 시도해 주세요');
+    expect(saved.error).toContain('사진을 표시할 준비를 하지 못했어요');
   });
 
   test('updates crop metadata for only the current household surface before mutating memory', async () => {
@@ -261,10 +295,11 @@ describe('family wallpaper', () => {
     });
 
     expect(saved).toBe(true);
-    expect(harness.table.update).toHaveBeenCalledWith({ position_x: 30, position_y: 65, zoom: 2.1 });
+    expect(harness.table.update).toHaveBeenCalledWith({ position_x: 30, position_y: 65, zoom: 2.1, created_by: 'user-1' });
     expect(harness.filters).toEqual([
       ['household_id', 'household-1'],
       ['surface', 'calendar'],
+      ['photo_path', harness.previous.path],
     ]);
     expect(harness.state.wallpapers.calendar).toEqual({ ...harness.previous, positionX: 30, positionY: 65, zoom: 2.1 });
   });
@@ -463,9 +498,42 @@ describe('family wallpaper', () => {
   test('delivers the wallpaper editor assets past mobile and PWA caches', () => {
     expect(html).toContain('theme-critical.css?v=20261213-lavender-v2');
     expect(html).toContain('<script src="config.js"></script>');
-    expect(html).toContain('app.js?v=20261213-hidden-travel-v3');
+    expect(html).toContain('app.js?v=20261213-growth-photo-v4');
     expect(config).toContain('{ name: "family-wallpapers", version: "20260914-original-photo-v2", script: false }');
-    expect(config).toContain('{ name: "wallpaper-editor", version: "20260815-v1" }');
+    expect(config).toContain('{ name: "wallpaper-editor", version: "20261213-save-feedback-v2" }');
     expect(serviceWorker).toContain('url.pathname.endsWith("/family-wallpapers.css")');
   });
+});
+
+test('returning to growth refreshes the family photo without overwriting a newer edit or changing calendar', async () => {
+  const row = { household_id: 'home', surface: 'growth', photo_path: 'home/wallpapers/growth/new.jpg', position_x: 30, position_y: 45, zoom: 2 };
+  const calendar = { path: 'keep' };
+  const read = vi.fn().mockResolvedValue({ data: row });
+  const query = { select: () => query, eq: () => query, maybeSingle: read };
+  const bucket = { createSignedUrls: async () => ({ data: [{ path: row.photo_path, signedUrl: 'signed' }] }) };
+  const state = { activeView: 'growth', session: { user: { id: 'member' } }, household: { id: 'home' },
+    supabase: { from: () => query, storage: { from: () => bucket } }, wallpapers: { calendar, growth: null } };
+  const widget = vi.fn();
+  const ctx = { state, window: { FAMILY_CARE_WIDGET: { recordsChanged: widget } }, document: { querySelector: () => null },
+    $: () => ({ open: false }), GROWTH_PHOTO_BUCKET: 'growth-photos', WALLPAPER_SURFACES: new Set(['growth']),
+    withAuthRecovery: operation => operation(), renderWallpapers: vi.fn() };
+  vm.runInNewContext(app.slice(app.indexOf('function wallpaperPathIsOwned'), app.indexOf('function applyWallpaperCrop')) +
+    app.slice(app.indexOf('async function hydrateWallpaperUrls'), app.indexOf('async function photoDataUrl')), ctx);
+  await ctx.refreshGrowthWallpaper();
+  expect(state.wallpapers.growth).toMatchObject({ url: 'signed', positionX: 30, zoom: 2 });
+  expect(state.wallpapers.calendar).toBe(calendar);
+  await ctx.refreshGrowthWallpaper();
+  expect(widget).toHaveBeenCalledTimes(1);
+  const pending = deferred();
+  read.mockReturnValueOnce(pending.promise);
+  const request = ctx.refreshGrowthWallpaper();
+  const newer = { path: 'newer' };
+  state.wallpapers = { calendar, growth: newer };
+  pending.resolve({ data: null });
+  await request;
+  expect(state.wallpapers.growth).toBe(newer);
+  read.mockResolvedValueOnce({ data: null });
+  await ctx.refreshGrowthWallpaper();
+  expect(state.wallpapers.growth).toBeNull();
+  expect(widget).toHaveBeenCalledTimes(2);
 });

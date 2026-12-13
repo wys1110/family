@@ -74,6 +74,8 @@ public class CareWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
                                         lastSleepAt: date(call, "lastSleepAt"),
                                         lastDiaperAt: date(call, "lastDiaperAt"),
                                         formulaTodayMl: call.getInt("formulaTodayMl") ?? 0,
+                                        breastTodayMinutes: call.getInt("breastTodayMinutes") ?? 0,
+                                        pumpedTodayMl: call.getInt("pumpedTodayMl") ?? 0,
                                         summaryDay: call.getString("summaryDay"),
                                         babyAgeDays: call.getInt("babyAgeDays"), babyPhoto: photo)
             let scope = CareWidgetStore.snapshot().scope

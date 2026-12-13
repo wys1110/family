@@ -25,7 +25,8 @@
   }
   function summary(babyId) {
     let latestBottle = -Infinity, feedingMl = 120, lastFeedAt = 0, lastStoolAt = 0;
-    let lastFormulaAt = 0, lastSleepAt = 0, lastDiaperAt = 0, formulaTodayMl = 0;
+    let lastFormulaAt = 0, lastSleepAt = 0, lastDiaperAt = 0;
+    let formulaTodayMl = 0, breastTodayMinutes = 0, pumpedTodayMl = 0;
     const now = Date.now(), summaryDay = dateKey(new Date(now));
     for (const entry of state.growthEntries) {
       if (entry.babyId !== babyId) continue;
@@ -41,11 +42,17 @@
         if (kind === 'solid') continue;
         if (entry.time) lastFeedAt = Math.max(lastFeedAt, time);
         const ml = Number(entry.feedingMl);
-        if (kind === 'formula') {
-          if (entry.time) lastFormulaAt = Math.max(lastFormulaAt, time);
-          if (entry.date === summaryDay && Number.isInteger(ml) && ml > 0 && ml <= 3000) formulaTodayMl += ml;
+        const validMl = Number.isInteger(ml) && ml > 0 && ml <= 3000;
+        if (kind === 'formula' && entry.time) lastFormulaAt = Math.max(lastFormulaAt, time);
+        if (entry.date === summaryDay) {
+          if (kind === 'formula' && validMl) formulaTodayMl += ml;
+          if (kind === 'pumped' && validMl) pumpedTodayMl += ml;
+          if (kind === 'breast') {
+            const minutes = Number(entry.feedingMinutes);
+            if (Number.isInteger(minutes) && minutes > 0 && minutes <= 240) breastTodayMinutes += minutes;
+          }
         }
-        if (kind !== 'breast' && time >= latestBottle && Number.isInteger(ml) && ml >= 1 && ml <= 3000) {
+        if (kind !== 'breast' && time >= latestBottle && validMl) {
           latestBottle = time;
           feedingMl = ml;
         }
@@ -53,7 +60,7 @@
     }
     return { feedingMl, lastFeedAt: lastFeedAt || null, lastStoolAt: lastStoolAt || null,
       lastFormulaAt: lastFormulaAt || null, lastSleepAt: lastSleepAt || null, lastDiaperAt: lastDiaperAt || null,
-      formulaTodayMl, summaryDay };
+      formulaTodayMl, breastTodayMinutes, pumpedTodayMl, summaryDay };
   }
 
   // The growth card has one shared family photo. Only pass a thumbnail, never its signed URL.
@@ -68,6 +75,7 @@
     const request = thumbnail = { selected, photo, bytes: '' };
     const image = new Image();
     image.crossOrigin = 'anonymous';
+    image.onerror = () => { if (thumbnail === request) thumbnail = null; };
     image.onload = () => {
       if (thumbnail !== request || state.wallpapers?.growth !== photo || !sameSelection(selected, selection())) return;
       const { positionX, positionY, zoom } = normalizeWallpaperCrop(photo);

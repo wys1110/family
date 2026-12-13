@@ -240,8 +240,18 @@ create policy "members can create growth entries" on public.growth_entries for i
 create policy "members can update growth entries" on public.growth_entries for update to authenticated using (public.is_household_member(household_id)) with check (public.is_household_member(household_id));
 create policy "members can delete growth entries" on public.growth_entries for delete to authenticated using (public.is_household_member(household_id));
 create policy "members can view household wallpapers" on public.household_wallpapers for select to authenticated using ((select public.is_household_member(household_id)));
-create policy "owners can create household wallpapers" on public.household_wallpapers for insert to authenticated with check ((select public.is_household_owner(household_id)) and created_by = (select auth.uid()));
-create policy "owners can update household wallpapers" on public.household_wallpapers for update to authenticated using ((select public.is_household_owner(household_id))) with check ((select public.is_household_owner(household_id)) and created_by = (select auth.uid()));
+create policy "owners can create household wallpapers" on public.household_wallpapers for insert to authenticated
+with check (created_by = (select auth.uid()) and (
+  (select public.is_household_owner(household_id))
+  or (surface = 'growth' and (select public.is_household_member(household_id))
+    and photo_path ~ ('^' || household_id::text || '/wallpapers/growth/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$'))));
+create policy "owners can update household wallpapers" on public.household_wallpapers for update to authenticated
+using ((select public.is_household_owner(household_id))
+  or (surface = 'growth' and (select public.is_household_member(household_id))))
+with check (created_by = (select auth.uid()) and (
+  (select public.is_household_owner(household_id))
+  or (surface = 'growth' and (select public.is_household_member(household_id))
+    and photo_path ~ ('^' || household_id::text || '/wallpapers/growth/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$'))));
 create policy "owners can delete household wallpapers" on public.household_wallpapers for delete to authenticated using ((select public.is_household_owner(household_id)));
 create policy "members can submit feature requests" on public.feature_requests for insert to authenticated with check (public.is_household_member(household_id) and created_by = auth.uid() and status = 'new');
 create policy "owner can view feature requests" on public.feature_requests for select to authenticated using (public.is_household_owner(household_id));
@@ -290,7 +300,9 @@ create policy "family can view growth photos" on storage.objects for select to a
 using (bucket_id = 'growth-photos' and public.is_household_member(((storage.foldername(name))[1])::uuid));
 create policy "family can upload growth photos" on storage.objects for insert to authenticated
 with check (bucket_id = 'growth-photos' and public.is_household_member(((storage.foldername(name))[1])::uuid)
-  and ((storage.foldername(name))[2] is distinct from 'wallpapers' or public.is_household_owner(((storage.foldername(name))[1])::uuid)));
+  and ((storage.foldername(name))[2] is distinct from 'wallpapers'
+    or name ~ '^[0-9a-f-]{36}/wallpapers/growth/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$'
+    or public.is_household_owner(((storage.foldername(name))[1])::uuid)));
 create policy "family can update growth photos" on storage.objects for update to authenticated
 using (bucket_id = 'growth-photos' and public.is_household_member(((storage.foldername(name))[1])::uuid)
   and ((storage.foldername(name))[2] is distinct from 'wallpapers' or public.is_household_owner(((storage.foldername(name))[1])::uuid)))
@@ -467,6 +479,12 @@ begin
   return new;
 end $$;
 revoke all on function public.preserve_family_record_identity() from public, anon, authenticated;
+
+-- A member of two homes must not move a row out of one to bypass owner-only deletion.
+-- Only run the existing guard on a move; normal replacements must record the new editor.
+create trigger wallpapers_preserve_household before update on public.household_wallpapers
+  for each row when (new.household_id is distinct from old.household_id)
+  execute function public.preserve_family_record_identity();
 
 create trigger records_preserve_identity before update on public.events
   for each row execute function public.preserve_family_record_identity();

@@ -170,6 +170,7 @@ struct CareWidgetTests {
         try await feedingActions()
         try await summaryActions()
         try profileSummary(url)
+        try await milkTotals(url)
         print("Passed pattern actions, feeding amount, diaper kinds, sleep retries, stale taps and scope isolation.")
         print("Passed care widget contract, writes, duplicate taps, conditional undo, pending retry and account isolation.")
     }
@@ -456,6 +457,7 @@ struct CareWidgetTests {
         }
         precondition(records.count == 8 && Set(records.map { $0["id"] as! String }).count == 8)
         precondition(CareWidgetStore.snapshot().formulaTodayMl == 90 && CareWidgetStore.snapshot().lastFormulaAt != nil)
+        precondition(CareWidgetStore.snapshot().breastTodayMinutes == 120 && CareWidgetStore.snapshot().pumpedTodayMl == 90)
         precondition(records.suffix(4).allSatisfy { $0["category"] as? String == "수유·이유식" })
 
         // The first reply is lost after commit. An identical retry must reuse the UUID.
@@ -590,5 +592,75 @@ struct CareWidgetTests {
         let other = CareWidgetStore.snapshot()
         precondition(other.babyPhoto == nil && other.babyAgeDays == nil && other.formulaTodayMl == 0)
         print("Passed small JPEG, legacy clock removal, elapsed time, D+0, midnight rollover and profile isolation.")
+    }
+
+    static func milkTotals(_ directory: URL) async throws {
+        let child = UUID().uuidString
+        let now = Date()
+        let today = CareWidgetSnapshot.dayKey(now)
+        let tomorrow = Calendar(identifier: .gregorian).date(byAdding: .day, value: 1, to: now)!
+        let lastFormula = now.addingTimeInterval(-6000)
+        func summary(_ minutes: Int, _ pumped: Int, on day: String) throws {
+            try CareWidgetStore.publish(userId: user, householdId: household, babyId: child, babyName: "Test",
+                feedingMl: 120, lastFeedAt: nil, lastStoolAt: nil, apiURL: origin, apiKey: "sb_publishable_mock",
+                accessToken: token(user), lastFormulaAt: lastFormula, formulaTodayMl: 665,
+                breastTodayMinutes: minutes, pumpedTodayMl: pumped, summaryDay: day)
+        }
+        func check(_ formula: Int, _ minutes: Int, _ pumped: Int, _ state: CareWidgetSnapshot = CareWidgetStore.snapshot()) {
+            precondition(state.formulaTodayMl == formula && state.breastTodayMinutes == minutes && state.pumpedTodayMl == pumped)
+        }
+        try summary(35, 80, on: today)
+        check(665, 35, 80)
+        check(0, 0, 0, CareWidgetStore.snapshot().onDay(of: tomorrow))
+        check(0, 0, 0, CareWidgetStore.snapshot(at: tomorrow))
+
+        let file = directory.appendingPathComponent("care-widget-v1.json")
+        var ledger = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+        var profile = ledger["profile"] as! [String: Any]
+        profile.removeValue(forKey: "breastTodayMinutes")
+        profile.removeValue(forKey: "pumpedTodayMl")
+        ledger["profile"] = profile
+        try JSONSerialization.data(withJSONObject: ledger).write(to: file)
+        check(665, 0, 0)
+        try summary(35, 80, on: today)
+        for action in [PatternAction.breast, .pumped, .formula] {
+            let minutes = action == .breast ? 45 : 35
+            let pumped = action == .pumped ? 180 : 80
+            let formula = action == .formula ? 765 : 665
+            var posts = [[String: Any]]()
+            CareMockProtocol.handler = { req in
+                if req.httpMethod == "GET" { return (200, [returnedRow(posts[0])]) }
+                if req.httpMethod == "DELETE" { return (200, [["id": posts[0]["id"]!]]) }
+                posts.append(body(req))
+                if posts.count == 1 { throw URLError(.networkConnectionLost) }
+                return (201, [])
+            }
+            try await tap(.feed)
+            try await tap(action)
+            try await tap(.save)
+            check(665, 35, 80)
+            try summary(minutes, pumped, on: today)
+            try await CareWidgetStore.retryPending()
+            let saved = CareWidgetStore.snapshot()
+            check(formula, minutes, pumped)
+            precondition(posts.count == 2 && NSDictionary(dictionary: posts[0]).isEqual(to: posts[1]))
+            if action != .formula { precondition(saved.lastFormulaAt == lastFormula) }
+            try await CareWidgetStore.undo(scope: saved.scope, id: saved.undoID!)
+            check(665, 35, 80)
+            _ = try await CareWidgetStore.sync(scope: saved.scope)
+        }
+        try summary(35, 80, on: CareWidgetSnapshot.dayKey(now.addingTimeInterval(-90000)))
+        check(0, 0, 0)
+        CareMockProtocol.handler = { req in (201, [["id": body(req)["id"]!]]) }
+        try await tap(.feed)
+        try await tap(.pumped)
+        try await tap(.preset80)
+        try await tap(.save)
+        check(0, 0, 80)
+        try CareWidgetStore.clear()
+        check(0, 0, 0)
+        try publish(userId: alternateUser, babyId: child)
+        check(0, 0, 0)
+        print("Passed separate milk totals, legacy state, retry, undo, midnight and logout.")
     }
 }
