@@ -123,7 +123,7 @@ window.FAMILY_CONFIG = {
     { name: "refresh-button", version: "20260722-bottom-refresh-v6" },
     { name: "sticky-tabs", version: "20260722-utility-clearance-v1" },
     { name: "family-permissions", version: "20260805-family-permissions-v1", style: false },
-    { name: "settings", version: "20261123-lullaby-choices-v1" },
+    { name: "settings", version: "20261213-download-settings-v1" },
     { name: "family-backup-media", version: "20261018-startup-review-v1", style: false },
     { name: "family-journal", version: "20261206-feeding-volume-v1" },
     { name: "settings-backup", version: "20260913-records-v1", style: false },
@@ -208,7 +208,7 @@ window.FAMILY_CONFIG = {
     { name: "parenting-history", version: "20261117-account-isolation-v1", style: false },
     { name: "parenting-assistant", version: "20261117-account-isolation-v1" },
     { name: "travel", version: "20261129-upcoming-plans-v1" },
-    { name: "simple-family", version: "20261213-family-exit-v1" },
+    { name: "simple-family", version: "20261213-download-settings-v1" },
   ];
 
   const deferredGroups = {
