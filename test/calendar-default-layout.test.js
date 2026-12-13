@@ -115,3 +115,18 @@ test('Korean holidays handle the year boundary, substitutes and overlapping holi
   expect(context.publicHolidayEvent('2028-10-03').title).toBe('추석 · 개천절');
   expect(context.publicHolidayEvent('2028-10-05').member).toBe('공휴일(예정)');
 });
+
+test('month grid keeps every in-month week and expands only the busy week', () => {
+  const { context, cells } = fixture();
+  const days = () => cells.filter(cell => cell.dataset.date && cell.dataset.unusedWeek === undefined);
+  expect(days()).toHaveLength(35);
+  context.state.viewDate = new Date(2026, 7, 1);
+  context.state.events = Array.from({length: 6}, (_, i) => ({date: '2026-08-31', title: String(i), member: 'A'}));
+  context.renderCalendar();
+  expect(days()).toHaveLength(42);
+  expect(days().find(cell => cell.dataset.date === '2026-08-31').style.height).toBe('122px');
+  expect(days().find(cell => cell.dataset.date === '2026-08-03').style.height).toBe('50px');
+  context.state.viewDate = new Date(2026, 1, 1);
+  context.renderCalendar();
+  expect(days()).toHaveLength(28);
+});

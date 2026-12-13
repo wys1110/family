@@ -243,3 +243,218 @@ html[data-family-design="nova"][data-family-theme-choice][data-family-theme][dat
   border: 1px solid var(--nova-line);
 }
 #quickLullabyDialog [hidden] { display: none; }
+
+/* Lavender. Preserve the wide-screen sidebar and the user's night palette. */
+html[data-simple-family] #appShell {
+  .topbar { min-height: 76px; padding: 14px 2px 10px; }
+  .topbar h1 strong { font-size: 26px; }
+  .topbar h1 span { font-size: 12px; }
+  .simple-header-tools > button[id] { color: var(--nova-text); width: 44px; min-width: 44px; flex-basis: 44px; }
+  .simple-care-status[data-running="false"] { display: none; }
+  .simple-options {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    min-height: 44px; padding: 0 4px; background: transparent; font-size: 12px;
+    color: var(--nova-muted); border: 0; box-shadow: none; white-space: nowrap;
+  }
+  .simple-options::before {
+    content: ""; width: 16px; height: 16px; background: currentColor;
+    mask: url("assets/icons/sliders.svg") center / contain no-repeat;
+  }
+  .simple-options[aria-expanded=true] { color: var(--nova-accent); }
+  .simple-quick [data-quick=sleep] { --tile: var(--simple-sleep-soft); --glyph: var(--simple-sleep); }
+  .simple-quick [data-quick=feed] { --tile: var(--simple-feed-soft); --glyph: var(--simple-feed); }
+  .simple-quick [data-quick=diaper] { --tile: var(--simple-diaper-soft); --glyph: var(--simple-diaper); }
+  .simple-quick [data-quick=lullaby] { --tile: var(--nova-mint); --glyph: var(--simple-music); }
+  .simple-quick button[data-quick] {
+    flex-direction: column; padding: 4px 0; gap: 4px; background: transparent; color: var(--nova-text);
+    font-size: 12px; font-weight: 600; line-height: 1.3; min-height: 66px;
+  }
+  .simple-quick button[data-quick] .simple-icon {
+    display: grid; place-items: center; width: 42px; height: 38px; flex: 0 0 38px;
+    border-radius: 14px; color: var(--glyph); background: var(--tile); mask: none;
+  }
+  .simple-quick .simple-icon::before {
+    content: ""; width: 22px; height: 22px; background: currentColor;
+    mask: var(--simple-icon) center / contain no-repeat;
+  }
+  .simple-quick [data-icon=music] { --simple-icon: url("assets/icons/music.svg"); }
+  .simple-quick button:active .simple-icon { transform: scale(.94); }
+  .simple-quick button[data-playing=true] { box-shadow: none; }
+  .simple-quick button[data-playing=true] .simple-icon { background: var(--glyph); color: var(--nova-card); }
+  @media (max-width: 999px) {
+    .simple-quick { margin: 5px 0 0; padding-bottom: 5px; border-bottom: 1px solid var(--nova-line); }
+    #simpleNavigation { padding: 0 0 5px; }
+    #simpleNavigation button[aria-current=page] { position: relative; background: transparent; }
+    #simpleNavigation button[aria-current=page]::before {
+      content: ""; width: 22px; height: 3px; border-radius: 0 0 3px 3px; position: absolute; top: 0;
+      background: var(--nova-accent);
+    }
+    #simpleNavigation .simple-icon { width: 21px; height: 21px; flex-basis: 21px; }
+  }
+}
+
+html[data-simple-family] #appShell #calendarView {
+  .simple-calendar-header { display: flex; align-items: center; justify-content: space-between; margin: 0 0 6px; }
+  .calendar-subtabs {
+    display: flex !important; width: auto; gap: 15px; margin: 0; padding: 0; border: none;
+    background: transparent !important; box-shadow: none; border-radius: 0;
+  }
+  .calendar-subtabs button[data-calendar-mode] {
+    min-height: 44px; padding: 0 3px; font-size: 15px; font-weight: 550; color: var(--nova-muted) !important;
+    background: transparent !important; border-radius: 0; border: 0; box-shadow: none !important;
+  }
+  .calendar-subtabs button[aria-selected=true] {
+    color: var(--nova-accent) !important; font-weight: 700; box-shadow: inset 0 -2px var(--nova-accent) !important;
+  }
+  .calendar-subtabs button span, .calendar-help, #calendarGrid [data-unused-week] { display: none !important; }
+  &:has([data-calendar-mode=todo][aria-selected=true]) .simple-options,
+  &[data-calendar-options=false] #calendarViewControls { display: none !important; }
+  #calendarViewControls { margin: 4px 0 12px; }
+  @media (max-width: 380px) {
+    #calendarViewControls { display: grid !important; grid-template-columns: repeat(2, minmax(0,1fr)) !important; }
+    #calendarViewControls .calendar-font-toolbar { grid-column: 1 / -1; justify-self: end; }
+    #calendarViewControls .record-view-toggle button { white-space: nowrap; padding-inline: 4px; }
+  }
+  .calendar-card, .agenda-section {
+    padding: 8px 10px 10px !important; border-radius: 21px !important; border: 1px solid var(--nova-line) !important;
+    background: var(--nova-card) !important; box-shadow: none; margin: 0 0 8px;
+  }
+  .calendar-toolbar {
+    display: flex !important; align-items: center; flex-wrap: nowrap; gap: 0; margin: 0 0 6px; padding: 0;
+  }
+  .month-nav { display: contents !important; }
+  .month-picker-trigger, .month-nav > #monthLabel { order: -1; margin-right: auto; width: auto; }
+  #monthLabel { font-size: 17px; font-weight: 700; }
+  .calendar-toolbar #todayButton {
+    order: 1; width: auto; min-width: 44px; min-height: 32px; height: 32px; font-size: 12px;
+    padding: 0 10px; border-radius: 18px; background: var(--nova-lilac) !important; color: var(--nova-accent) !important;
+  }
+  .calendar-toolbar :is(#prevMonth,#nextMonth) {
+    order: 2; min-width: 40px; width: 40px; height: 44px; min-height: 44px;
+    color: var(--nova-text) !important; background: transparent !important; font-size: 24px; font-weight: 400; padding: 0;
+  }
+  .weekdays, #calendarGrid { gap: 0; padding: 0; }
+  .weekdays { margin: 0 0 4px; font-size: 11px; }
+  #calendarGrid { grid-template-rows: none !important; grid-auto-rows: auto !important; min-height: 0; }
+  #calendarGrid .calendar-day {
+    display: flex; justify-content: center; align-items: flex-start; flex-direction: row;
+    padding: 0; min-height: 0 !important; border: none !important; border-radius: 0;
+    box-shadow: none !important; background: transparent !important;
+  }
+  #calendarGrid .calendar-day.selected:not(:focus-visible) { outline: none !important; }
+  #calendarGrid .calendar-day:nth-child(7n+1):not(.outside) .day-number, .weekdays span:first-child { color: var(--nova-danger) !important; }
+  #calendarGrid .calendar-day:nth-child(7n):not(.outside,.public-holiday-day) .day-number, .weekdays span:last-child { color: var(--simple-sleep) !important; }
+  #calendarGrid .day-number {
+    display: grid; place-items: center; height: 28px; width: 28px; min-width: 28px; margin: 0;
+    padding: 0; font-size: 14px; line-height: 1; font-weight: 500;
+  }
+  #calendarGrid .calendar-day.selected.today .day-number, #calendarGrid .calendar-day.selected:not(.outside) .day-number {
+    background: var(--nova-accent) !important; color: var(--nova-on-accent) !important; border-radius: 50%;
+  }
+  #calendarGrid :is(.calendar-event-bar,.calendar-overflow-badge) {
+    margin-top: calc(var(--event-top) - 5px) !important; height: 17px; line-height: 17px; min-height: 0;
+    padding: 0 2px; font-size: var(--calendar-event-user-font-size,11px) !important; border-radius: 5px;
+  }
+  #calendarGrid .calendar-event-bar {
+    background: color-mix(in srgb, var(--member-color) 14%, var(--nova-card)) !important;
+    color: color-mix(in srgb, var(--member-color) 65%, var(--nova-text)) !important; box-shadow: none !important;
+  }
+  .agenda-section .section-heading { margin-bottom: 4px; }
+  .agenda-section .eyebrow { display: none; }
+  #agendaTitle { font-size: 16px; }
+  :is(#agendaCount,#bulkAddButton) { font-size: 12px; padding: 4px 8px; }
+  #agendaList { gap: 0; }
+  #agendaList .agenda-item { padding: 6px 0; box-shadow: none; border-radius: 0; min-height: 52px; gap: 8px; }
+  #agendaList .agenda-item + .agenda-item { border-top: 1px solid var(--nova-line); }
+  #agendaList .agenda-item { border: 0; }
+  #agendaList .agenda-main { font-size: 14px; padding: 2px; }
+  #agendaList .agenda-main strong { font-size: 14px; }
+  #agendaList .agenda-main small { font-size: 12px; }
+}
+
+html[data-simple-family] #appShell #growthView {
+  .care-pattern-section, .compact-today {
+    border: 1px solid var(--nova-line); border-radius: 21px; margin: 0 0 8px;
+    padding: 10px 14px; background: var(--nova-card) !important; box-shadow: none;
+  }
+  .baby-profile-card:not(.has-wallpaper) {
+    grid-template-columns: minmax(0,1fr) auto auto !important; align-items: center; gap: 4px; min-height: 0;
+    padding: 0 0 6px !important;
+  }
+  .baby-profile-card:not(.has-wallpaper) .wallpaper-actions { grid-column: 3; grid-row: 1; }
+  .baby-profile-card:not(.has-wallpaper) :is(#editBabyButton,[data-wallpaper-change]) {
+    padding: 0 6px; font-size: 12px; color: var(--nova-muted) !important; min-height: 44px;
+  }
+  .baby-profile-card:not(.has-wallpaper) #activeBabyName { font-size: 17px; overflow-wrap: anywhere; }
+  .baby-profile-card:not(.has-wallpaper) #babyBirthLabel { display: none; }
+  .baby-profile-card:not(.has-wallpaper) #babyAgeLabel { display: block !important; font-size: 12px; color: var(--nova-muted); }
+  .care-pattern-section { position: relative; padding-top: 4px; }
+  .care-pattern-section > .growth-swipe-hint { display: none !important; }
+  &[data-care-options=true] .care-pattern-section > .growth-swipe-hint { display: block !important; }
+  .care-pattern-heading { display: flex !important; align-items: center; justify-content: space-between; margin: 0; }
+  #carePatternTitle { font-size: 16px; margin: 0; }
+  .care-pattern-heading :is(.eyebrow,small,.storybook-heading-icon,.care-rhythm-legend),
+  .care-pattern-heading .simple-options span, #careDayModeControl > span { display: none !important; }
+  .care-pattern-heading .simple-options { min-width: 40px; }
+  .care-pattern-heading .simple-options::before { width: 19px; height: 19px; }
+  &[data-care-options=false] :is(#carePatternTabs,#carePatternCategories) { display: none !important; }
+  #careDayModeControl:not([hidden]) {
+    position: absolute; z-index: 2; right: 54px; top: 4px; margin: 0; display: flex;
+    padding: 0; width: auto; border: 0; background: transparent !important;
+  }
+  #careDayModeControl [role=group] { display: flex; padding: 0; gap: 0; border: 0; background: transparent !important; }
+  #careDayModeControl [data-care-day-mode] {
+    padding: 0 7px; min-width: 44px; min-height: 44px; font-size: 12px; color: var(--nova-muted) !important;
+    background: transparent !important; box-shadow: none; border: 0;
+  }
+  #careDayModeControl [aria-pressed=true] { font-weight: 700; color: var(--nova-accent) !important; }
+  @media (max-width: 350px) {
+    #careDayModeControl:not([hidden]) { position: static; justify-content: flex-end; }
+  }
+  #carePatternDateNav { padding: 0; border: 0; margin: 0; background: transparent !important; }
+  #carePatternDateNav [data-pattern-day] { min-height: 40px; height: 40px; padding: 0; background: transparent !important; }
+  #carePatternDateLabel { font-size: 13px; }
+  #carePatternContent .care-band-heading { display: none; }
+  #carePatternContent .care-clock-wrap { max-width: 278px; margin: 0 auto; }
+  #carePatternContent .care-band-night-color { stop-color: var(--nova-lilac); }
+  #carePatternContent .care-band-transition-color { stop-color: var(--nova-peach); }
+  #carePatternContent .care-band-day-color { stop-color: var(--simple-diaper-soft); }
+  #carePatternContent .care-band-track { stroke-opacity: .95; }
+  #carePatternContent .care-band-feeding { padding-top: 10px; margin-top: 8px; }
+  #carePatternContent .care-band-feeding strong { font-size: 19px; }
+  #carePatternContent .care-band-other { margin-top: 12px; gap: 8px; }
+  #carePatternContent .care-band-card { padding: 0; box-shadow: none; }
+  #carePatternContent .care-band-guide { font-size: 11px; line-height: 1.35; margin: 6px 0; }
+  .compact-today-grid strong { font-size: clamp(16px, 4.6vw, 20px); }
+  #compactTodayTitle { font-size: 15px; }
+  .compact-today header { margin-bottom: 6px; }
+}
+
+html[data-simple-family] #quickLogDialog:not(.feeding-quick-active) .simple-log-time { display: none; }
+html[data-simple-family] #quickLogDialog.feeding-quick-active {
+  .feeding-amount-stepper { border: none !important; box-shadow: none !important; }
+  .bottle-feeding .feeding-inputs { align-self: center; }
+  .simple-log-time { margin-left: auto; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--nova-muted); }
+  #quickLogTitle { font-size: 20px; }
+  .close-button { width: 44px; min-height: 44px; height: 44px; background: transparent !important; border: 0; box-shadow: none; }
+  .close-button:focus:not(:focus-visible) { outline: none; }
+  #feedingQuickTabs .feeding-quick-tabs { gap: 5px; }
+  #feedingQuickTabs button[data-feeding-source] {
+    color: var(--nova-muted) !important; background: var(--nova-soft) !important;
+    border: 1.5px solid transparent !important; border-radius: 14px; min-height: 66px; font-size: 12px;
+  }
+  #feedingQuickTabs button[data-feeding-source][aria-pressed=true] {
+    color: var(--nova-accent) !important; background: var(--nova-lilac) !important; border-color: var(--nova-accent) !important;
+  }
+  #quickPresetGrid .feeding-amount-stepper button {
+    border: none !important; border-radius: 14px; height: 50px; min-height: 50px; font-size: 16px;
+    color: var(--nova-accent) !important; background: var(--nova-lilac) !important;
+  }
+  #quickPresetGrid .feeding-amount-value strong { font-size: 46px; }
+  #quickPresetGrid button.feeding-save-button {
+    background: var(--nova-accent) !important; color: var(--nova-on-accent) !important;
+    min-height: 56px; padding: 10px 12px; border-radius: 16px;
+  }
+  #quickPresetGrid button.feeding-save-button strong { font-size: 17px; }
+  #quickDetailButton { color: var(--nova-muted); font-size: 14px; }
+}

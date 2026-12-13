@@ -134,9 +134,9 @@ test('care circle and growth chart stay visible before the record list',()=>{
   const history=f.document.querySelector('.growth-section');
   const summary=f.document.querySelector('.compact-today'), chart=f.document.querySelector('#growthInsightRow');
   expect(pattern.parentElement).toBe(f.journal);
-  expect(f.journal.children.indexOf(pattern)).toBe(f.journal.children.indexOf(summary)+1);
+  expect(f.journal.children.indexOf(summary)).toBe(f.journal.children.indexOf(pattern)+1);
   expect(chart.parentElement).toBe(f.journal);
-  expect(f.journal.children.indexOf(chart)).toBe(f.journal.children.indexOf(pattern)+1);
+  expect(f.journal.children.indexOf(chart)).toBe(f.journal.children.indexOf(summary)+1);
   expect(f.journal.children.indexOf(history)).toBe(f.journal.children.indexOf(chart)+1);
   f.events.familybabychange(); f.events.familycontextchange(); f.run();
   expect(f.document.querySelector('.care-pattern-section')).toBe(pattern);
