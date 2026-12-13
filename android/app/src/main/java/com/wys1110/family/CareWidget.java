@@ -89,7 +89,7 @@ public class CareWidget extends AppWidgetProvider {
     }
 
     private static int amount(int value) {
-        return Math.max(1, Math.min(3000, value));
+        return Math.max(10, Math.min(300, Math.round(value / 10f) * 10));
     }
 
     private static void handle(Context context, Uri data) {
@@ -111,26 +111,38 @@ public class CareWidget extends AppWidgetProvider {
                 case "feed": case "diaper":
                     if (!mode.isEmpty()) return;
                     edit.putString("mode", action).putString("editId", UUID.randomUUID().toString())
-                        .putInt("draftMl", amount(prefs.getInt("feedingMl", 120))).apply();
+                        .putInt("draftMl", 100).putString("draftKind", "wet").remove("notice").apply();
                     refresh(context);
                     return;
                 case "cancel":
                     if (mode.isEmpty()) return;
-                    edit.putString("mode", "").putString("editId", UUID.randomUUID().toString()).remove("draftMl").apply();
+                    edit.putString("mode", "").putString("editId", UUID.randomUUID().toString()).remove("draftMl").remove("draftKind").apply();
                     refresh(context);
                     return;
-                case "less": case "more":
+                case "less": case "more": case "ml80": case "ml100": case "ml120":
                     if (!mode.equals("feed")) return;
-                    int step = action.equals("more") ? 10 : -10;
-                    edit.putInt("draftMl", amount(prefs.getInt("draftMl", 120) + step)).apply();
+                    int next = switch (action) {
+                        case "ml80" -> 80;
+                        case "ml100" -> 100;
+                        case "ml120" -> 120;
+                        default -> prefs.getInt("draftMl", 100) + (action.equals("more") ? 10 : -10);
+                    };
+                    edit.putInt("draftMl", amount(next)).apply();
                     refresh(context);
                     return;
                 case "formula":
                     if (!mode.equals("feed")) return;
-                    ml = amount(prefs.getInt("draftMl", 120));
+                    ml = amount(prefs.getInt("draftMl", 100));
                     break;
                 case "wet": case "stool": case "both":
                     if (!mode.equals("diaper")) return;
+                    edit.putString("draftKind", action).apply();
+                    refresh(context);
+                    return;
+                case "recordDiaper":
+                    if (!mode.equals("diaper")) return;
+                    action = prefs.getString("draftKind", "wet");
+                    if (!action.equals("wet") && !action.equals("stool") && !action.equals("both")) return;
                     break;
                 case "start": case "stop":
                     if (!mode.isEmpty() || prefs.getString("ticket", "").isEmpty()
@@ -159,6 +171,11 @@ public class CareWidget extends AppWidgetProvider {
 
     private static void visible(RemoteViews view, int id, boolean show) {
         view.setViewVisibility(id, show ? View.VISIBLE : View.GONE);
+    }
+
+    private static void highlight(RemoteViews view, int id, boolean selected) {
+        view.setInt(id, "setBackgroundResource", selected ? R.drawable.care_selected : R.drawable.care_option);
+        view.setTextColor(id, selected ? 0xffffffff : 0xff39334c);
     }
 
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
@@ -194,16 +211,39 @@ public class CareWidget extends AppWidgetProvider {
         }
         if (editing) {
             visible(view, R.id.amount_row, feed);
-            visible(view, R.id.formula, feed);
+            visible(view, R.id.amount, feed);
             visible(view, R.id.diaper_row, !feed);
-            visible(view, R.id.both, !feed);
-            view.setTextViewText(R.id.amount, context.getString(R.string.care_amount, prefs.getInt("draftMl", 120)));
-            view.setOnClickPendingIntent(R.id.less, command(context, prefs, "less"));
-            view.setOnClickPendingIntent(R.id.more, command(context, prefs, "more"));
-            view.setOnClickPendingIntent(R.id.formula, command(context, prefs, "formula"));
-            view.setOnClickPendingIntent(R.id.wet, command(context, prefs, "wet"));
-            view.setOnClickPendingIntent(R.id.stool, command(context, prefs, "stool"));
-            view.setOnClickPendingIntent(R.id.both, command(context, prefs, "both"));
+            view.setImageViewResource(R.id.editor_icon, feed ? R.drawable.care_icon_feed : R.drawable.care_icon_diaper);
+            view.setInt(R.id.editor_icon, "setBackgroundResource", feed ? R.drawable.care_feed : R.drawable.care_diaper);
+            String title = context.getString(feed ? R.string.care_formula : R.string.care_diaper);
+            String error = prefs.getString("notice", "");
+            view.setTextViewText(R.id.editor_title, error.isEmpty() ? title : error);
+            String selection;
+            if (feed) {
+                int ml = amount(prefs.getInt("draftMl", 100));
+                selection = context.getString(R.string.care_amount, ml);
+                view.setTextViewText(R.id.amount, selection);
+                highlight(view, R.id.ml80, ml == 80);
+                highlight(view, R.id.ml100, ml == 100);
+                highlight(view, R.id.ml120, ml == 120);
+                view.setOnClickPendingIntent(R.id.less, command(context, prefs, "less"));
+                view.setOnClickPendingIntent(R.id.ml80, command(context, prefs, "ml80"));
+                view.setOnClickPendingIntent(R.id.ml100, command(context, prefs, "ml100"));
+                view.setOnClickPendingIntent(R.id.ml120, command(context, prefs, "ml120"));
+                view.setOnClickPendingIntent(R.id.more, command(context, prefs, "more"));
+            } else {
+                String kind = prefs.getString("draftKind", "wet");
+                selection = context.getString(kind.equals("wet") ? R.string.care_wet :
+                    kind.equals("stool") ? R.string.care_stool : R.string.care_both);
+                highlight(view, R.id.wet, kind.equals("wet"));
+                highlight(view, R.id.stool, kind.equals("stool"));
+                highlight(view, R.id.both, kind.equals("both"));
+                view.setOnClickPendingIntent(R.id.wet, command(context, prefs, "wet"));
+                view.setOnClickPendingIntent(R.id.stool, command(context, prefs, "stool"));
+                view.setOnClickPendingIntent(R.id.both, command(context, prefs, "both"));
+            }
+            view.setTextViewText(R.id.formula, context.getString(R.string.care_record, selection));
+            view.setOnClickPendingIntent(R.id.formula, command(context, prefs, feed ? "formula" : "recordDiaper"));
             view.setOnClickPendingIntent(R.id.cancel, command(context, prefs, "cancel"));
             return view;
         }

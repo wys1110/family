@@ -26,10 +26,18 @@
     <string name="care_retry">다시 저장</string>
     <string name="care_less">−10</string>
     <string name="care_more">+10</string>
-    <string name="care_amount">분유 %1$d mL</string>
+    <string name="care_amount">%1$d mL</string>
     <string name="care_save">저장</string>
     <string name="care_cancel">취소</string>
     <string name="care_wet">소변</string>
     <string name="care_stool">대변</string>
     <string name="care_both">둘 다</string>
+    <string name="care_formula">분유</string>
+    <string name="care_record">✓　%1$s 기록하기</string>
+    <string name="care_ml80" translatable="false">80</string>
+    <string name="care_ml100" translatable="false">100</string>
+    <string name="care_ml120" translatable="false">120</string>
+    <string name="care_wet_option">💧\n소변</string>
+    <string name="care_stool_option">💩\n대변</string>
+    <string name="care_both_option">💧 💩\n둘 다</string>
 </resources>

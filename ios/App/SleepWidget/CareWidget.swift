@@ -221,29 +221,33 @@ private struct PatternView: View {
         GeometryReader { box in
             VStack(spacing: 1) {
                 HStack(spacing: 6) {
-                    Group {
-                        if #available(iOS 17.0, *) {
-                            Button(intent: PatternCareIntent(.info, snapshot: snapshot)) { dial }
-                        } else {
-                            Link(destination: destination("clock")) { dial }
-                        }
-                    }.frame(width: box.size.width * 0.46)
-                    if #available(iOS 17.0, *), let panel = snapshot.panel {
-                        editor(panel)
+                    if #available(iOS 17.0, *), let panel = snapshot.panel, panel != .lullaby {
+                        recordEditor(feeding: panel == .feed)
                     } else {
-                        VStack(spacing: 2) {
-                            shortcut(canToggle || snapshot.pendingSleep || entry.sample ? "sleep" : "clock",
-                                     snapshot.pendingSleep ? "다시 시도" : snapshot.sleeping ? "수면 중" : canToggle || entry.sample ? "수면 시작" : "수면",
-                                     0x475caa, 0xe9edff)
-                            shortcut("diaper", "기저귀", 0x85560c, 0xfff0cd)
-                        }
-                        VStack(spacing: 2) {
-                            shortcut("quick-feed", "수유", 0xb34523, 0xffe9df)
-                            shortcut("lullaby", "자장가", 0x147668, 0xdbf4ed)
+                        Group {
+                            if #available(iOS 17.0, *) {
+                                Button(intent: PatternCareIntent(.info, snapshot: snapshot)) { dial }
+                            } else {
+                                Link(destination: destination("clock")) { dial }
+                            }
+                        }.frame(width: box.size.width * 0.46)
+                        if #available(iOS 17.0, *), snapshot.panel == .lullaby {
+                            lullabyEditor
+                        } else {
+                            VStack(spacing: 2) {
+                                shortcut(canToggle || snapshot.pendingSleep || entry.sample ? "sleep" : "clock",
+                                         snapshot.pendingSleep ? "다시 시도" : snapshot.sleeping ? "수면 중" : canToggle || entry.sample ? "수면 시작" : "수면",
+                                         0x475caa, 0xe9edff)
+                                shortcut("diaper", "기저귀", 0x85560c, 0xfff0cd)
+                            }
+                            VStack(spacing: 2) {
+                                shortcut("quick-feed", "수유", 0xb34523, 0xffe9df)
+                                shortcut("lullaby", "자장가", 0x147668, 0xdbf4ed)
+                            }
                         }
                     }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                if let status = snapshot.status {
+                if let status = snapshot.status, snapshot.panel == nil || snapshot.panel == .lullaby {
                     Text(status).font(.caption2).foregroundStyle(color(0x475caa))
                         .lineLimit(1).minimumScaleFactor(0.75).privacySensitive()
                 }
@@ -277,46 +281,77 @@ private struct PatternView: View {
     }
 
     @available(iOS 17.0, *)
-    private func editor(_ panel: CarePanel) -> some View {
+    private var lullabyEditor: some View {
         VStack(spacing: 4) {
             HStack(spacing: 4) {
-                Text(panel == .feed ? "분유" : panel == .diaper ? "기저귀" : "자장가").font(.subheadline.bold()).foregroundStyle(color(0x332f41))
+                Text("자장가").font(.subheadline.bold()).foregroundStyle(color(0x332f41))
                 Spacer(minLength: 0)
-                choice(.cancel, panel == .lullaby ? "닫기" : "취소", 0xe9edff).frame(width: 52)
+                choice(.cancel, "닫기", tile: 0xe9edff).frame(width: 52)
             }
-            if panel == .feed {
-                HStack(spacing: 2) {
-                    choice(.less, "−10", 0xffe9df).frame(width: 42)
-                    Text("\(snapshot.draftMl)mL").font(.subheadline.bold()).monospacedDigit()
-                        .foregroundStyle(color(0x332f41)).frame(maxWidth: .infinity).privacySensitive()
-                    choice(.more, "+10", 0xffe9df).frame(width: 42)
-                }
-                choice(.save, "수유 저장", 0xffe9df)
-            } else if panel == .lullaby {
-                HStack(spacing: 4) {
-                    audioChoice(.rain, "빗소리")
-                    audioChoice(.waves, "파도 소리")
-                }
-                audioChoice(.stop, "정지")
-            } else {
-                HStack(spacing: 4) {
-                    choice(.urine, "소변", 0xfff0cd)
-                    choice(.stool, "대변", 0xfff0cd)
-                }
-                choice(.both, "둘 다", 0xfff0cd)
+            HStack(spacing: 4) {
+                audioChoice(.rain, "빗소리")
+                audioChoice(.waves, "파도 소리")
             }
+            audioChoice(.stop, "정지")
         }.lineLimit(1).minimumScaleFactor(0.7)
     }
 
     @available(iOS 17.0, *)
-    private func choice(_ action: PatternAction, _ title: String, _ tile: Int) -> some View {
+    private func recordEditor(feeding: Bool) -> some View {
+        let ml = snapshot.draftMl
+        let selected = snapshot.diaper
+        let summary = feeding ? "\(ml) mL" : selected.rawValue
+        return VStack(spacing: 6) {
+            HStack(spacing: 7) {
+                CareGlyph(action: feeding ? "quick-feed" : "diaper")
+                    .stroke(color(feeding ? 0xb34523 : 0x85560c),
+                            style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+                    .frame(width: 20, height: 20).padding(5)
+                    .background(color(feeding ? 0xffe9df : 0xfff0cd), in: RoundedRectangle(cornerRadius: 10))
+                Text(feeding ? "분유" : "기저귀").font(.system(size: 17, weight: .bold))
+                Spacer(minLength: 0)
+                if feeding {
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text("\(ml)").font(.system(size: 24, weight: .bold)).monospacedDigit()
+                        Text("mL").font(.subheadline.bold()).foregroundStyle(color(0x69647b))
+                    }.privacySensitive()
+                }
+            }.foregroundStyle(color(0x29253b))
+            HStack(spacing: 5) {
+                if feeding {
+                    choice(.less, "−10").disabled(ml == 10)
+                    choice(.preset80, "80", selected: ml == 80)
+                    choice(.preset100, "100", selected: ml == 100)
+                    choice(.preset120, "120", selected: ml == 120)
+                    choice(.more, "+10").disabled(ml == 300)
+                } else {
+                    choice(.urine, "소변", selected: selected == .urine, emoji: "💧")
+                    choice(.stool, "대변", selected: selected == .stool, emoji: "💩")
+                    choice(.both, "둘 다", selected: selected == .both, emoji: "💧 💩")
+                }
+            }
+            HStack(spacing: 6) {
+                choice(.cancel, "취소", tile: 0xf2eff7).frame(width: 74)
+                choice(.save, "✓  \(summary) 기록하기", tile: 0x443567)
+            }.frame(height: 40)
+        }.lineLimit(1).minimumScaleFactor(0.75).padding(.vertical, 2)
+    }
+
+    @available(iOS 17.0, *)
+    private func choice(_ action: PatternAction, _ title: String, selected: Bool = false,
+                        emoji: String? = nil, tile: Int = 0xf5f3fa) -> some View {
         Button(intent: PatternCareIntent(action, snapshot: snapshot)) {
-            Text(title).font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(color(0x332f41))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(color(tile), in: RoundedRectangle(cornerRadius: 12))
-                .contentShape(Rectangle())
+            VStack(spacing: 1) {
+                if let emoji { Text(emoji).font(.system(size: 16)) }
+                Text(title).font(.system(size: emoji == nil ? 15 : 13, weight: .bold))
+            }
+            .foregroundStyle(selected || action == .save ? Color.white : color(0x39354e))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(color(selected ? 0x7455c1 : tile), in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
         }
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func color(_ rgb: Int) -> Color {

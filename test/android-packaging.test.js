@@ -43,7 +43,7 @@ test('the Android home screen provides an isolated clock and the four family sho
   expect(provider).toContain('CareActions.save(');
   expect(provider).not.toMatch(/PendingIntent.getActivity|startActivity|MainActivity/);
   expect(provider).toContain('setChronometer(R.id.elapsed');
-  for (const kind of ['sleep','feed','diaper','lullaby','formula','wet','stool','both','retry','rain','waves','music_stop','music_close']) {
+  for (const kind of ['sleep','feed','diaper','lullaby','ml80','ml100','ml120','formula','wet','stool','both','cancel','retry','rain','waves','music_stop','music_close']) {
     expect(controls).toContain('@+id/'+kind+'"');
     expect(provider).toContain('setOnClickPendingIntent(R.id.'+kind+',');
   }
