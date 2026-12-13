@@ -1,17 +1,36 @@
 import Capacitor
 import Foundation
 import WidgetKit
+import WebKit
 
 @objc(CareWidgetPlugin)
 public class CareWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "CareWidgetPlugin"
     public let jsName = "CareWidget"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "stopWidgetLullaby", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "publish", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "restrictUser", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clear", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sync", returnType: CAPPluginReturnPromise)
     ]
+
+    public override func load() {
+        super.load()
+        NotificationCenter.default.addObserver(self, selector: #selector(stopWebLullaby),
+                                               name: Notification.Name("FamilyWidgetStopWebLullaby"), object: nil)
+    }
+
+    @objc private func stopWebLullaby() {
+        bridge?.webView?.evaluateJavaScript("window.FAMILY_LULLABY?.stop()", completionHandler: nil)
+    }
+
+    @objc func stopWidgetLullaby(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            WidgetLullaby.stop()
+            call.resolve()
+        }
+    }
 
     private func refresh() {
         WidgetCenter.shared.reloadTimelines(ofKind: "FamilyPatternWidget")
@@ -33,14 +52,18 @@ public class CareWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
         do {
             let encoded = call.getString("clock") ?? ""
             guard encoded.utf8.count <= 750000 else { throw CareWidgetError.unavailable }
+            let previous = CareWidgetStore.snapshot().scope
             try CareWidgetStore.publish(userId: user, householdId: household, babyId: baby,
                                         babyName: call.getString("babyName") ?? "아기",
                                         feedingMl: call.getInt("feedingMl") ?? 120,
                                         lastFeedAt: date(call, "lastFeedAt"), lastStoolAt: date(call, "lastStoolAt"),
                                         apiURL: apiURL, apiKey: key, accessToken: token,
                                         clock: Data(base64Encoded: encoded), sleepTicket: call.getString("sleepTicket"),
-                                        sleeping: call.getBool("sleeping") ?? false)
+                                        sleeping: call.getBool("sleeping") ?? false,
+                                        sleepSessionId: call.getString("sleepSessionId"),
+                                        sleepStartedAt: date(call, "sleepStartedAt"))
             let scope = CareWidgetStore.snapshot().scope
+            if previous != scope { Task { @MainActor in WidgetLullaby.stop() } }
             refresh()
             call.resolve(["scope": scope])
         } catch { call.reject("위젯 정보를 갱신하지 못했어요.") }
@@ -50,7 +73,10 @@ public class CareWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
         do {
             let previous = CareWidgetStore.snapshot().scope
             try CareWidgetStore.restrictUser(call.getString("userId"))
-            if previous != CareWidgetStore.snapshot().scope { refresh() }
+            if previous != CareWidgetStore.snapshot().scope {
+                Task { @MainActor in WidgetLullaby.stop() }
+                refresh()
+            }
             call.resolve()
         } catch { call.reject("위젯 계정을 확인하지 못했어요.") }
     }
@@ -58,6 +84,7 @@ public class CareWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func clear(_ call: CAPPluginCall) {
         do {
             try CareWidgetStore.clear()
+            Task { @MainActor in WidgetLullaby.stop() }
             refresh()
             call.resolve()
         } catch { call.reject("위젯 연결을 해제하지 못했어요.") }

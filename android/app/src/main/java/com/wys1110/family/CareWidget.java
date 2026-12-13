@@ -10,54 +10,247 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.util.Base64;
 import android.view.View;
 import android.widget.RemoteViews;
 
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+
 public class CareWidget extends AppWidgetProvider {
+    private static final String ACTION = "com.wys1110.family.CARE_ACTION";
+    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+    private static final AtomicBoolean SAVING = new AtomicBoolean();
+
     static void refresh(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, CareWidget.class));
         if (ids.length > 0) new CareWidget().onUpdate(context, manager, ids);
     }
 
-    private static PendingIntent open(Context context, String scope, String action, String ticket) {
-        Intent intent = new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        if (!scope.isEmpty()) {
-            Uri.Builder url = new Uri.Builder().scheme("com.wys1110.family").authority("care-widget")
-                .appendPath(action).appendQueryParameter("scope", scope);
-            if (!ticket.isEmpty()) url.appendQueryParameter("ticket", ticket);
-            intent.setAction(Intent.ACTION_VIEW).setData(url.build());
-        }
-        return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    // Intent identity includes both the published snapshot and this editing session.
+    private static PendingIntent command(Context context, SharedPreferences prefs, String action) {
+        Uri data = new Uri.Builder().scheme("care").authority("widget").appendPath(action)
+            .appendQueryParameter("scope", prefs.getString("scope", ""))
+            .appendQueryParameter("revision", prefs.getString("revision", ""))
+            .appendQueryParameter("edit", prefs.getString("editId", "")).build();
+        Intent intent = new Intent(context, CareWidget.class).setAction(ACTION).setData(data);
+        return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE);
     }
 
-    @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
-        SharedPreferences prefs = CareWidgetPlugin.store(context);
-        String scope = prefs.getString("scope", "");
-        String ticket = prefs.getString("ticket", "");
-        RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.care_widget);
-        Bitmap bitmap = null;
+    @Override public void onReceive(Context context, Intent intent) {
+        if (!ACTION.equals(intent.getAction())) {
+            super.onReceive(context, intent);
+            return;
+        }
+        Uri data = intent.getData();
+        if (data == null || data.getLastPathSegment() == null) return;
+        // Audio controls must remain responsive while an offline record is retried.
+        String action = data.getLastPathSegment();
+        switch (action) {
+            case "music-stop":
+                LullabyService.control(context, "stop");
+                return;
+            case "music": case "music-close": case "rain": case "waves":
+                audio(context, data, action);
+                return;
+            default:
+                if (SAVING.get()) return;
+        }
+        PendingResult result = goAsync();
+        Context app = context.getApplicationContext();
+        WORKER.execute(() -> {
+            try { handle(app, data); }
+            finally { result.finish(); }
+        });
+    }
+
+    private static void audio(Context context, Uri data, String action) {
+        synchronized (CareActions.class) {
+            SharedPreferences prefs = CareWidgetPlugin.store(context);
+            String scope = prefs.getString("scope", "");
+            if (scope.isEmpty() || !scope.equals(data.getQueryParameter("scope"))) return;
+            boolean opened = prefs.getBoolean("musicOpen", false);
+            if (action.equals("music-close")) {
+                prefs.edit().remove("musicOpen").apply();
+            } else if (action.equals("music")) {
+                if (!prefs.getString("mode", "").isEmpty() && !prefs.getBoolean("pending", false)
+                        && !CareActions.isSaving(scope)) return;
+                prefs.edit().putBoolean("musicOpen", true).apply();
+            } else if (opened) {
+                LullabyService.control(context, action);
+                return;
+            }
+            refresh(context);
+        }
+    }
+
+    private static int amount(int value) {
+        return Math.max(1, Math.min(3000, value));
+    }
+
+    private static void handle(Context context, Uri data) {
+        String action = data.getLastPathSegment();
+        String scope = data.getQueryParameter("scope");
+        String revision = data.getQueryParameter("revision");
+        int ml = 0;
+        synchronized (CareActions.class) {
+            SharedPreferences prefs = CareWidgetPlugin.store(context);
+            if (scope == null || scope.isEmpty() || !scope.equals(prefs.getString("scope", ""))
+                || revision == null || revision.isEmpty() || !revision.equals(prefs.getString("revision", ""))
+                || !prefs.getString("editId", "").equals(data.getQueryParameter("edit"))
+                || prefs.getBoolean("musicOpen", false) || CareActions.isSaving(scope)
+                || prefs.getBoolean("pending", false) != action.equals("retry")) return;
+
+            String mode = prefs.getString("mode", "");
+            SharedPreferences.Editor edit = prefs.edit();
+            switch (action) {
+                case "feed": case "diaper":
+                    if (!mode.isEmpty()) return;
+                    edit.putString("mode", action).putString("editId", UUID.randomUUID().toString())
+                        .putInt("draftMl", amount(prefs.getInt("feedingMl", 120))).apply();
+                    refresh(context);
+                    return;
+                case "cancel":
+                    if (mode.isEmpty()) return;
+                    edit.putString("mode", "").putString("editId", UUID.randomUUID().toString()).remove("draftMl").apply();
+                    refresh(context);
+                    return;
+                case "less": case "more":
+                    if (!mode.equals("feed")) return;
+                    int step = action.equals("more") ? 10 : -10;
+                    edit.putInt("draftMl", amount(prefs.getInt("draftMl", 120) + step)).apply();
+                    refresh(context);
+                    return;
+                case "formula":
+                    if (!mode.equals("feed")) return;
+                    ml = amount(prefs.getInt("draftMl", 120));
+                    break;
+                case "wet": case "stool": case "both":
+                    if (!mode.equals("diaper")) return;
+                    break;
+                case "start": case "stop":
+                    if (!mode.isEmpty() || prefs.getString("ticket", "").isEmpty()
+                        || prefs.getBoolean("sleeping", false) != action.equals("stop")) return;
+                    break;
+                case "retry": break;
+                default: return;
+            }
+            SAVING.set(true);
+        }
+        try { CareActions.save(context, scope, revision, action, ml); }
+        finally { SAVING.set(false); }
+    }
+
+    private static Bitmap dial(SharedPreferences prefs) {
         try {
             byte[] data = Base64.decode(prefs.getString("clock", ""), Base64.NO_WRAP);
             BitmapFactory.Options options = new BitmapFactory.Options();
             options.inJustDecodeBounds = true;
             BitmapFactory.decodeByteArray(data, 0, data.length, options);
             if (options.outWidth == 360 && options.outHeight == 360)
-                bitmap = BitmapFactory.decodeByteArray(data, 0, data.length);
+                return BitmapFactory.decodeByteArray(data, 0, data.length);
         } catch (IllegalArgumentException ignored) { }
-        boolean linked = bitmap != null && !scope.isEmpty();
-        view.setViewVisibility(R.id.clock, linked ? View.VISIBLE : View.GONE);
-        view.setViewVisibility(R.id.connect, linked ? View.GONE : View.VISIBLE);
+        return null;
+    }
+
+    private static void visible(RemoteViews view, int id, boolean show) {
+        view.setViewVisibility(id, show ? View.VISIBLE : View.GONE);
+    }
+
+    @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
+        synchronized (CareActions.class) {
+            manager.updateAppWidget(ids, render(context, CareWidgetPlugin.store(context)));
+        }
+    }
+
+    private static RemoteViews render(Context context, SharedPreferences prefs) {
+        RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.care_widget);
+        String scope = prefs.getString("scope", "");
+        boolean linked = !scope.isEmpty() && !prefs.getString("revision", "").isEmpty();
+        boolean saving = linked && CareActions.isSaving(scope);
+        boolean pending = linked && prefs.getBoolean("pending", false);
+        boolean music = linked && prefs.getBoolean("musicOpen", false);
+        String mode = linked && !saving && !pending && !music ? prefs.getString("mode", "") : "";
+        boolean feed = mode.equals("feed");
+        boolean editing = feed || mode.equals("diaper");
+        visible(view, R.id.connect, !linked);
+        visible(view, R.id.dashboard, linked && !editing && !music);
+        visible(view, R.id.music_panel, music);
+        visible(view, R.id.editor, editing);
+        long started = prefs.getLong("sleepStartedAt", 0);
+        boolean sleeping = prefs.getBoolean("sleeping", false);
+        boolean timing = linked && !editing && !music && sleeping && started > 0;
+        long elapsed = timing ? Math.max(0, System.currentTimeMillis() - started) : 0;
+        view.setChronometer(R.id.elapsed, SystemClock.elapsedRealtime() - elapsed, null, timing);
+        visible(view, R.id.elapsed, timing);
+        visible(view, R.id.sleep_icon, !timing);
+        if (!linked) {
+            view.setImageViewBitmap(R.id.clock, null);
+            return view;
+        }
+        if (editing) {
+            visible(view, R.id.amount_row, feed);
+            visible(view, R.id.formula, feed);
+            visible(view, R.id.diaper_row, !feed);
+            visible(view, R.id.both, !feed);
+            view.setTextViewText(R.id.amount, context.getString(R.string.care_amount, prefs.getInt("draftMl", 120)));
+            view.setOnClickPendingIntent(R.id.less, command(context, prefs, "less"));
+            view.setOnClickPendingIntent(R.id.more, command(context, prefs, "more"));
+            view.setOnClickPendingIntent(R.id.formula, command(context, prefs, "formula"));
+            view.setOnClickPendingIntent(R.id.wet, command(context, prefs, "wet"));
+            view.setOnClickPendingIntent(R.id.stool, command(context, prefs, "stool"));
+            view.setOnClickPendingIntent(R.id.both, command(context, prefs, "both"));
+            view.setOnClickPendingIntent(R.id.cancel, command(context, prefs, "cancel"));
+            return view;
+        }
+
+        String playing = LullabyService.current(context);
+        boolean rain = "rain".equals(playing);
+        boolean waves = "waves".equals(playing);
+        String rainTitle = context.getString(R.string.care_rain);
+        String wavesTitle = context.getString(R.string.care_waves);
+        if (music) {
+            view.setTextViewText(R.id.rain, rain ? context.getString(R.string.care_playing, rainTitle) : rainTitle);
+            view.setTextViewText(R.id.waves, waves ? context.getString(R.string.care_playing, wavesTitle) : wavesTitle);
+            view.setOnClickPendingIntent(R.id.rain, command(context, prefs, "rain"));
+            view.setOnClickPendingIntent(R.id.waves, command(context, prefs, "waves"));
+            view.setOnClickPendingIntent(R.id.music_stop, command(context, prefs, "music-stop"));
+            view.setOnClickPendingIntent(R.id.music_close, command(context, prefs, "music-close"));
+            return view;
+        }
+
+        Bitmap bitmap = dial(prefs);
+        visible(view, R.id.clock, bitmap != null);
+        visible(view, R.id.no_clock, bitmap == null);
         view.setImageViewBitmap(R.id.clock, bitmap);
-        view.setOnClickPendingIntent(R.id.connect, open(context, "", "", ""));
-        view.setOnClickPendingIntent(R.id.clock, open(context, scope, "clock", ""));
-        view.setTextViewText(R.id.sleep_label, context.getString(ticket.isEmpty() ? R.string.care_sleep
-            : prefs.getBoolean("sleeping", false) ? R.string.sleep_stop : R.string.sleep_start));
-        view.setOnClickPendingIntent(R.id.sleep, open(context, scope, ticket.isEmpty() ? "clock" : "sleep", ticket));
-        view.setOnClickPendingIntent(R.id.feed, open(context, scope, "quick-feed", ""));
-        view.setOnClickPendingIntent(R.id.diaper, open(context, scope, "diaper", ""));
-        view.setOnClickPendingIntent(R.id.lullaby, open(context, scope, "lullaby", ""));
-        manager.updateAppWidget(ids, view);
+        view.setOnClickPendingIntent(R.id.clock, null);
+        view.setOnClickPendingIntent(R.id.lullaby, command(context, prefs, "music"));
+        view.setTextViewText(R.id.lullaby_label, rain ? rainTitle : waves ? wavesTitle : context.getString(R.string.care_lullaby));
+
+        boolean canSleep = !prefs.getString("ticket", "").isEmpty();
+        String notice = prefs.getString("notice", "");
+        if (saving) notice = context.getString(R.string.care_saving);
+        else if (pending && notice.isEmpty()) notice = context.getString(R.string.care_pending);
+        else if (!pending && !canSleep && notice.isEmpty()) notice = context.getString(R.string.care_sleep_link);
+        visible(view, R.id.notice, !notice.isEmpty());
+        view.setTextViewText(R.id.notice, notice);
+        boolean busy = pending || saving;
+        visible(view, R.id.retry, busy);
+        visible(view, R.id.feed, !busy);
+        view.setTextViewText(R.id.retry, context.getString(saving ? R.string.care_saving : R.string.care_retry));
+        view.setOnClickPendingIntent(R.id.retry, pending && !saving ? command(context, prefs, "retry") : null);
+        view.setTextViewText(R.id.sleep_label, context.getString(sleeping ? R.string.sleep_stop
+            : canSleep ? R.string.sleep_start : R.string.care_sleep));
+        view.setContentDescription(R.id.sleep, context.getString(!canSleep ? R.string.care_sleep_link
+            : sleeping ? R.string.care_sleep_end : R.string.sleep_start));
+        view.setOnClickPendingIntent(R.id.sleep, busy || !canSleep ? null
+            : command(context, prefs, sleeping ? "stop" : "start"));
+        view.setOnClickPendingIntent(R.id.feed, command(context, prefs, "feed"));
+        view.setOnClickPendingIntent(R.id.diaper, busy ? null : command(context, prefs, "diaper"));
+        return view;
     }
 }

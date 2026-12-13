@@ -29,12 +29,16 @@ private struct CareProvider: TimelineProvider {
                 try? await CareWidgetStore.retryPending()
                 snapshot = CareWidgetStore.snapshot()
             }
+            if #available(iOS 17.0, *), snapshot.sleepTicket != nil {
+                try? await CareWidgetStore.refreshSleep()
+                snapshot = CareWidgetStore.snapshot()
+            }
             let now = Date()
             var entries = [CareTimelineEntry(date: now, snapshot: snapshot)]
             if let expiry = snapshot.undoExpiresAt, expiry > now, snapshot.undoID != nil {
                 entries.append(CareTimelineEntry(date: expiry, snapshot: snapshot))
             }
-            let refresh = now.addingTimeInterval(snapshot.status == nil ? 1800 : 900)
+            let refresh = now.addingTimeInterval(snapshot.sleeping ? 300 : snapshot.status == nil ? 1800 : 900)
             completion(Timeline(entries: entries, policy: .after(refresh)))
         }
     }
@@ -215,49 +219,131 @@ private struct PatternView: View {
 
     var body: some View {
         GeometryReader { box in
-            HStack(spacing: 6) {
-                Link(destination: destination("clock")) {
-                    if let bytes = snapshot.clock, let image = UIImage(data: bytes) {
-                        Image(uiImage: image).resizable().scaledToFit().privacySensitive()
-                            .accessibilityLabel("돌봄 패턴 시계 열기")
+            VStack(spacing: 1) {
+                HStack(spacing: 6) {
+                    Group {
+                        if #available(iOS 17.0, *) {
+                            Button(intent: PatternCareIntent(.info, snapshot: snapshot)) { dial }
+                        } else {
+                            Link(destination: destination("clock")) { dial }
+                        }
+                    }.frame(width: box.size.width * 0.46)
+                    if #available(iOS 17.0, *), let panel = snapshot.panel {
+                        editor(panel)
                     } else {
-                        VStack(spacing: 6) {
-                            Image(systemName: "clock").font(.largeTitle)
-                            Text(entry.sample ? "돌봄 패턴" : "우리 가족 열기").font(.subheadline.bold())
-                        }.foregroundStyle(Color.indigo).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        VStack(spacing: 2) {
+                            shortcut(canToggle || snapshot.pendingSleep || entry.sample ? "sleep" : "clock",
+                                     snapshot.pendingSleep ? "다시 시도" : snapshot.sleeping ? "수면 중" : canToggle || entry.sample ? "수면 시작" : "수면",
+                                     0x475caa, 0xe9edff)
+                            shortcut("diaper", "기저귀", 0x85560c, 0xfff0cd)
+                        }
+                        VStack(spacing: 2) {
+                            shortcut("quick-feed", "수유", 0xb34523, 0xffe9df)
+                            shortcut("lullaby", "자장가", 0x147668, 0xdbf4ed)
+                        }
                     }
-                }.frame(width: box.size.width * 0.46)
-                VStack(spacing: 2) {
-                    shortcut(canToggle ? "sleep" : "clock", canToggle ? (snapshot.sleeping ? "수면 끝" : "수면 시작") : "수면",
-                             0x475caa, 0xe9edff)
-                    shortcut("diaper", "기저귀", 0x85560c, 0xfff0cd)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                if let status = snapshot.status {
+                    Text(status).font(.caption2).foregroundStyle(color(0x475caa))
+                        .lineLimit(1).minimumScaleFactor(0.75).privacySensitive()
                 }
-                VStack(spacing: 2) {
-                    shortcut("quick-feed", "수유", 0xb34523, 0xffe9df)
-                    shortcut("lullaby", "자장가", 0x147668, 0xdbf4ed)
-                }
-            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var dial: some View {
+        if let bytes = snapshot.clock, let image = UIImage(data: bytes) {
+            Image(uiImage: image).resizable().scaledToFit().privacySensitive()
+                .accessibilityLabel("돌봄 패턴 안내")
+        } else {
+            VStack(spacing: 6) {
+                Image(systemName: "clock").font(.largeTitle)
+                Text(entry.sample ? "돌봄 패턴" : "앱에서 아이를 선택해 주세요")
+                    .font(.subheadline.bold()).multilineTextAlignment(.center)
+            }.foregroundStyle(Color.indigo).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    @available(iOS 17.0, *)
+    private func audioChoice(_ action: LullabyAction, _ title: String) -> some View {
+        Button(intent: WidgetLullabyIntent(action, snapshot: snapshot)) {
+            Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(color(0x147668))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(color(0xdbf4ed), in: RoundedRectangle(cornerRadius: 12))
+                .contentShape(Rectangle())
+        }
+    }
+
+    @available(iOS 17.0, *)
+    private func editor(_ panel: CarePanel) -> some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 4) {
+                Text(panel == .feed ? "분유" : panel == .diaper ? "기저귀" : "자장가").font(.subheadline.bold()).foregroundStyle(color(0x332f41))
+                Spacer(minLength: 0)
+                choice(.cancel, panel == .lullaby ? "닫기" : "취소", 0xe9edff).frame(width: 52)
+            }
+            if panel == .feed {
+                HStack(spacing: 2) {
+                    choice(.less, "−10", 0xffe9df).frame(width: 42)
+                    Text("\(snapshot.draftMl)mL").font(.subheadline.bold()).monospacedDigit()
+                        .foregroundStyle(color(0x332f41)).frame(maxWidth: .infinity).privacySensitive()
+                    choice(.more, "+10", 0xffe9df).frame(width: 42)
+                }
+                choice(.save, "수유 저장", 0xffe9df)
+            } else if panel == .lullaby {
+                HStack(spacing: 4) {
+                    audioChoice(.rain, "빗소리")
+                    audioChoice(.waves, "파도 소리")
+                }
+                audioChoice(.stop, "정지")
+            } else {
+                HStack(spacing: 4) {
+                    choice(.urine, "소변", 0xfff0cd)
+                    choice(.stool, "대변", 0xfff0cd)
+                }
+                choice(.both, "둘 다", 0xfff0cd)
+            }
+        }.lineLimit(1).minimumScaleFactor(0.7)
+    }
+
+    @available(iOS 17.0, *)
+    private func choice(_ action: PatternAction, _ title: String, _ tile: Int) -> some View {
+        Button(intent: PatternCareIntent(action, snapshot: snapshot)) {
+            Text(title).font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(color(0x332f41))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(color(tile), in: RoundedRectangle(cornerRadius: 12))
+                .contentShape(Rectangle())
+        }
     }
 
     private func color(_ rgb: Int) -> Color {
         Color(red: Double(rgb >> 16) / 255, green: Double(rgb >> 8 & 255) / 255, blue: Double(rgb & 255) / 255)
     }
 
-    private func shortcut(_ action: String, _ title: String, _ ink: Int, _ tile: Int) -> some View {
-        Link(destination: destination(action)) {
-            VStack(spacing: 3) {
+    @ViewBuilder private func shortcut(_ action: String, _ title: String, _ ink: Int, _ tile: Int) -> some View {
+        let label = VStack(spacing: 3) {
                 CareGlyph(action: action)
                     .stroke(color(ink), style: StrokeStyle(lineWidth: 1.65, lineCap: .round, lineJoin: .round))
-                    .frame(width: 23, height: 23)
-                    .frame(width: 44, height: 34)
+                    .frame(width: 27.5, height: 27.5)
+                    .frame(width: 52, height: action == "sleep" && snapshot.sleepStartedAt != nil ? 28 : 39)
                     .background(color(tile), in: RoundedRectangle(cornerRadius: 13))
                 Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     .minimumScaleFactor(0.75).foregroundStyle(color(0x332f41))
+                if action == "sleep", !snapshot.pendingSleep, let date = snapshot.sleepStartedAt {
+                    Text(date, style: .timer).monospacedDigit().font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                        .multilineTextAlignment(.center).foregroundStyle(color(ink)).privacySensitive()
+                }
             }.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
-        }.accessibilityLabel(title)
+        if #available(iOS 17.0, *) {
+            let command = action == "quick-feed" ? PatternAction.feed : PatternAction(rawValue: action) ?? .info
+            Button(intent: PatternCareIntent(command, snapshot: snapshot)) { label }
+                .accessibilityLabel(action == "sleep" && snapshot.sleeping && !snapshot.pendingSleep ? "수면 종료" : title)
+        } else {
+            Link(destination: destination(action)) { label }.accessibilityLabel(title)
+        }
     }
 }
 

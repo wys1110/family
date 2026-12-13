@@ -62,7 +62,12 @@
   view.hidden = true;
   view.innerHTML = `
     <nav id="simpleSettingsLinks" aria-label="가족 메뉴">
+      <button type="button" id="widgetPin" aria-controls="widgetHelp" aria-expanded="false">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 4h6v6H4zM4 14h6v6H4zM14 14h6v6h-6zM17 4v6m-3-3h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        위젯 추가
+      </button>
     </nav>
+    <p id="widgetHelp" role="status" hidden></p>
     <section class="settings-card" aria-labelledby="themeSettingsTitle">
       <div class="settings-heading">
         <span class="settings-mark" aria-hidden="true">◐</span>
@@ -126,6 +131,48 @@
   searchJumps.setAttribute('role', 'group');
   searchJumps.setAttribute('aria-label', '설정 항목 바로가기');
   searchJumps.dataset.settingsSearchJumps = '';
+  const shortcuts = view.querySelector('#simpleSettingsLinks');
+  const help = view.querySelector('#widgetHelp');
+  const pin = view.querySelector('#widgetPin');
+  if (shortcuts) searchTools.append(shortcuts, help);
+  pin?.addEventListener('click', async () => {
+    if (pin.disabled) return;
+    if (!help.hidden) {
+      help.hidden = true;
+      pin.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    const platform = window.Capacitor?.getPlatform?.();
+    pin.disabled = true;
+    try {
+      if (platform === 'android' && await window.FAMILY_CARE_WIDGET?.requestPin?.()) return;
+    } catch { /* A launcher can require manual addition. */ }
+    finally { pin.disabled = false; }
+    const manual = '홈 화면의 빈 곳을 길게 누르고 위젯 → 우리 가족 → 돌봄 패턴을 선택하세요.';
+    help.textContent = platform === 'ios'
+      ? '홈 화면을 길게 누르고 편집 → 위젯 추가 → 우리 가족 → 돌봄 패턴을 선택하세요.'
+      : platform === 'android' ? manual : '위젯은 설치한 앱에서 쓸 수 있어요. 상단의 다운로드 아이콘으로 앱을 설치한 뒤 로그인하세요. ' + manual;
+    help.hidden = false;
+    pin.setAttribute('aria-expanded', 'true');
+  });
+
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'settings-return';
+  back.textContent = '‹  설정 목록';
+  let currentCard = null;
+  let lastJump = null;
+  const showList = () => {
+    if (currentCard) delete currentCard.dataset.settingsOpen;
+    currentCard = null;
+    view.dataset.settingsMode = 'list';
+  };
+  back.addEventListener('click', () => {
+    showList();
+    (lastJump?.isConnected ? lastJump : searchInput).focus();
+  });
+  view.appendChild(back);
+  showList();
   searchTools.append(searchHeading, searchInput, searchStatus, resetSearch, searchJumps);
   view.insertBefore(searchTools, view.firstElementChild);
 
@@ -140,15 +187,21 @@
   const refreshSettingsSearch = () => {
     if (view.firstElementChild !== searchTools) view.insertBefore(searchTools, view.firstElementChild);
     const query = searchInput.value.trim().toLocaleLowerCase();
+    // Measure permission-based visibility without the list/detail presentation rules.
+    delete view.dataset.settingsMode;
     const matches = [];
     [...view.querySelectorAll('.settings-card')].forEach((card) => {
       card.classList.remove('settings-search-hidden');
       if (card.hidden || (typeof getComputedStyle === 'function' && getComputedStyle(card).display === 'none')) return;
-      const title = card.querySelector('h1, h2, h3, h4')?.textContent.trim() || '설정';
+      const title = card.classList.contains('settings-family-space-card') ? '가족 공간'
+        : card.querySelector('h1, h2, h3, h4')?.textContent.trim() || '설정';
       const matched = !query || `${title} ${card.textContent}`.toLocaleLowerCase().includes(query);
       card.classList.toggle('settings-search-hidden', !matched);
       if (matched) matches.push({ card, title });
     });
+    if (currentCard && !matches.some(match => match.card === currentCard)) showList();
+    view.dataset.settingsMode = currentCard ? 'detail' : 'list';
+    searchStatus.hidden = !query;
     const status = query && !matches.length ? '검색 결과가 없어요 (0개). 검색어를 지워 다시 확인해 보세요.' : `${matches.length}개 설정 항목`;
     if (searchStatus.textContent !== status) searchStatus.textContent = status;
     const showReset = Boolean(query && !matches.length);
@@ -171,9 +224,16 @@
           const jump = document.createElement('button');
           jump.type = 'button';
           jump.textContent = title;
+          jump.dataset.icon = /구성원/.test(title) ? 'members' : /가족|공간/.test(title) && label === '가족' ? 'home'
+            : /알림/.test(title) ? 'bell' : /테마|화면/.test(title) ? 'theme'
+            : /백업|기록|내보내기/.test(title) ? 'data' : 'chat';
           jump.addEventListener('click', () => {
+            lastJump = jump;
+            currentCard = card;
+            view.dataset.settingsMode = 'detail';
+            card.dataset.settingsOpen = '';
             card.tabIndex = -1;
-            card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            back.scrollIntoView({ block: 'start' });
             card.focus({ preventScroll: true });
           });
           group.appendChild(jump);
@@ -257,6 +317,7 @@
         const target = document.getElementById(id);
         if (target) target.hidden = true;
       });
+      showList();
       if (settingsView) settingsView.hidden = false;
       refreshSettingsSearch();
       document.querySelectorAll('.view-tab').forEach((button) => {

@@ -41,6 +41,10 @@
 	<string>가족 프로필이나 성장 기록에 추가할 사진을 촬영할 때 카메라를 사용합니다.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>가족 프로필이나 성장 기록에 첨부할 사진을 선택할 때 사진 보관함을 사용합니다.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

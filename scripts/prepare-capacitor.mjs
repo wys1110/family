@@ -21,7 +21,9 @@ for (const entry of await readdir(root)) {
     // Ship the standalone installer only to Pages. Never nest an APK inside the native app.
     if (entry === 'install' && !process.argv.includes('--native')) {
       await mkdir(join(dist, 'install'));
-      for (const name of ['index.html', 'return.html', 'return.css', 'return.js', 'Family-1.0-4.apk']) await cp(join(source, name), join(dist, 'install', name));
+      const { file } = JSON.parse(await readFile(join(source, 'android.json'), 'utf8'));
+      if (!/^Family-\d+\.\d+-\d+\.apk$/.test(file)) throw new Error('Invalid Android package name');
+      for (const name of ['index.html', 'return.html', 'return.css', 'return.js', 'android.json', file]) await cp(join(source, name), join(dist, 'install', name));
     }
     if (entry === 'assets') await cp(source, join(dist, entry), {
       recursive: true,

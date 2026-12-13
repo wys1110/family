@@ -1,7 +1,11 @@
 package com.wys1110.family;
 
+import android.app.Activity;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -23,23 +27,59 @@ public class CareWidgetPlugin extends Plugin {
             .digest(value.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
     }
 
+    @PluginMethod public void requestPin(PluginCall call) {
+        getBridge().executeOnMainThread(() -> {
+            boolean requested = false;
+            try {
+                Activity activity = getActivity();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null
+                    && !activity.isFinishing() && !activity.isDestroyed() && activity.hasWindowFocus()) {
+                    AppWidgetManager manager = AppWidgetManager.getInstance(activity);
+                    if (manager != null && manager.isRequestPinAppWidgetSupported()) {
+                        requested = manager.requestPinAppWidget(new ComponentName(activity, CareWidget.class), null, null);
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // The activity can lose foreground access or the launcher can refuse the request.
+            }
+            JSObject result = new JSObject();
+            // The launcher returns before the user confirms or cancels.
+            result.put("requested", requested);
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod public void stopWidgetLullaby(PluginCall call) {
+        LullabyService.control(getContext(), "stop");
+        call.resolve();
+    }
+
     @PluginMethod public void publish(PluginCall call) {
         try {
             String user = UUID.fromString(call.getString("userId")).toString();
             String home = UUID.fromString(call.getString("householdId")).toString();
             String baby = UUID.fromString(call.getString("babyId")).toString();
             String owner = hash(user + ":" + home + ":" + baby);
-            SharedPreferences prefs = store(getContext());
-            String scope = owner.equals(prefs.getString("owner", null)) ? prefs.getString("scope", null) : null;
-            if (scope == null) scope = UUID.randomUUID().toString();
+            String session = call.getString("sleepSessionId", "");
+            if (!session.isEmpty()) session = UUID.fromString(session).toString();
+            long started = session.isEmpty() ? 0L : call.getLong("sleepStartedAt", 0L);
             String clock = call.getString("clock", "");
             String ticket = call.getString("sleepTicket", "");
             if (!ticket.isEmpty()) ticket = UUID.fromString(ticket).toString();
             if (clock.length() > 750000) throw new IllegalArgumentException();
-            // Only the rendered dial and opaque selection markers are needed on Android.
-            if (!prefs.edit().clear().putString("owner", owner).putString("user", hash(user))
-                .putString("scope", scope).putString("clock", clock).putString("ticket", ticket)
-                .putBoolean("sleeping", call.getBoolean("sleeping", false)).commit()) throw new IllegalStateException();
+            int ml = call.getInt("feedingMl", 120);
+            String scope;
+            synchronized (CareActions.class) {
+                SharedPreferences prefs = store(getContext());
+                scope = owner.equals(prefs.getString("owner", null)) ? prefs.getString("scope", null) : null;
+                if (scope == null) {
+                    if (!LullabyService.current(getContext()).isEmpty()) LullabyService.control(getContext(), "stop");
+                    scope = CareActions.uuid();
+                }
+                CareActions.publish(prefs, owner, hash(user), scope,
+                    CareApi.credentials(call.getString("apiURL"), call.getString("apiKey"), call.getString("accessToken"),
+                        user, home, baby).put("session", session), clock, ml > 0 && ml <= 3000 ? ml : 120, ticket, started);
+            }
             CareWidget.refresh(getContext());
             JSObject result = new JSObject();
             result.put("scope", scope);
@@ -61,7 +101,11 @@ public class CareWidgetPlugin extends Plugin {
     }
 
     @PluginMethod public void clear(PluginCall call) {
-        boolean cleared = store(getContext()).edit().clear().commit();
+        if (!LullabyService.current(getContext()).isEmpty()) LullabyService.control(getContext(), "stop");
+        boolean cleared;
+        synchronized (CareActions.class) {
+            cleared = CareActions.reset(store(getContext())).commit();
+        }
         CareWidget.refresh(getContext());
         if (cleared) call.resolve();
         else call.reject("위젯을 초기화하지 못했어요.");
@@ -69,7 +113,7 @@ public class CareWidgetPlugin extends Plugin {
 
     @PluginMethod public void sync(PluginCall call) {
         JSObject result = new JSObject();
-        result.put("changed", false); // All writes go through the app.
+        result.put("changed", CareActions.sync(getContext(), call.getString("scope")));
         call.resolve(result);
     }
 }

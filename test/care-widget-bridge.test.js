@@ -166,7 +166,9 @@ for (const platform of ['android', 'ios']) {
     expect(r.js.openGrowthDialog).not.toHaveBeenCalled();
     if (platform === 'android') {
       const payload = r.plugin.publish.mock.calls[0][0];
-      for (const field of ['accessToken','apiKey','babyName','feedingMl','lastStoolAt']) expect(payload).not.toHaveProperty(field);
+      expect(payload).toMatchObject({ accessToken:'sample-access', apiKey:'anon', feedingMl:120, sleepSessionId:'', sleepStartedAt:0 });
+      for (const field of ['refreshToken','refresh_token','babyName','lastStoolAt','lastFeedAt']) expect(payload).not.toHaveProperty(field);
+      expect(JSON.stringify(payload)).not.toContain('never-bridge');
     }
   });
 
@@ -200,3 +202,17 @@ for (const platform of ['android', 'ios']) {
     expect(sleep.stop).toHaveBeenCalledOnce();
   });
 }
+
+test('Android requests a pin only on demand and shares sleep state only for the current baby', async () => {
+  const r = boot({ platform:'android' });
+  r.plugin.requestPin = vi.fn(async () => ({requested:true}));
+  r.js.careTimer = {type:'sleep', babyId:'b', sharedId:'timer', startedAt:1780000000000};
+  r.loaded(); await frame();
+  expect(r.plugin.requestPin).not.toHaveBeenCalled();
+  expect(await r.window.FAMILY_CARE_WIDGET.requestPin()).toBe(true);
+  expect(r.plugin.publish.mock.lastCall[0]).toMatchObject({sleepSessionId:'timer', sleepStartedAt:1780000000000, sleeping:true});
+  r.state.activeBabyId='b2';
+  r.events.get('familybabychange')();
+  await frame();
+  expect(r.plugin.publish.mock.lastCall[0]).toMatchObject({sleepSessionId:'',sleepStartedAt:0,sleeping:false});
+});
