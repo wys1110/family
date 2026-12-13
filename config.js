@@ -127,7 +127,7 @@ window.FAMILY_CONFIG = {
     { name: "family-backup-media", version: "20261018-startup-review-v1", style: false },
     { name: "family-journal", version: "20261206-feeding-volume-v1" },
     { name: "settings-backup", version: "20260913-records-v1", style: false },
-    { name: "settings-family-management", version: "20261018-startup-review-v1" },
+    { name: "settings-family-management", version: "20261213-family-exit-v1" },
     { name: "settings-data-export", version: "20260913-records-v1", style: false },
     { name: "family-profile", version: "20260722-photo-upload-v3" },
     { name: "settings-refresh", version: "20260722-persistent-v2" },
@@ -169,7 +169,7 @@ window.FAMILY_CONFIG = {
     { name: "growth-inline-chart", version: "20261208-growth-chart-selection-v1" },
     { name: "growth-inline-visual-polish", version: "20260722-header-meta-v2", script: false },
     { name: "growth-inline-approved-polish", version: "20260722-legend-stack-v1", script: false },
-    { name: "invite-link", version: "20261129-family-labels-v1" },
+    { name: "invite-link", version: "20261213-family-exit-v1" },
     { name: "page-header-spacing", version: "20260722-verse-unified-v1", script: false },
     { name: "event-dialog-polish", version: "20260720-v1", script: false },
     { name: "care-timeline-contrast", version: "20260720-night-legibility-v1", script: false },
@@ -192,7 +192,7 @@ window.FAMILY_CONFIG = {
     { name: "wallpaper-editor", version: "20260815-v1" },
     { name: "motion-system", version: "20260915-tab-position-v1" },
     { name: "family-admin", version: "20261018-startup-review-v1", style: false },
-    { name: "deferred-tabs", version: "20261129-travel-comments-v1", style: false },
+    { name: "deferred-tabs", version: "20261213-family-exit-v1", style: false },
     { name: "compact-family", version: "20261206-feeding-volume-v1" },
     { name: "care-widget", version: "20261129-v1", style: false, script: window.Capacitor?.getPlatform?.() === "ios" },
     { name: "sleep-live-activity", version: "20261106-sleep-progress-v2", style: false },
@@ -208,7 +208,7 @@ window.FAMILY_CONFIG = {
     { name: "parenting-history", version: "20261117-account-isolation-v1", style: false },
     { name: "parenting-assistant", version: "20261117-account-isolation-v1" },
     { name: "travel", version: "20261129-upcoming-plans-v1" },
-    { name: "simple-family", version: "20261213-lavender-v1" },
+    { name: "simple-family", version: "20261213-family-exit-v1" },
   ];
 
   const deferredGroups = {

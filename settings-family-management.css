@@ -47,3 +47,6 @@
 html[data-family-theme="night"] .settings-family-member-row input[name="memberName"],
 html[data-family-theme="night"] .settings-family-member-add input[name="memberName"],
 html[data-family-theme="night"] .settings-family-color input[type="color"] { border-color: color-mix(in srgb, var(--label) 12%, transparent); }
+
+.settings-family-space-actions [hidden] { display: none !important; }
+.settings-family-space-actions [data-settings-family-leave]:not([hidden]) { grid-column: 1 / -1; grid-row: 2; }

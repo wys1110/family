@@ -117,3 +117,8 @@ html[data-family-theme="night"] .invite-manual-link {
   border-color: rgba(121, 170, 255, .22);
   background: rgba(121, 170, 255, .08);
 }
+
+.invite-link-card [hidden] { display: none !important; }
+#leaveFamily, #leaveFamilyConfirm { width: 100%; min-width: 0; }
+#leaveFamilyConfirm:not([hidden]) { display: grid; gap: 10px; }
+#leaveFamilyConfirm strong { overflow-wrap: anywhere; }

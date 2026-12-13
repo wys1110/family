@@ -7,7 +7,7 @@
     if (!shell || !originalNav || $('#simpleNavigation')) return;
     root.dataset.simpleFamily = 'true';
     const labels = {calendar: '오늘', growth: '성장', assistant: '육아', english: '동화', travel: '여행', settings: '설정', admin: '관리'};
-    const mainViews = ['calendar', 'growth', 'english', 'travel', 'settings', 'admin'];
+    const mainViews = ['calendar', 'growth', 'english', 'settings', 'admin'];
     const icons = {calendar: 'calendar', growth: 'growth', assistant: 'chat', english: 'book', travel: 'map', settings: 'settings', admin: 'crown'};
     const text = (node, value) => { if (node && node.textContent !== value) node.textContent = value; };
     const icon = name => { const span = document.createElement('span'); span.className = 'simple-icon'; span.dataset.icon = name; span.setAttribute('aria-hidden', 'true'); return span; };
@@ -204,7 +204,7 @@
         const original = originalTab(tab.dataset.simpleView);
         tab.disabled = !original || original.hidden || original.disabled;
         tab.hidden = tab.dataset.simpleView === 'admin' && tab.disabled;
-        const selected = !tab.hidden && tab.dataset.simpleView === active;
+        const selected = !tab.hidden && tab.dataset.simpleView === (active === 'travel' ? 'settings' : active);
         if (selected) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
       });
       const travelTab = originalTab('travel');

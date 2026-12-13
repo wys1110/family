@@ -8,7 +8,7 @@ const owner = readFileSync('family-admin.js', 'utf8').match(/const ADMIN_EMAIL =
 function account(email, { demo = false, household = true } = {}) {
   const root = { innerHTML: '', querySelector: () => null };
   const context = {
-    DEMO_MODE: demo, document: { querySelector: () => root }, pendingInvite: () => '', SHARE_BUTTON_HTML: '초대 링크 공유',
+    DEMO_MODE: demo, document: { querySelector: () => root }, membership: () => null, pendingInvite: () => '', SHARE_BUTTON_HTML: '초대 링크 공유',
     state: { supabase: {}, session: email ? { user: { email } } : null, household: household ? { name: '합성 가족', invite_code: 'SYNTHETIC' } : null },
     $: selector => selector === '#accountContent' ? root : { addEventListener() {} },
     currentNotificationRole: () => '', escapeHtml: value => value,

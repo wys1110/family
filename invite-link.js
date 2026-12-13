@@ -236,7 +236,109 @@
     }
   };
 
+  // Capture a particular membership, not just the household. A retry must never
+  // disconnect a new membership after someone left and joined the same family.
+  const membership = () => {
+    const supabase = state.supabase;
+    const userId = state.session?.user?.id;
+    const householdId = state.household?.id;
+    const since = state.membershipSince;
+    const generation = state.authGeneration;
+    if (!supabase || !userId || !householdId || !since || state.householdRole !== "member" || state.authTransitionPending) return null;
+    const isCurrent = () => state.supabase === supabase && state.authGeneration === generation
+      && state.session?.user?.id === userId && state.household?.id === householdId
+      && state.membershipSince === since && state.householdRole === "member" && !state.authTransitionPending;
+    return { supabase, userId, householdId, since, isCurrent };
+  };
+
+  const refreshAfterExit = async (context) => {
+    if (!context.isCurrent()) return;
+    clearInvite();
+    for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+    state.onboardingPrompted = false;
+    switchView("calendar");
+    await bootstrapData();
+    if (state.session?.user?.id === context.userId && !state.household) renderAccount();
+  };
+
+  let leaving = false, checking = false;
+  const verifyMembership = async (context = membership()) => {
+    if (!context?.isCurrent()) return;
+    const result = await window.FAMILY_AUTH_API.withRecovery(() => context.supabase
+      .from("household_members").select("household_id").eq("user_id", context.userId)
+      .eq("household_id", context.householdId).eq("created_at", context.since).limit(1), context);
+    if (!result.error && Array.isArray(result.data) && !result.data.length && context.isCurrent()) {
+      await refreshAfterExit(context);
+      return true;
+    }
+    return false;
+  };
+  const checkOnReturn = async () => {
+    if (document.hidden || checking || leaving || !membership()) return;
+    checking = true;
+    try { await verifyMembership(); } catch { /* Retry on return without treating offline as a removal. */ }
+    finally { checking = false; }
+  };
+  document.addEventListener("visibilitychange", checkOnReturn);
+  window.addEventListener("pageshow", checkOnReturn);
+  window.addEventListener("focus", checkOnReturn);
+  window.addEventListener("storage", event => {
+    if (event.key === "family-membership-changed") checkOnReturn();
+  });
+
+  const leaveFamily = async (context, button) => {
+    if (leaving || !context?.isCurrent()) return;
+    leaving = true;
+    button.disabled = true;
+    try {
+      let removed = false;
+      try {
+        const result = await window.FAMILY_AUTH_API.withRecovery(() => context.supabase.rpc("leave_household", {
+          expected_household: context.householdId, expected_user: context.userId, expected_joined_at: context.since,
+        }), context);
+        removed = !result.error && result.data === true;
+      } catch { /* The response may have been lost after commit. Check membership below. */ }
+      if (!context.isCurrent()) return;
+      if (removed) {
+        try { localStorage.setItem("family-membership-changed", String(Date.now())); } catch { /* Other tabs check on focus. */ }
+        await refreshAfterExit(context);
+      } else if (!(await verifyMembership(context))) {
+        if (context.isCurrent()) showToast("가족 나가기를 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요.");
+        return;
+      }
+      if (state.session?.user?.id === context.userId && !state.household) {
+        showToast("가족에서 나왔어요. 참여할 가족의 새 초대 링크를 열어 주세요.");
+      }
+    } catch {
+      if (context.isCurrent()) showToast("연결 상태를 확인하지 못했어요. 새로고침해 주세요.");
+    } finally {
+      leaving = false;
+      button.disabled = false;
+    }
+  };
+
   const bindAccountActions = (root) => {
+    const leave = root.querySelector("#leaveFamily");
+    if (leave) {
+      const context = membership();
+      const panel = root.querySelector("#leaveFamilyConfirm");
+      const cancel = root.querySelector("#cancelLeaveFamily");
+      leave.addEventListener("click", () => {
+        if (!context?.isCurrent()) return renderAccount();
+        root.querySelector("#shareFamilyInvite").hidden = true;
+        leave.hidden = true;
+        panel.hidden = false;
+        cancel.focus();
+      });
+      cancel.addEventListener("click", () => {
+        if (leaving) return;
+        panel.hidden = true;
+        root.querySelector("#shareFamilyInvite").hidden = false;
+        leave.hidden = false;
+        leave.focus();
+      });
+      root.querySelector("#confirmLeaveFamily").addEventListener("click", event => leaveFamily(context, event.currentTarget));
+    }
     root.querySelector("#createHouseholdForm")?.addEventListener("submit", createHousehold);
     root.querySelector("#joinFamilyInvite")?.addEventListener("click", (event) => joinFromInvite(event.currentTarget));
     root.querySelector("#logoutButton")?.addEventListener("click", (event) => signOutCurrentUser(event.currentTarget));
@@ -283,6 +385,18 @@
         <strong>${escapeHtml(state.household.name)}</strong>
         <p>가족에게 초대 링크를 보내 함께 기록하세요.</p>
         <button class="primary-button invite-link-action" id="shareFamilyInvite" type="button">${SHARE_BUTTON_HTML}</button>
+        ${state.householdRole === "owner" ? `
+          <p>가족 소유자는 직접 나갈 수 없어요. 다른 계정으로 이용하려면 로그아웃하세요.</p>
+        ` : membership() ? `
+          <p>잘못 참여했다면 이 가족에서 나간 뒤 올바른 초대 링크를 열어 주세요.</p>
+          <button type="button" class="secondary-button" id="leaveFamily" aria-controls="leaveFamilyConfirm">가족 나가기</button>
+          <div id="leaveFamilyConfirm" hidden>
+            <strong>‘${escapeHtml(state.household.name)}’에서 나갈까요?</strong>
+            <p>내 계정만 연결 해제됩니다. 내가 남긴 기록은 이 가족에 남고, 나는 더 이상 볼 수 없어요. 기존 초대 링크는 모두 만료됩니다.</p>
+            <button type="button" class="secondary-button" id="cancelLeaveFamily">취소</button>
+            <button type="button" class="primary-button" id="confirmLeaveFamily">이 가족에서 나가기</button>
+          </div>
+        ` : ""}
       </div>
       <button class="secondary-button" id="logoutButton" type="button">로그아웃</button>
     `;
@@ -314,7 +428,7 @@
   if (initialCode) storeInvite(initialCode);
 
   window.addEventListener("familycontextchange", (event) => {
-    if (!event.detail?.householdId || !pendingInvite()) return;
-    clearInvite();
+    if (event.detail?.householdId && pendingInvite()) clearInvite();
+    if (document.querySelector("#accountDialog")?.open) renderAccount();
   });
 })();
