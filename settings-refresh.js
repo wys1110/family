@@ -43,7 +43,7 @@
       button.innerHTML = '<span aria-hidden="true"></span>';
     }
 
-    if (button.parentElement !== pageBody) pageBody.appendChild(button);
+    if (!button.isConnected) pageBody.appendChild(button);
     button.hidden = false;
     button.removeAttribute('aria-hidden');
     releaseFloatingRefreshOverride();

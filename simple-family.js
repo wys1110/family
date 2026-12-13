@@ -6,9 +6,9 @@
     const shell = $('#appShell'), originalNav = $('.view-tabs');
     if (!shell || !originalNav || $('#simpleNavigation')) return;
     root.dataset.simpleFamily = 'true';
-    const labels = {calendar: '오늘', growth: '성장', assistant: '육아', english: '동화', travel: '여행', settings: '설정', admin: '관리'};
+    const labels = {calendar: '오늘', growth: '성장', assistant: '육아', english: '동화', settings: '설정', admin: '관리'};
     const mainViews = ['calendar', 'growth', 'english', 'settings', 'admin'];
-    const icons = {calendar: 'calendar', growth: 'growth', assistant: 'chat', english: 'book', travel: 'map', settings: 'settings', admin: 'crown'};
+    const icons = {calendar: 'calendar', growth: 'growth', assistant: 'chat', english: 'book', settings: 'settings', admin: 'crown'};
     const text = (node, value) => { if (node && node.textContent !== value) node.textContent = value; };
     const icon = name => { const span = document.createElement('span'); span.className = 'simple-icon'; span.dataset.icon = name; span.setAttribute('aria-hidden', 'true'); return span; };
     const button = (label, name) => { const node = document.createElement('button'); node.type = 'button'; if (name) node.append(icon(name)); const caption = document.createElement('span'); caption.textContent = label; node.append(caption); return node; };
@@ -117,12 +117,6 @@
     }
     dock.append(quick, navigation); shell.append(dock);
 
-    // Original tabs own lazy loading, restoration and permission checks.
-    const travelLink = button('여행 기록', icons.travel);
-    travelLink.dataset.settingsView = 'travel';
-    travelLink.addEventListener('click', () => navigate('travel'));
-    $('#simpleSettingsLinks')?.append(travelLink);
-
     const heading = $('.topbar h1'); heading.replaceChildren();
     const subtitle = document.createElement('span'); subtitle.textContent = '우리 가족';
     const title = document.createElement('strong'); heading.append(subtitle, title);
@@ -215,11 +209,9 @@
         const original = originalTab(tab.dataset.simpleView);
         tab.disabled = !original || original.hidden || original.disabled;
         tab.hidden = tab.dataset.simpleView === 'admin' && tab.disabled;
-        const selected = !tab.hidden && tab.dataset.simpleView === (active === 'travel' ? 'settings' : active);
+        const selected = !tab.hidden && tab.dataset.simpleView === active;
         if (selected) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
       });
-      const travelTab = originalTab('travel');
-      travelLink.hidden = !travelTab || travelTab.hidden || travelTab.disabled;
       syncCare();
     };
     new MutationObserver(syncNavigation).observe(originalNav, {subtree:true, childList:true, attributes:true, attributeFilter:['class','hidden','disabled']});

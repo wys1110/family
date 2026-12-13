@@ -74,6 +74,9 @@ window.FAMILY_CONFIG = {
       button.setAttribute("aria-busy", "true");
 
       try {
+        try { sessionStorage.setItem("family-refresh-complete-v1", "1"); }
+        catch { /* 세션 저장이 막혀도 페이지는 다시 읽기 */ }
+
         if ("serviceWorker" in navigator) {
           await Promise.race([
             navigator.serviceWorker.getRegistration().then(async (registration) => {
@@ -84,9 +87,6 @@ window.FAMILY_CONFIG = {
             new Promise((resolve) => window.setTimeout(resolve, 900)),
           ]);
         }
-
-        try { sessionStorage.setItem("family-refresh-complete-v1", "1"); }
-        catch { /* 세션 저장이 막혀도 페이지는 다시 읽기 */ }
 
         const target = new URL(window.location.href);
         target.searchParams.delete("__appv");
@@ -126,8 +126,8 @@ window.FAMILY_CONFIG = {
     { name: "settings-family-management", version: "20261213-family-space-v2" },
     { name: "settings-data-export", version: "20260913-records-v1", style: false },
     { name: "family-profile", version: "20260722-photo-upload-v3" },
-    { name: "settings-refresh", version: "20260722-persistent-v2" },
-    { name: "settings-layout-polish", version: "20260824-event-change-push-v1", script: false },
+    { name: "settings-refresh", version: "20261213-header-refresh-v3" },
+    { name: "settings-layout-polish", version: "20261213-header-refresh-v3", script: false },
     { name: "calendar-font-settings", version: "20260805-toolbar-v1", style: false },
     { name: "feeding-reminder", version: "20261023-family-review-fixes-v1" },
     { name: "daily-briefing", version: "20261014-mobile-copy-v1" },
@@ -187,13 +187,13 @@ window.FAMILY_CONFIG = {
     { name: "wallpaper-editor", version: "20260815-v1" },
     { name: "motion-system", version: "20260915-tab-position-v1" },
     { name: "family-admin", version: "20261018-startup-review-v1", style: false },
-    { name: "deferred-tabs", version: "20261213-family-exit-v1", style: false },
+    { name: "deferred-tabs", version: "20261213-hidden-travel-v2", style: false },
     { name: "compact-family", version: "20261206-feeding-volume-v1" },
-    { name: "care-widget", version: "20261213-care-actions-v3", style: false, script: ["ios", "android"].includes(window.Capacitor?.getPlatform?.()) },
+    { name: "care-widget", version: "20261213-care-summary-v4", style: false, script: ["ios", "android"].includes(window.Capacitor?.getPlatform?.()) },
     { name: "sleep-live-activity", version: "20261106-sleep-progress-v2", style: false },
     { name: "family-sleep", version: "20261213-widget-v1", style: false },
     { name: "live-sleep-pattern", version: "20261106-live-sleep-v1", style: false },
-    { name: "growth-swipe-delete", version: "20261212-medication-group-v1" },
+    { name: "growth-swipe-delete", version: "20261213-recent-records-v2" },
     { name: "nova-family", version: "20261206-compact-growth-details-v1" },
     { name: "travel-sharing", version: "20261129-travel-comments-v1", style: false },
     { name: "travel-data", version: "20261129-upcoming-plans-v1", style: false },
@@ -203,7 +203,7 @@ window.FAMILY_CONFIG = {
     { name: "parenting-history", version: "20261117-account-isolation-v1", style: false },
     { name: "parenting-assistant", version: "20261117-account-isolation-v1" },
     { name: "travel", version: "20261129-upcoming-plans-v1" },
-    { name: "simple-family", version: "20261213-lavender-tools-v5" },
+    { name: "simple-family", version: "20261213-mobile-settings-v6" },
   ];
 
   const deferredGroups = {

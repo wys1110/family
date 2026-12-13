@@ -31,6 +31,22 @@ final class CareApi {
         return new JSONObject().put("token", token).put("key", key).put("user", user).put("home", home).put("baby", baby);
     }
 
+    // These labels are also the exact values used by the family growth records.
+    static String optionName(String action) {
+        return switch (action) {
+            case "left" -> "왼쪽";
+            case "right" -> "오른쪽";
+            case "bilateral" -> "양쪽";
+            case "rice" -> "미음";
+            case "beef" -> "소고기 쌀죽";
+            case "med1" -> "지사제";
+            case "med2" -> "해열제";
+            case "med3" -> "설사약";
+            case "med4" -> "철분제";
+            default -> throw new IllegalArgumentException();
+        };
+    }
+
     static JSONObject operation(JSONObject auth, String action, int amount, Date now) throws Exception {
         String id = UUID.randomUUID().toString();
         JSONObject op = new JSONObject().put("action", action).put("at", now.getTime());
@@ -49,18 +65,34 @@ final class CareApi {
                 .put("created_by", auth.getString("user"))
                 .put("entry_date", new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now))
                 .put("entry_time", new SimpleDateFormat("HH:mm", Locale.US).format(now));
-            if ("formula".equals(action)) {
-                if (amount < 1 || amount > 3000) throw new IllegalArgumentException();
-                // The app labels its existing bottle enum as 분유 (feeding-pattern-split.js).
-                body.put("title", "분유 수유").put("category", "수유·이유식").put("feeding_type", "젖병").put("feeding_ml", amount);
-            } else {
-                String kind = switch (action) {
-                    case "wet" -> "소변";
-                    case "stool" -> "대변";
-                    case "both" -> "소변·대변";
-                    default -> throw new IllegalArgumentException();
-                };
-                body.put("title", "기저귀 교체").put("category", "기저귀").put("diaper_kind", kind);
+            switch (action) {
+                case "formula", "pumped" -> {
+                    if (amount < 1 || amount > 3000) throw new IllegalArgumentException();
+                    // feeding-db-compat.js stores both bottles as 젖병 and distinguishes them by title.
+                    body.put("title", action.equals("formula") ? "분유 수유" : "유축모유 수유")
+                        .put("category", "수유·이유식").put("feeding_type", "젖병").put("feeding_ml", amount);
+                }
+                case "left", "right", "bilateral" -> {
+                    if (amount < 5 || amount > 120 || amount % 5 != 0) throw new IllegalArgumentException();
+                    body.put("title", "모유 수유").put("category", "수유·이유식").put("feeding_type", "모유")
+                        .put("feeding_side", optionName(action)).put("feeding_minutes", amount);
+                }
+                case "rice", "beef" -> {
+                    if (amount < 10 || amount > 3000 || amount % 10 != 0) throw new IllegalArgumentException();
+                    String food = optionName(action);
+                    body.put("title", food).put("category", "수유·이유식").put("feeding_type", "이유식")
+                        .put("feeding_ml", amount).put("note", food + " · " + amount + "cc");
+                }
+                case "med1", "med2", "med3", "med4" -> {
+                    if (amount != 0) throw new IllegalArgumentException();
+                    String name = optionName(action);
+                    body.put("category", "건강·병원").put("title", "약 복용 · " + name).put("note", "약 이름: " + name);
+                }
+                case "wet", "stool", "both" -> {
+                    String kind = action.equals("wet") ? "소변" : action.equals("stool") ? "대변" : "소변·대변";
+                    body.put("title", "기저귀 교체").put("category", "기저귀").put("diaper_kind", kind);
+                }
+                default -> throw new IllegalArgumentException();
             }
         }
         return op.put("body", body);

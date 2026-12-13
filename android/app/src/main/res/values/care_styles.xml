@@ -1,13 +1,16 @@
 <resources>
-    <!-- Measure the caption first so the picture can use the remaining row height. -->
-    <style name="CareShortcutPicture">
+    <!-- The caption keeps its measured height. Both square layers shrink independently. -->
+    <style name="CareShortcutSlot">
         <item name="android:layout_width">52dp</item>
         <item name="android:layout_height">0dp</item>
         <item name="android:layout_weight">1</item>
         <item name="android:layout_marginTop">3dp</item>
-        <item name="android:paddingStart">4dp</item>
-        <item name="android:paddingEnd">4dp</item>
-        <item name="android:scaleType">fitCenter</item>
+    </style>
+    <style name="CareShortcutPicture">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:scaleType">centerInside</item>
+        <item name="android:importantForAccessibility">no</item>
     </style>
 
     <style name="CareControl">
@@ -35,9 +38,30 @@
         <item name="android:autoSizeStepGranularity">1dp</item>
     </style>
 
+    <style name="CareFeedChoice" parent="CareOption">
+        <item name="android:textSize">15sp</item>
+        <item name="android:autoSizeMaxTextSize">19sp</item>
+    </style>
+
     <style name="CareDiaperOption" parent="CareOption">
         <item name="android:maxLines">2</item>
         <item name="android:textSize">11sp</item>
         <item name="android:autoSizeMaxTextSize">14sp</item>
+    </style>
+    <style name="CareSummaryText">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">end|center_vertical</item>
+        <item name="android:textColor">#332F41</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">10sp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">8dp</item>
+        <item name="android:autoSizeMaxTextSize">16sp</item>
+        <item name="android:autoSizeStepGranularity">1dp</item>
     </style>
 </resources>

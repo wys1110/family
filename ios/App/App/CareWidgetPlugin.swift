@@ -58,18 +58,24 @@ public class CareWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         do {
-            let encoded = call.getString("clock") ?? ""
-            guard encoded.utf8.count <= 750000 else { throw CareWidgetError.unavailable }
+            let encoded = call.getString("babyPhoto") ?? ""
+            let photo = encoded.utf8.count <= 44000 ? Data(base64Encoded: encoded) : nil
             let previous = CareWidgetStore.snapshot().scope
             try CareWidgetStore.publish(userId: user, householdId: household, babyId: baby,
                                         babyName: call.getString("babyName") ?? "아기",
                                         feedingMl: call.getInt("feedingMl") ?? 120,
                                         lastFeedAt: date(call, "lastFeedAt"), lastStoolAt: date(call, "lastStoolAt"),
                                         apiURL: apiURL, apiKey: key, accessToken: token,
-                                        clock: Data(base64Encoded: encoded), sleepTicket: call.getString("sleepTicket"),
+                                        sleepTicket: call.getString("sleepTicket"),
                                         sleeping: call.getBool("sleeping") ?? false,
                                         sleepSessionId: call.getString("sleepSessionId"),
-                                        sleepStartedAt: date(call, "sleepStartedAt"))
+                                        sleepStartedAt: date(call, "sleepStartedAt"),
+                                        lastFormulaAt: date(call, "lastFormulaAt"),
+                                        lastSleepAt: date(call, "lastSleepAt"),
+                                        lastDiaperAt: date(call, "lastDiaperAt"),
+                                        formulaTodayMl: call.getInt("formulaTodayMl") ?? 0,
+                                        summaryDay: call.getString("summaryDay"),
+                                        babyAgeDays: call.getInt("babyAgeDays"), babyPhoto: photo)
             let scope = CareWidgetStore.snapshot().scope
             if previous != scope { Task { @MainActor in WidgetLullaby.stop() } }
             refresh()

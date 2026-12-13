@@ -5,8 +5,8 @@
     <string name="package_name">com.wys1110.family</string>
     <string name="custom_url_scheme">com.wys1110.family</string>
     <string name="care_title">돌봄 패턴</string>
-    <string name="care_description">돌봄 시계와 수면, 분유, 기저귀 기록 및 자장가</string>
-    <string name="care_connect">우리 가족 앱을 열어 돌봄 시계를 연결하세요</string>
+    <string name="care_description">최근 돌봄 요약과 수면, 수유, 기저귀 기록 및 자장가</string>
+    <string name="care_connect">우리 가족 앱을 열어 돌봄 위젯을 연결하세요</string>
     <string name="sleep_start">수면 시작</string>
     <string name="sleep_stop">수면 중</string>
     <string name="care_sleep">수면</string>
@@ -14,7 +14,6 @@
     <string name="care_feed">수유</string>
     <string name="care_lullaby">자장가</string>
     <string name="care_sleep_link">앱에서 수면 상태를 확인하세요</string>
-    <string name="care_no_clock">돌봄 시계 준비 중</string>
     <string name="care_sleep_end">수면 종료</string>
     <string name="care_rain">빗소리</string>
     <string name="care_waves">파도 소리</string>
@@ -32,6 +31,17 @@
     <string name="care_wet">소변</string>
     <string name="care_stool">대변</string>
     <string name="care_both">둘 다</string>
+    <string name="care_breast">직수</string>
+    <string name="care_pumped">유축모유</string>
+    <string name="care_solid">이유식</string>
+    <string name="care_medicine">약</string>
+    <string name="care_choose_medicine">약을 선택하세요</string>
+    <string name="care_back">‹ 이전</string>
+    <string name="care_feed_record">%1$s 기록</string>
+    <string name="care_minutes">%1$d분</string>
+    <string name="care_cc">%1$dcc</string>
+    <string name="care_less_minutes">−5분</string>
+    <string name="care_more_minutes">+5분</string>
     <string name="care_formula">분유</string>
     <string name="care_record">✓　%1$s 기록하기</string>
     <string name="care_ml80" translatable="false">80</string>

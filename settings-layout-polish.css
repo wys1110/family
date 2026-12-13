@@ -1,7 +1,7 @@
 /* Settings screen: compact, aligned mobile controls. */
 
 /* Settings are auto-saved, so the floating refresh action only covers controls here. */
-body:has(#settingsView:not([hidden])) .refresh-button {
+body:has(#settingsView:not([hidden])) > .refresh-button {
   visibility: hidden;
   pointer-events: none;
   opacity: 0;

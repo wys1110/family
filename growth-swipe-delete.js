@@ -90,9 +90,6 @@
   });
   document.addEventListener('pointerdown', event => { if (opened && !opened.contains(event.target)) reveal(opened, false); });
   for (const container of root.querySelectorAll('#growthList, #carePatternContent, #growthInsightRow')) {
-    const hint = document.createElement('p');
-    hint.className = 'growth-swipe-hint'; hint.textContent = '기록을 왼쪽으로 밀면 삭제 · 키보드 ←';
-    container.before(hint);
     // Timeline filters and the measurement chart rerender independently of the
     // recent-record list. Decorate their new cards before the next user event.
     new MutationObserver(enhance).observe(container, { childList: true, subtree: true });

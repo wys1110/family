@@ -35,7 +35,8 @@ function fixture() {
   const nav=add(shell,'nav','view-tabs');const tabs={};
   for(const name of ['calendar','growth','assistant','travel','english','settings','admin']){const tab=add(nav,'button',`view-tab${name==='calendar'?' active':''}`);tab.dataset.view=name;tab.textContent=name;tab.addEventListener('click',vi.fn());tabs[name]=tab;}
   tabs.admin.hidden=true;
-  const settings=add(shell,'div','','settingsView');add(settings,'nav','','simpleSettingsLinks');
+  const settings=add(shell,'div','','settingsView');const links=add(settings,'nav','','simpleSettingsLinks');
+  add(links,'button','','widgetPin').textContent='위젯 추가';
   const calendar=add(shell,'div','','calendarView');add(shell,'section','daily-verse-card');
   const calendarButton=add(calendar,'button');
   calendarButton.dataset.calendarMode='calendar';
@@ -73,9 +74,8 @@ test('navigation delegates to original tabs and hides privileged entries',()=>{
   expect(f.tabs.settings.listeners.click[0]).toHaveBeenCalledOnce();
   const links=f.document.querySelector('#settingsView #simpleSettingsLinks');
   const visible=()=>links.children.filter(button=>!button.hidden).map(button=>button.textContent);
-  expect(visible()).toEqual(['여행 기록']);
-  links.querySelector('[data-settings-view="travel"]').click();
-  expect(f.tabs.travel.listeners.click[0]).toHaveBeenCalledOnce();
+  expect(visible()).toEqual(['위젯 추가']);
+  expect(links.querySelector('[data-settings-view="travel"]')).toBeNull();
   expect(f.document.querySelector('#simpleMore')).toBeNull();
 
   const syncNavigation=f.observers.find(o=>o.target.className==='view-tabs').fn;
@@ -87,7 +87,7 @@ test('navigation delegates to original tabs and hides privileged entries',()=>{
   f.tabs.admin.hidden=false;
   syncNavigation();
   expect(visibleTabs()).toEqual(['오늘','성장','동화','설정','관리']);
-  expect(visible()).toEqual(['여행 기록']);
+  expect(visible()).toEqual(['위젯 추가']);
   const admin=navigation.querySelector('[data-simple-view="admin"]');
   admin.click();
   expect(f.tabs.admin.listeners.click[0]).toHaveBeenCalledOnce();

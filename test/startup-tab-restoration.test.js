@@ -21,15 +21,18 @@ function setup(saved = 'settings') {
   return { ctx, api, tabs, loads, notice: main.children[0], context: () => events.familycontextchange(), click: view => { api.initialView = null; clicks[0]({ target: { closest: () => tabs[view] }, preventDefault() {}, stopImmediatePropagation() {} }); } };
 }
 
-test('a retired travel tab starts at Today, and remains reachable through settings', () => {
+test('saved, stale and direct travel requests stay on Today without loading travel', async () => {
   const h = setup('travel');
   h.context();
   expect(h.ctx.state.activeView).toBe('calendar');
   expect(h.api.initialView).toBeNull();
   expect(h.loads).toHaveLength(0);
   h.click('travel');
-  expect(h.ctx.state.activeView).toBe('travel');
-  expect(h.loads).toHaveLength(1);
+  expect(h.ctx.state.activeView).toBe('calendar');
+  h.ctx.switchView('travel');
+  expect(h.ctx.state.activeView).toBe('calendar');
+  await h.ctx.FAMILY_DEFERRED_TABS.ensure('travel');
+  expect(h.loads).toHaveLength(0);
 });
 
 test('saved tab starts after bootstrap context and shows local loading without blocking core', async () => {

@@ -38,7 +38,7 @@ describe("calendar font size presets", () => {
     expect(polish).not.toContain("[data-calendar-font-card]");
     expect(polish).not.toContain(".calendar-font-number-input");
     expect(config).toContain('{ name: "calendar-font-settings", version: "20260805-toolbar-v1", style: false }');
-    expect(config).toContain('{ name: "settings-layout-polish", version: "20260824-event-change-push-v1", script: false }');
+    expect(config).toContain('{ name: "settings-layout-polish", version: "20261213-header-refresh-v3", script: false }');
     expect(index).toContain('<script src="config.js"></script>');
   });
 });

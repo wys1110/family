@@ -140,7 +140,9 @@ html[data-family-design="nova"][data-family-theme-choice][data-family-theme][dat
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #growthView .compact-today-grid > div + div { border-left: 1px solid var(--nova-line); }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #growthView .compact-today-grid strong { font-size: 21px; font-weight: 650; color: var(--simple-feed); }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #growthView .compact-today-grid > div:last-child strong { color: var(--simple-sleep); }
-html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #growthView .growth-entry { border-radius: 0; border-bottom: 1px solid var(--nova-line) !important; padding: 16px; }
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #growthView .growth-entry { border-radius: 0; border-bottom: 1px solid var(--nova-line) !important; padding: 10px 12px; min-height: 76px; gap: 10px; grid-template-columns: 44px minmax(0, 1fr) auto; }
+#growthView #growthList .growth-thumbnail { width: 44px; height: 44px; }
+#growthView #growthList .photo-count { align-self: center; align-items: center; }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #growthView .growth-list { gap: 0; background: var(--nova-card); border-radius: 14px; overflow: hidden; }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #growthView .growth-swipe-row { border-radius: 0; }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] :is(#settingsView,#englishView,#assistantView,#travelView) { color: var(--nova-text); }
@@ -215,7 +217,7 @@ html[data-family-design="nova"][data-family-theme-choice][data-family-theme][dat
 #settingsView .settings-search-tools [hidden] { display: none !important; }
 #settingsView .settings-return, #settingsView [data-settings-open] { grid-column: 1/-1; }
 #settingsView .settings-return { justify-self: start; color: var(--nova-accent); background: transparent; border: 0; min-height: 44px; padding: 0 6px; font-size: 16px; }
-#settingsView #simpleSettingsLinks { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+#settingsView #simpleSettingsLinks { display: grid; }
 #settingsView #simpleSettingsLinks button:not([hidden]) {
   display: inline-flex; justify-content: center; align-items: center; gap: 7px; padding: 8px 4px;
   min-height: 48px; border: 0; border-radius: 13px; font-size: 15px; font-weight: 650;
@@ -437,8 +439,6 @@ html[data-simple-family] #appShell #growthView {
   .baby-profile-card:not(.has-wallpaper) #babyBirthLabel { display: none; }
   .baby-profile-card:not(.has-wallpaper) #babyAgeLabel { display: block !important; font-size: 12px; color: var(--nova-muted); }
   .care-pattern-section { position: relative; padding-top: 4px; }
-  .care-pattern-section > .growth-swipe-hint { display: none !important; }
-  &[data-care-options=true] .care-pattern-section > .growth-swipe-hint { display: block !important; }
   .care-pattern-heading { display: flex !important; align-items: center; justify-content: space-between; margin: 0; }
   #carePatternTitle { font-size: 16px; margin: 0; }
   .care-pattern-heading :is(.eyebrow,small,.storybook-heading-icon,.care-rhythm-legend),

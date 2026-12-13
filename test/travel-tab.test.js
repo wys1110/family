@@ -198,10 +198,11 @@ test('history map groups all past destinations, retains archived dates and uses 
   expect(saved.items[0].place.lat).toBeNull();
 });
 
-test('travel tab loads its report and record modules without mounting a map or booking-search workspace', () => {
+test('travel modules remain deferred without an app entry point', () => {
   expect(configSource).toMatch(/travel:\s*\[\s*['"]travel-data['"],\s*['"]travel-comments['"],\s*['"]travel-management['"],\s*['"]travel['"]\s*\]/);
   expect(configSource).not.toMatch(/name:\s*['"]travel-map['"]/);
-  expect(deferredSource).toContain("createTab('travel', '✈️ 여행')");
+  expect(deferredSource).not.toContain("createTab('travel'");
+  expect(appSource).not.toContain('FAMILY_TRAVEL_READY');
   expect(travelSource).not.toMatch(/FAMILY_TRAVEL_MAP|travel-history-map|map\.kakao\.com|data-travel-page="summary"/);
   expect(travelSource).toContain('data-travel-add-place');
   expect(travelSource).not.toContain('항공·숙소 찾기');
@@ -427,43 +428,6 @@ test('report adds an unscheduled note, edits it in place and rejects empty saves
   const reopened = await loadReport(savedTrips);
   expect(reopened.api.getTrip(reportTrip.id).items).toEqual([...originalItems, { ...entry, note: '최신 항공편 비교' }]);
   expect(reopened.view.innerHTML).toContain('최신 항공편 비교');
-});
-
-test('the dynamically-created travel tab remains navigable after its deferred load', () => {
-  expect(deferredSource).toContain('if (!tab || !groups[tab.dataset.view] || loaded.has(tab.dataset.view)) return;');
-
-  const handlerMatch = appSource.match(/\$\("\.view-tabs"\)\.addEventListener\("click", (\(event\) => \{[\s\S]*?\n  \})\);/);
-  expect(handlerMatch).not.toBeNull();
-  let delegatedClick;
-  const navigations = [];
-  const window = { FAMILY_TRAVEL_READY: false };
-  const context = {
-    window,
-    switchView: view => navigations.push(view),
-    $: selector => ({ addEventListener: (eventName, handler) => {
-      expect(selector).toBe('.view-tabs');
-      expect(eventName).toBe('click');
-      delegatedClick = handler;
-    } }),
-  };
-  vm.createContext(context);
-  vm.runInContext(`$(".view-tabs").addEventListener("click", ${handlerMatch[1]});`, context);
-
-  const travelTab = { dataset: { view: 'travel' } };
-  const targetTab = tab => ({ closest: selector => selector === '.view-tab[data-view="travel"]' && tab.dataset.view === 'travel' ? tab : null });
-  delegatedClick({ target: targetTab(travelTab) }); // Deferred load still pending.
-  expect(navigations).toEqual([]);
-  window.FAMILY_TRAVEL_READY = true;
-  delegatedClick({ target: targetTab(travelTab) }); // First visit after load.
-  delegatedClick({ target: targetTab(travelTab) }); // Exit, then re-enter.
-  expect(navigations).toEqual(['travel', 'travel']);
-
-  const otherTab = { dataset: { view: 'english' } };
-  delegatedClick({ target: targetTab(otherTab) });
-  expect(navigations).toEqual(['travel', 'travel']);
-  const nestedTarget = { closest: selector => selector === '.view-tab[data-view="travel"]' ? travelTab : null };
-  delegatedClick({ target: nestedTarget });
-  expect(navigations).toEqual(['travel', 'travel', 'travel']);
 });
 
 test('travel modal uses the top layer, closes cleanly, and fits a mobile keyboard viewport', () => {

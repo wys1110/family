@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import Darwin
 
 // Standalone Swift test executable. The URL protocol and keychain substitute are used
@@ -166,6 +167,9 @@ struct CareWidgetTests {
         precondition(CareWidgetStore.snapshot().undoID == nil)
         precondition(CareWidgetStore.snapshot().status?.contains("수정") == true)
         try await patternActions()
+        try await feedingActions()
+        try await summaryActions()
+        try profileSummary(url)
         print("Passed pattern actions, feeding amount, diaper kinds, sleep retries, stale taps and scope isolation.")
         print("Passed care widget contract, writes, duplicate taps, conditional undo, pending retry and account isolation.")
     }
@@ -191,6 +195,7 @@ struct CareWidgetTests {
             return (201, [["id": row["id"]!]])
         }
         try await tap(.feed)
+        try await tap(.formula)
         precondition(CareWidgetStore.snapshot().draftMl == 100) // Published amount is 120.
         try await tap(.less)
         precondition(CareWidgetStore.snapshot().draftMl == 90)
@@ -201,6 +206,7 @@ struct CareWidgetTests {
         let cancelled = CareWidgetStore.snapshot()
         try await tap(.cancel)
         try await tap(.feed)
+        try await tap(.formula)
         precondition(CareWidgetStore.snapshot().draftMl == 100)
         do {
             try await tap(.save, from: cancelled)
@@ -249,6 +255,7 @@ struct CareWidgetTests {
         }
         precondition(records.count == 4 && CareWidgetStore.snapshot().panel == nil)
         try await tap(.feed)
+        try await tap(.formula)
         try await tap(.preset80)
         let previousChild = CareWidgetStore.snapshot()
         try publish()
@@ -267,6 +274,7 @@ struct CareWidgetTests {
             return (201, [["id": row["id"]!]])
         }
         try await tap(.feed)
+        try await tap(.formula)
         try await tap(.save)
         precondition(CareWidgetStore.snapshot().status?.contains("대기") == true)
         try await CareWidgetStore.retryPending()
@@ -309,6 +317,7 @@ struct CareWidgetTests {
         let finished = CareWidgetStore.snapshot()
         precondition(!finished.pendingSleep && !finished.sleeping && finished.sleepStartedAt == nil)
         precondition(finished.status?.contains("저장") == true)
+        precondition(finished.lastSleepAt == sleeping.sleepStartedAt)
 
         // A second caregiver starts a new session. A delayed read cannot override a later app publish.
         let later = Date().addingTimeInterval(600)
@@ -361,5 +370,225 @@ struct CareWidgetTests {
         precondition(CareWidgetStore.snapshot().status == "빗소리 반복 재생")
         try await tap(.cancel)
         precondition(CareWidgetStore.snapshot().panel == nil)
+    }
+
+    static func feedingActions() async throws {
+        let child = UUID().uuidString
+        try publish(babyId: child)
+        var records = [[String: Any]]()
+        CareMockProtocol.handler = { req in
+            precondition(req.httpMethod == "POST" && req.url?.path == "/rest/v1/growth_entries")
+            let row = body(req)
+            precondition(row["baby_id"] as? String == child && row["household_id"] as? String == household)
+            precondition(row["created_by"] as? String == user)
+            records.append(row)
+            return (201, [["id": row["id"]!]])
+        }
+        try await tap(.feed)
+        precondition(CareWidgetStore.snapshot().panel == .feedMenu)
+        try await tap(.medicine)
+        precondition(CareWidgetStore.snapshot().draftMedicine == nil)
+        do {
+            try await tap(.save)
+            fatalError("medicine without a selection was recorded")
+        } catch CareWidgetError.contextChanged {}
+        try await tap(.iron)
+        let stale = CareWidgetStore.snapshot()
+        try await tap(.back)
+        precondition(CareWidgetStore.snapshot().panel == .feedMenu && CareWidgetStore.snapshot().draftMedicine == nil)
+        try await tap(.cancel)
+        precondition(records.isEmpty && CareWidgetStore.snapshot().panel == nil)
+        for (action, medicine) in [(PatternAction.antidiarrheal, "지사제"), (.fever, "해열제"),
+                                   (.diarrhea, "설사약"), (.iron, "철분제")] {
+            let count = records.count
+            try await tap(.feed)
+            try await tap(.medicine)
+            try await tap(.iron)
+            try await tap(action)
+            do {
+                try await tap(.save, from: stale)
+                fatalError("previous medicine draft was accepted")
+            } catch CareWidgetError.contextChanged {}
+            precondition(records.count == count)
+            try await tap(.save)
+            let row = records.last!
+            precondition(records.count == count + 1 && row["category"] as? String == "건강·병원")
+            precondition(row["title"] as? String == "약 복용 · " + medicine && row["note"] as? String == "약 이름: " + medicine)
+            precondition(row["feeding_ml"] == nil && row["feeding_type"] == nil && row["feeding_minutes"] == nil)
+        }
+        try await tap(.feed)
+        try await tap(.solid)
+        precondition(CareWidgetStore.snapshot().draftFood == .rice && CareWidgetStore.snapshot().draftMl == 100)
+        try await tap(.less)
+        try await tap(.beef)
+        try await tap(.save)
+        let solid = records.last!
+        precondition(solid["title"] as? String == "소고기 쌀죽" && solid["feeding_ml"] as? Int == 90)
+        precondition(solid["feeding_type"] as? String == "이유식" && solid["note"] as? String == "소고기 쌀죽 · 90cc")
+        precondition(CareWidgetStore.snapshot().lastFeedAt == nil && CareWidgetStore.snapshot().lastStoolAt == nil)
+        precondition(CareWidgetStore.snapshot().lastFormulaAt == nil && CareWidgetStore.snapshot().lastDiaperAt == nil)
+        try await tap(.feed)
+        try await tap(.breast)
+        precondition(CareWidgetStore.snapshot().draftSide == .left && CareWidgetStore.snapshot().draftMinutes == 10)
+        for _ in 0..<3 { try await tap(.less) }
+        precondition(CareWidgetStore.snapshot().draftMinutes == 5)
+        for _ in 0..<25 { try await tap(.more) }
+        precondition(CareWidgetStore.snapshot().draftMinutes == 120)
+        try await tap(.right)
+        precondition(CareWidgetStore.snapshot().draftSide == .right)
+        try await tap(.both)
+        try await tap(.save)
+        let breast = records.last!
+        precondition(breast["title"] as? String == "모유 수유" && breast["feeding_type"] as? String == "모유")
+        precondition(breast["feeding_side"] as? String == "양쪽" && breast["feeding_minutes"] as? Int == 120)
+        precondition(breast["feeding_ml"] == nil && CareWidgetStore.snapshot().lastFeedAt != nil)
+        precondition(CareWidgetStore.snapshot().lastFormulaAt == nil && CareWidgetStore.snapshot().formulaTodayMl == 0)
+        for (action, title) in [(PatternAction.pumped, "유축모유 수유"), (.formula, "분유 수유")] {
+            try await tap(.feed)
+            try await tap(action)
+            precondition(CareWidgetStore.snapshot().draftMl == 100)
+            try await tap(.preset80)
+            try await tap(.more)
+            try await tap(.save)
+            let row = records.last!
+            precondition(row["title"] as? String == title && row["feeding_type"] as? String == "젖병")
+            precondition(row["feeding_ml"] as? Int == 90 && row["feeding_side"] == nil && row["feeding_minutes"] == nil)
+        }
+        precondition(records.count == 8 && Set(records.map { $0["id"] as! String }).count == 8)
+        precondition(CareWidgetStore.snapshot().formulaTodayMl == 90 && CareWidgetStore.snapshot().lastFormulaAt != nil)
+        precondition(records.suffix(4).allSatisfy { $0["category"] as? String == "수유·이유식" })
+
+        // The first reply is lost after commit. An identical retry must reuse the UUID.
+        var attempted = [[String: Any]]()
+        var deleted = false
+        CareMockProtocol.handler = { req in
+            if req.httpMethod == "POST" {
+                attempted.append(body(req))
+                if attempted.count == 1 { throw URLError(.networkConnectionLost) }
+                return (201, [])
+            }
+            if req.httpMethod == "GET" { return (200, [returnedRow(attempted[0])]) }
+            precondition(req.httpMethod == "DELETE" && req.url?.absoluteString.contains("xmin=eq.738") == true)
+            deleted = true
+            return (200, [["id": attempted[0]["id"]!]])
+        }
+        try await tap(.feed)
+        try await tap(.medicine)
+        try await tap(.fever)
+        try await tap(.save)
+        precondition(CareWidgetStore.snapshot().status?.contains("대기") == true)
+        try await CareWidgetStore.retryPending()
+        precondition(attempted.count == 2 && NSDictionary(dictionary: attempted[0]).isEqual(to: attempted[1]))
+        let saved = CareWidgetStore.snapshot()
+        try await CareWidgetStore.undo(scope: saved.scope, id: saved.undoID!)
+        precondition(deleted && CareWidgetStore.snapshot().lastStoolAt == nil)
+        print("Passed feeding menu, five record types, medicine selection, date-independent retry UUID and undo.")
+    }
+
+    static func summaryActions() async throws {
+        let child = UUID().uuidString
+        let now = Date()
+        let firstFeed = now.addingTimeInterval(-6000)
+        let firstSleep = now.addingTimeInterval(-1320)
+        let firstDiaper = now.addingTimeInterval(-7380)
+        func sendSummary(_ formula: Date?, _ ml: Int) throws {
+            try CareWidgetStore.publish(userId: user, householdId: household, babyId: child, babyName: "Test",
+                feedingMl: 120, lastFeedAt: now, lastStoolAt: nil, apiURL: origin, apiKey: "sb_publishable_mock",
+                accessToken: token(user), lastFormulaAt: formula, lastSleepAt: firstSleep,
+                lastDiaperAt: firstDiaper, formulaTodayMl: ml, summaryDay: CareWidgetSnapshot.dayKey(now))
+        }
+        try sendSummary(firstFeed, 240)
+        let before = CareWidgetStore.snapshot()
+        precondition(before.lastFormulaAt == firstFeed && before.lastSleepAt == firstSleep)
+        precondition(before.lastDiaperAt == firstDiaper && before.formulaTodayMl == 240)
+        var row = [String: Any]()
+        var tries = 0
+        CareMockProtocol.handler = { req in
+            if req.httpMethod == "GET" { return (200, [returnedRow(row)]) }
+            if req.httpMethod == "DELETE" { return (200, [["id": row["id"]!]]) }
+            tries += 1
+            if tries == 1 {
+                row = body(req)
+                throw URLError(.networkConnectionLost)
+            }
+            if tries == 2 {
+                precondition(body(req)["id"] as? String == row["id"] as? String)
+                return (201, [])
+            }
+            row = body(req)
+            return (201, [["id": row["id"]!]])
+        }
+        try await tap(.feed)
+        try await tap(.formula)
+        try await tap(.save)
+        precondition(CareWidgetStore.snapshot().formulaTodayMl == 240 && CareWidgetStore.snapshot().lastFormulaAt == firstFeed)
+        try sendSummary(now, 340)
+        try await CareWidgetStore.retryPending()
+        let saved = CareWidgetStore.snapshot()
+        precondition(saved.formulaTodayMl == 340 && saved.lastFormulaAt! > firstFeed)
+        precondition(saved.lastSleepAt == firstSleep && saved.lastDiaperAt == firstDiaper)
+        try sendSummary(firstFeed, 240)
+        precondition(CareWidgetStore.snapshot().formulaTodayMl == 340)
+        _ = try await CareWidgetStore.sync(scope: saved.scope)
+        try sendSummary(saved.lastFormulaAt, 340)
+        precondition(CareWidgetStore.snapshot().formulaTodayMl == 340)
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now)!
+        precondition(CareWidgetStore.snapshot(at: tomorrow).formulaTodayMl == 0)
+        try await CareWidgetStore.undo(scope: saved.scope, id: saved.undoID!)
+        let undone = CareWidgetStore.snapshot()
+        precondition(undone.formulaTodayMl == 240 && undone.lastFormulaAt == firstFeed)
+        try await tap(.diaper)
+        try await tap(.save)
+        let diaper = CareWidgetStore.snapshot()
+        precondition(diaper.lastDiaperAt! > firstDiaper && diaper.lastStoolAt == nil && diaper.lastFormulaAt == firstFeed)
+        try await CareWidgetStore.undo(scope: diaper.scope, id: diaper.undoID!)
+        precondition(CareWidgetStore.snapshot().lastDiaperAt == firstDiaper)
+        try publish(userId: alternateUser, babyId: child)
+        let other = CareWidgetStore.snapshot()
+        precondition(other.lastDiaperAt == nil && other.lastFormulaAt == nil && other.lastSleepAt == nil && other.formulaTodayMl == 0)
+        print("Passed confirmed formula, sleep and diaper summaries, retry, day rollover, undo and account switch.")
+    }
+
+    static func profileSummary(_ directory: URL) throws {
+        let now = Date()
+        let day = CareWidgetSnapshot.dayKey(now)
+        let next = Calendar(identifier: .gregorian).date(byAdding: .day, value: 1, to: now)!
+        let onePixel = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        let jpeg = NSMutableData()
+        let writer = CGImageDestinationCreateWithData(jpeg, "public.jpeg" as CFString, 1, nil)!
+        CGImageDestinationAddImage(writer, onePixel.makeImage()!, nil)
+        precondition(CGImageDestinationFinalize(writer))
+        func send(_ bytes: Data?, age: Int? = 158) throws {
+            try CareWidgetStore.publish(userId: user, householdId: household, babyId: baby, babyName: "Test",
+                feedingMl: 120, lastFeedAt: nil, lastStoolAt: nil, apiURL: origin, apiKey: "sb_publishable_mock",
+                accessToken: token(user), formulaTodayMl: 665, summaryDay: day, babyAgeDays: age, babyPhoto: bytes)
+        }
+        try send(jpeg as Data)
+        let current = CareWidgetStore.snapshot(at: now)
+        precondition(current.babyPhoto == jpeg as Data && current.babyAgeDays == 158)
+        precondition(current.formulaTodayMl == 665 && current.onDay(of: next).formulaTodayMl == 0)
+        precondition(current.onDay(of: next).babyAgeDays == 159 && CareWidgetStore.snapshot(at: next).babyAgeDays == 159)
+        precondition(CareWidgetSnapshot.elapsed(since: now.addingTimeInterval(-6000), at: now) == "1시간 40분 전")
+        precondition(CareWidgetSnapshot.elapsed(since: now.addingTimeInterval(-1320), at: now, ongoing: true) == "22분")
+        precondition(CareWidgetSnapshot.elapsed(since: now.addingTimeInterval(-7380), at: now) == "2시간 3분 전")
+        precondition(CareWidgetSnapshot.elapsed(since: nil, at: now) == "기록 없음")
+        try send(Data([0x89, 0x50, 0x4e, 0x47]), age: 0)
+        precondition(CareWidgetStore.snapshot().babyPhoto == nil && CareWidgetStore.snapshot().babyAgeDays == 0)
+        let file = directory.appendingPathComponent("care-widget-v1.json")
+        var ledger = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+        var profile = ledger["profile"] as! [String: Any]
+        profile["clock"] = jpeg.base64EncodedString()
+        ledger["profile"] = profile
+        try JSONSerialization.data(withJSONObject: ledger).write(to: file)
+        precondition(CareWidgetStore.snapshot().babyPhoto == nil)
+        try send(nil, age: nil)
+        let saved = try String(contentsOf: file, encoding: .utf8)
+        precondition(!saved.contains(#""clock""#) && CareWidgetStore.snapshot().babyAgeDays == nil)
+        try send(jpeg as Data)
+        try publish(userId: alternateUser, babyId: baby)
+        let other = CareWidgetStore.snapshot()
+        precondition(other.babyPhoto == nil && other.babyAgeDays == nil && other.formulaTodayMl == 0)
+        print("Passed small JPEG, legacy clock removal, elapsed time, D+0, midnight rollover and profile isolation.")
     }
 }

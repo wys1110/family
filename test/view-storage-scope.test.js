@@ -9,12 +9,12 @@ test.each([demoKey, liveKey])('deferred navigation persists only the core view k
   const nav = { ...element(), querySelector: () => ({ hidden: false }) };
   const main = element(), action = element();
   const state = { activeView: 'growth' };
-  const window = { FAMILY_DEFERRED_MODULES: { groups: { travel: ['travel'] }, prepare: vi.fn(), load: () => new Promise(() => {}) }, addEventListener() {} };
+  const window = { FAMILY_DEFERRED_MODULES: { groups: { english: ['english-stories'] }, prepare: vi.fn(), load: () => new Promise(() => {}) }, addEventListener() {} };
   const context = { ACTIVE_VIEW_KEY: key, state, window, localStorage: { setItem: (k, v) => store.set(k, v) }, switchView: view => { state.activeView = view; }, document: { querySelector: selector => selector === '.view-tabs' ? nav : selector === 'main' ? main : action, createElement: element, addEventListener() {} } };
   vm.createContext(context);
   vm.runInContext(readFileSync('deferred-tabs.js', 'utf8'), context);
-  context.switchView('travel');
-  expect(store.get(key)).toBe('travel');
+  context.switchView('english');
+  expect(store.get(key)).toBe('english');
   expect(store.get(key === demoKey ? liveKey : demoKey)).toBe(key === demoKey ? 'settings' : 'growth');
 });
 

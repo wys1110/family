@@ -6,34 +6,80 @@
         android:textSize="14sp" android:gravity="center" />
     <LinearLayout android:id="@+id/dashboard" android:layout_width="match_parent" android:layout_height="match_parent"
         android:orientation="horizontal" android:visibility="gone">
-        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
-            android:layout_weight="2" android:orientation="vertical">
-            <ImageView android:id="@+id/clock" android:layout_width="match_parent" android:layout_height="0dp"
-                android:layout_weight="1" android:contentDescription="@string/care_title" />
-            <TextView android:id="@+id/no_clock" android:layout_width="match_parent" android:layout_height="0dp"
-                android:layout_weight="1" android:text="@string/care_no_clock" android:gravity="center"
-                android:textColor="#554779" android:textSize="13sp" android:visibility="gone" />
-            <TextView android:id="@+id/notice" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textColor="#554779" android:gravity="center" android:textSize="11sp"
-                android:maxLines="2" android:ellipsize="end" android:visibility="gone" />
+        <LinearLayout android:id="@+id/summary" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="2" android:orientation="vertical" android:paddingStart="7dp" android:paddingEnd="4dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.55"
+                android:orientation="horizontal" android:gravity="center_vertical">
+                <FrameLayout android:layout_width="32dp" android:layout_height="32dp" android:layout_marginEnd="5dp">
+                    <ImageView android:id="@+id/baby_photo" android:layout_width="match_parent" android:layout_height="match_parent"
+                        android:importantForAccessibility="no" android:scaleType="fitCenter" />
+                    <TextView android:id="@+id/baby_initial" android:layout_width="match_parent" android:layout_height="match_parent"
+                        android:background="@drawable/care_avatar" android:gravity="center" android:textColor="#6854A8"
+                        android:textSize="15sp" android:textStyle="bold" android:importantForAccessibility="no" />
+                </FrameLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+                    android:orientation="vertical">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+                        android:orientation="horizontal" android:baselineAligned="false">
+                        <TextView android:id="@+id/baby_name" style="@style/CareSummaryText" android:gravity="start|center_vertical"
+                            android:layout_weight="1.4" android:autoSizeMaxTextSize="15sp" />
+                        <TextView android:id="@+id/baby_age" style="@style/CareSummaryText" android:textColor="#6953A8"
+                            android:autoSizeMaxTextSize="12sp" />
+                    </LinearLayout>
+                    <TextView android:id="@+id/formula_total" style="@style/CareSummaryText" android:layout_width="match_parent"
+                        android:layout_height="0dp" android:gravity="start|center_vertical" android:textColor="#6953A8"
+                        android:autoSizeMaxTextSize="14sp" />
+                </LinearLayout>
+            </LinearLayout>
+            <FrameLayout android:layout_width="match_parent" android:layout_height="1dp" android:background="#E8E4F1" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+                android:orientation="horizontal" android:baselineAligned="false">
+                <TextView android:id="@+id/formula_status" style="@style/CareSummaryText" android:text="@string/care_formula"
+                    android:textColor="#C04B22" android:layout_weight="0.49" android:gravity="start|center_vertical"
+                    android:autoSizeMaxTextSize="13sp" />
+                <TextView android:id="@+id/formula_since" android:layout_marginStart="4dp" style="@style/CareSummaryText" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+                android:orientation="horizontal" android:baselineAligned="false">
+                <TextView android:id="@+id/sleep_status" style="@style/CareSummaryText" android:text="@string/care_sleep"
+                    android:textColor="#485DB6" android:layout_weight="0.49" android:gravity="start|center_vertical"
+                    android:autoSizeMaxTextSize="13sp" />
+                <TextView android:id="@+id/sleep_since" android:layout_marginStart="4dp" style="@style/CareSummaryText" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+                android:orientation="horizontal" android:baselineAligned="false">
+                <TextView android:id="@+id/diaper_status" style="@style/CareSummaryText" android:text="@string/care_diaper"
+                    android:textColor="#905D0A" android:layout_weight="0.49" android:gravity="start|center_vertical"
+                    android:autoSizeMaxTextSize="13sp" />
+                <TextView android:id="@+id/diaper_since" android:layout_marginStart="4dp" style="@style/CareSummaryText" />
+            </LinearLayout>
+            <TextView android:id="@+id/notice" style="@style/CareSummaryText" android:layout_width="match_parent"
+                android:layout_height="0dp" android:layout_weight="0.8" android:gravity="center" android:textColor="#554779"
+                android:autoSizeMaxTextSize="11sp" android:visibility="gone" />
         </LinearLayout>
         <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
             android:orientation="vertical">
             <LinearLayout android:id="@+id/sleep" android:layout_width="match_parent" android:layout_height="0dp"
                 android:layout_weight="1" android:gravity="center" android:orientation="vertical">
-                <Chronometer android:id="@+id/elapsed" android:layout_width="match_parent" android:layout_height="29dp"
-                    android:background="@drawable/care_sleep" android:gravity="center" android:textColor="#403567"
-                    android:textSize="12sp" android:textStyle="bold" android:visibility="gone" />
-                <ImageView android:id="@+id/sleep_icon" style="@style/CareShortcutPicture"
-                    android:background="@drawable/care_sleep" android:src="@drawable/care_icon_sleep" />
+                <FrameLayout style="@style/CareShortcutSlot">
+                    <ImageView style="@style/CareShortcutPicture" android:src="@drawable/care_sleep" />
+                    <ImageView android:id="@+id/sleep_icon" style="@style/CareShortcutPicture" android:src="@drawable/care_icon_sleep" />
+                    <Chronometer android:id="@+id/elapsed" android:layout_width="match_parent" android:layout_height="match_parent"
+                        android:gravity="center" android:textColor="#403567" android:visibility="gone"
+                        android:textSize="11dp" android:textStyle="bold" android:maxLines="1" android:includeFontPadding="false"
+                        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9dp" android:autoSizeMaxTextSize="12sp"
+                        android:autoSizeStepGranularity="1dp" />
+                </FrameLayout>
                 <TextView android:id="@+id/sleep_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="@string/care_sleep" android:textSize="12sp" android:textColor="#332F41"
                     android:maxLines="1" android:paddingTop="2dp" android:includeFontPadding="false" />
             </LinearLayout>
             <LinearLayout android:id="@+id/diaper" android:layout_width="match_parent" android:layout_height="0dp"
                 android:layout_weight="1" android:gravity="center" android:orientation="vertical">
-                <ImageView style="@style/CareShortcutPicture"
-                    android:background="@drawable/care_diaper" android:src="@drawable/care_icon_diaper" />
+                <FrameLayout style="@style/CareShortcutSlot">
+                    <ImageView style="@style/CareShortcutPicture" android:src="@drawable/care_diaper" />
+                    <ImageView style="@style/CareShortcutPicture" android:src="@drawable/care_icon_diaper" />
+                </FrameLayout>
                 <TextView android:id="@+id/diaper_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="@string/care_diaper" android:textSize="12sp" android:textColor="#332F41"
                     android:maxLines="1" android:paddingTop="2dp" android:includeFontPadding="false" />
@@ -46,20 +92,41 @@
                 android:text="@string/care_retry" android:textSize="12sp" android:textColor="#332F41" android:visibility="gone" />
             <LinearLayout android:id="@+id/feed" android:layout_width="match_parent" android:layout_height="0dp"
                 android:layout_weight="1" android:gravity="center" android:orientation="vertical">
-                <ImageView style="@style/CareShortcutPicture"
-                    android:background="@drawable/care_feed" android:src="@drawable/care_icon_feed" />
+                <FrameLayout style="@style/CareShortcutSlot">
+                    <ImageView style="@style/CareShortcutPicture" android:src="@drawable/care_feed" />
+                    <ImageView style="@style/CareShortcutPicture" android:src="@drawable/care_icon_feed" />
+                </FrameLayout>
                 <TextView android:id="@+id/feed_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="@string/care_feed" android:textSize="12sp" android:textColor="#332F41"
                     android:maxLines="1" android:paddingTop="2dp" android:includeFontPadding="false" />
             </LinearLayout>
             <LinearLayout android:id="@+id/lullaby" android:layout_width="match_parent" android:layout_height="0dp"
                 android:layout_weight="1" android:gravity="center" android:orientation="vertical">
-                <ImageView style="@style/CareShortcutPicture"
-                    android:background="@drawable/care_lullaby" android:src="@drawable/care_icon_lullaby" />
+                <FrameLayout style="@style/CareShortcutSlot">
+                    <ImageView style="@style/CareShortcutPicture" android:src="@drawable/care_lullaby" />
+                    <ImageView style="@style/CareShortcutPicture" android:src="@drawable/care_icon_lullaby" />
+                </FrameLayout>
                 <TextView android:id="@+id/lullaby_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="@string/care_lullaby" android:textSize="12sp" android:textColor="#332F41"
                     android:maxLines="1" android:paddingTop="2dp" android:includeFontPadding="false" />
             </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/feed_menu" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical" android:paddingStart="3dp" android:paddingEnd="3dp" android:visibility="gone">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:orientation="horizontal">
+            <TextView android:id="@+id/pick_breast" style="@style/CareFeedChoice" android:text="@string/care_breast" />
+            <TextView android:id="@+id/pick_pumped" style="@style/CareFeedChoice" android:text="@string/care_pumped" />
+            <TextView android:id="@+id/pick_formula" style="@style/CareFeedChoice" android:text="@string/care_formula" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:orientation="horizontal">
+            <TextView android:id="@+id/pick_solid" style="@style/CareFeedChoice" android:text="@string/care_solid" />
+            <TextView android:id="@+id/pick_medicine" style="@style/CareFeedChoice" android:text="@string/care_medicine" />
+            <TextView android:id="@+id/menu_cancel" style="@style/CareFeedChoice" android:background="@drawable/care_cancel_button"
+                android:text="@string/care_cancel" android:textColor="#68617A" />
         </LinearLayout>
     </LinearLayout>
 
@@ -87,6 +154,15 @@
             <TextView android:id="@+id/ml80" style="@style/CareOption" android:text="@string/care_ml80" />
             <TextView android:id="@+id/ml100" style="@style/CareOption" android:text="@string/care_ml100" />
             <TextView android:id="@+id/ml120" style="@style/CareOption" android:text="@string/care_ml120" />
+            <TextView android:id="@+id/left" style="@style/CareOption" android:visibility="gone" />
+            <TextView android:id="@+id/right" style="@style/CareOption" android:visibility="gone" />
+            <TextView android:id="@+id/bilateral" style="@style/CareOption" android:visibility="gone" />
+            <TextView android:id="@+id/rice" style="@style/CareOption" android:visibility="gone" android:layout_weight="1.4" />
+            <TextView android:id="@+id/beef" style="@style/CareOption" android:visibility="gone" android:layout_weight="2" />
+            <TextView android:id="@+id/med1" style="@style/CareOption" android:visibility="gone" />
+            <TextView android:id="@+id/med2" style="@style/CareOption" android:visibility="gone" />
+            <TextView android:id="@+id/med3" style="@style/CareOption" android:visibility="gone" />
+            <TextView android:id="@+id/med4" style="@style/CareOption" android:visibility="gone" />
             <TextView android:id="@+id/more" style="@style/CareOption" android:text="@string/care_more" />
         </LinearLayout>
         <LinearLayout android:id="@+id/diaper_row" android:layout_width="match_parent" android:layout_height="0dp"

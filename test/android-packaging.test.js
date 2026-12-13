@@ -30,7 +30,7 @@ test('native bridge is loaded by the app shell and only intercepts external link
   expect(bridge).toContain("app.exitApp?.()");
 });
 
-test('the Android home screen provides an isolated clock and the four family shortcuts', () => {
+test('the Android home screen provides a scoped care summary and the four family shortcuts', () => {
   const root = 'android/app/src/main/';
   const manifest = read(root+'AndroidManifest.xml');
   expect(manifest).toMatch(/receiver android:name="\.CareWidget" android:exported="false"/);
@@ -41,9 +41,12 @@ test('the Android home screen provides an isolated clock and the four family sho
   expect(provider).toContain('PendingIntent.FLAG_IMMUTABLE');
   expect(provider).toContain('PendingIntent.getBroadcast(');
   expect(provider).toContain('CareActions.save(');
-  expect(provider).not.toMatch(/PendingIntent.getActivity|startActivity|MainActivity/);
+  expect(provider.match(/PendingIntent\.getActivity\(/g)).toHaveLength(1);
+  expect(provider).toContain('setOnClickPendingIntent(R.id.summary, clock)');
+  expect(provider).toContain('appendPath("clock").appendQueryParameter("scope", scope)');
+  expect(provider).not.toContain('startActivity(');
   expect(provider).toContain('setChronometer(R.id.elapsed');
-  for (const kind of ['sleep','feed','diaper','lullaby','ml80','ml100','ml120','formula','wet','stool','both','cancel','retry','rain','waves','music_stop','music_close']) {
+  for (const kind of ['sleep','feed','diaper','lullaby','pick_breast','pick_pumped','pick_formula','pick_solid','pick_medicine','ml80','ml100','ml120','formula','wet','stool','both','cancel','retry','rain','waves','music_stop','music_close']) {
     expect(controls).toContain('@+id/'+kind+'"');
     expect(provider).toContain('setOnClickPendingIntent(R.id.'+kind+',');
   }
