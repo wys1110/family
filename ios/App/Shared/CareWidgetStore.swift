@@ -1,8 +1,14 @@
 import Foundation
 import Security
 import Darwin
+#if os(iOS) && !CARE_WIDGET_TEST
+import ActivityKit
+#endif
 
-enum CareWidgetKind: String, Codable { case feed, stool }
+enum CareWidgetKind: String, Codable { case feed, stool, urine, both }
+enum CarePanel: String, Codable { case feed, diaper, lullaby }
+enum LullabyAction: String { case rain, waves, stop }
+enum PatternAction: String { case feed, diaper, less, more, save, urine, stool, both, cancel, sleep, lullaby, info }
 
 struct CareWidgetSnapshot {
     var scope = ""
@@ -16,6 +22,10 @@ struct CareWidgetSnapshot {
     var clock: Data?
     var sleepTicket: String?
     var sleeping = false
+    var sleepStartedAt: Date?
+    var pendingSleep = false
+    var panel: CarePanel?
+    var draftMl = 120
     var status: String?
     static let empty = CareWidgetSnapshot()
 }
@@ -51,6 +61,12 @@ private struct CareProfile: Codable {
     var clock: Data?
     var sleepTicket: String?
     var sleeping: Bool?
+    var sleepSession: UUID?
+    var sleepCheckedAt: Date?
+    var needsSleepRefresh: Bool?
+    var sleepStartedAt: Date?
+    var panel: CarePanel?
+    var draftMl: Int?
     var notice: String?
     var needsRefresh = false
 }
@@ -66,6 +82,7 @@ private struct CareEntry: Codable {
     let prior: Date?
     // Capture the local calendar date and time at the tap, including on an offline trip.
     let day, time: String
+    var formula: Bool?
     var phase = Phase.insert
     var attempted = false
     var authRequired = false
@@ -76,9 +93,9 @@ private struct CareEntry: Codable {
         var body: [String: Any] = ["id": id, "household_id": owner.household.uuidString,
             "baby_id": owner.baby.uuidString, "created_by": owner.user.uuidString,
             "entry_date": day, "entry_time": time, "category": kind == .feed ? "수유·이유식" : "기저귀",
-            "title": kind == .feed ? "젖병 수유" : "기저귀 교체"]
+            "title": kind == .feed ? (formula == true ? "분유 수유" : "젖병 수유") : "기저귀 교체"]
         if kind == .feed { body["feeding_type"] = "젖병"; body["feeding_ml"] = amount }
-        else { body["diaper_kind"] = "대변" }
+        else { body["diaper_kind"] = kind == .both ? "소변·대변" : kind == .urine ? "소변" : "대변" }
         return body
     }
 
@@ -110,7 +127,16 @@ private struct CareEntry: Codable {
     }
 }
 
+private struct SleepRequest: Codable, Equatable {
+    let owner: CareOwner
+    let id: UUID
+    let start: Bool
+    let at: Date
+    var authRequired = false
+}
+
 private struct CareLedger: Codable {
+    var sleepRequests: [SleepRequest]?
     var profile: CareProfile?
     var entries: [CareEntry] = []
 
@@ -123,9 +149,12 @@ private struct CareLedger: Codable {
         result.clock = p.clock
         result.sleepTicket = p.sleepTicket
         result.sleeping = p.sleeping ?? false
+        result.sleepStartedAt = p.sleepStartedAt
+        result.panel = p.panel
+        result.draftMl = p.draftMl ?? p.amount
         for entry in own where entry.phase != .undo && !entry.reflectedByApp {
             if entry.kind == .feed { result.lastFeedAt = max(entry.at, result.lastFeedAt ?? entry.at) }
-            else { result.lastStoolAt = max(entry.at, result.lastStoolAt ?? entry.at) }
+            else if entry.kind != .urine { result.lastStoolAt = max(entry.at, result.lastStoolAt ?? entry.at) }
         }
         if let entry = newest, entry.expires > now, entry.phase != .undo {
             result.undoID = entry.id
@@ -135,6 +164,10 @@ private struct CareLedger: Codable {
         else if own.contains(where: { $0.phase == .undo }) { result.status = "되돌리기 전송 대기" }
         else if own.contains(where: { $0.phase == .insert }) { result.status = "이 iPhone에 저장 · 전송 대기" }
         else { result.status = p.notice }
+        if let job = sleepRequests?.first(where: { $0.owner == p.owner }) {
+            result.pendingSleep = true
+            result.status = job.authRequired ? "수면 전송 대기 · 가족 앱을 열어 주세요" : "수면 전송 대기 · 다시 시도해 주세요"
+        }
         return result
     }
 }
@@ -152,6 +185,7 @@ private final class CareTransport: NSObject, URLSessionTaskDelegate, @unchecked 
 }
 
 enum CareWidgetStore {
+    private static let sleepRecheckNotice = "가족 수면 상태를 다시 확인해 주세요"
     private static let group = "group.com.wys1110.family"
     private static let origin = "https://ljutcgmgtqfkwkxdbiyb.supabase.co"
     private static let endpoint = URL(string: origin + "/rest/v1/growth_entries")!
@@ -278,7 +312,8 @@ enum CareWidgetStore {
     static func publish(userId: String, householdId: String, babyId: String, babyName: String,
                         feedingMl: Int, lastFeedAt: Date?, lastStoolAt: Date?,
                         apiURL: String, apiKey: String, accessToken: String,
-                        clock: Data? = nil, sleepTicket: String? = nil, sleeping: Bool = false) throws {
+                        clock: Data? = nil, sleepTicket: String? = nil, sleeping: Bool = false,
+                        sleepSessionId: String? = nil, sleepStartedAt: Date? = nil) throws {
         guard apiURL == origin || apiURL == origin + "/",
               let user = UUID(uuidString: userId), let household = UUID(uuidString: householdId),
               let baby = UUID(uuidString: babyId), apiKey.hasPrefix("sb_publishable_"), tokenUser(accessToken) == user else {
@@ -296,8 +331,20 @@ enum CareWidgetStore {
             p.feed = lastFeedAt
             p.stool = lastStoolAt
             p.clock = clock
-            p.sleepTicket = sleepTicket.flatMap { UUID(uuidString: $0)?.uuidString.lowercased() }
-            p.sleeping = sleeping
+            let ticket = sleepTicket.flatMap { UUID(uuidString: $0)?.uuidString.lowercased() }
+            let sessionId = sleeping ? sleepSessionId.flatMap(UUID.init(uuidString:)) : nil
+            // An app publish can precede the foreground read of our just-completed RPC.
+            if p.needsSleepRefresh != true || ticket != p.sleepTicket || p.sleepSession == sessionId {
+                if p.sleepTicket != ticket || p.sleepSession != sessionId || p.sleeping != sleeping {
+                    p.revision = UUID().uuidString
+                }
+                p.sleepTicket = ticket
+                p.sleeping = sleeping
+                p.sleepSession = sessionId
+                p.sleepCheckedAt = Date()
+                p.needsSleepRefresh = false
+                p.sleepStartedAt = sleeping ? sleepStartedAt : nil
+            }
             state.entries.removeAll { $0.phase == .saved && ($0.owner != owner || ($0.expires < Date() && !p.needsRefresh)) }
             // A fresh app read is authoritative if a co-parent subsequently changed or removed a record.
             if !p.needsRefresh {
@@ -321,19 +368,219 @@ enum CareWidgetStore {
         }
     }
 
-    static func record(kind: CareWidgetKind, scope: String, revision: String, amount: Int) async throws {
+    static func perform(_ action: PatternAction, scope: String, revision: String) async throws {
+        let selection = try access { state -> (CareWidgetKind, Int)? in
+            guard var p = state.profile, p.scope == scope, p.revision == revision else {
+                throw CareWidgetError.contextChanged
+            }
+            switch (p.panel, action) {
+            case (nil, .feed):
+                p.panel = .feed
+                p.draftMl = p.amount
+            case (nil, .diaper): p.panel = .diaper
+            case (nil, .lullaby): p.panel = .lullaby
+            case (_, .info):
+                p.notice = p.sleepTicket == nil ? "수면 연결을 확인해 주세요" :
+                    p.sleeping == true ? "수면 중 버튼을 누르면 수면을 종료해요" : "수면 시작 · 수유 · 기저귀 · 자장가"
+            case (.feed, .less), (.feed, .more):
+                p.draftMl = min(3000, max(1, (p.draftMl ?? p.amount) + (action == .less ? -10 : 10)))
+            case (.feed, .save): return (.feed, p.draftMl ?? p.amount)
+            case (.diaper, .urine): return (.urine, 0)
+            case (.diaper, .stool): return (.stool, 0)
+            case (.diaper, .both): return (.both, 0)
+            case (_, .cancel):
+                p.panel = nil
+                p.draftMl = nil
+            case (nil, .sleep):
+                if state.sleepRequests?.contains(where: { $0.owner == p.owner }) != true {
+                    let start = p.sleeping != true
+                    guard p.sleepTicket != nil, start || p.sleepSession != nil else { throw CareWidgetError.unavailable }
+                    let job = SleepRequest(owner: p.owner, id: p.sleepSession ?? UUID(), start: start, at: Date())
+                    state.sleepRequests = (state.sleepRequests ?? []) + [job]
+                }
+            default: throw CareWidgetError.contextChanged
+            }
+            p.revision = UUID().uuidString
+            state.profile = p
+            return nil
+        }
+        if let (kind, amount) = selection {
+            try await record(kind: kind, scope: scope, revision: revision, amount: amount, formula: kind == .feed)
+        } else if action == .sleep {
+            try await retryPending()
+        }
+    }
+
+    static func updateLullaby(scope: String, revision: String, notice: String) throws {
+        try access { state in
+            guard var p = state.profile, p.scope == scope, p.revision == revision, p.panel == .lullaby else {
+                throw CareWidgetError.contextChanged
+            }
+            p.notice = notice
+            p.revision = UUID().uuidString
+            state.profile = p
+        }
+    }
+
+    // WidgetKit schedules these reads. Panel edits and recent app/intent updates stay local.
+    static func refreshSleep(now: Date = Date()) async throws {
+        let target = try access(write: false) { state -> (CareProfile, CareCredentials)? in
+            guard let p = state.profile, p.sleepTicket != nil, p.panel == nil,
+                  now.timeIntervalSince(p.sleepCheckedAt ?? .distantPast) >= 300,
+                  state.sleepRequests?.contains(where: { $0.owner == p.owner }) != true else { return nil }
+            let auth = try credentials()
+            guard auth.scope == p.scope else { throw CareWidgetError.contextChanged }
+            return (p, auth)
+        }
+        guard let (before, auth) = target else { return }
+        var url = URLComponents(string: origin + "/rest/v1/family_sleep_sessions")!
+        url.queryItems = [
+            URLQueryItem(name: "select", value: "id,started_at"),
+            URLQueryItem(name: "household_id", value: "eq." + before.owner.household.uuidString),
+            URLQueryItem(name: "baby_id", value: "eq." + before.owner.baby.uuidString),
+            URLQueryItem(name: "ended_at", value: "is.null"),
+            URLQueryItem(name: "cancelled_at", value: "is.null")
+        ]
+        var req = URLRequest(url: url.url!)
+        req.setValue(auth.key, forHTTPHeaderField: "apikey")
+        req.setValue("Bearer " + auth.token, forHTTPHeaderField: "Authorization")
+        req.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        let (data, response) = try await session.data(for: req)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]], rows.count <= 1 else { return }
+        var id: UUID?, started: Date?
+        if let row = rows.first {
+            id = UUID(uuidString: row["id"] as? String ?? "")
+            started = sleepDate(row["started_at"])
+            guard id != nil, started != nil else { return }
+        }
+        try access { state in
+            guard var p = state.profile, p.scope == before.scope, p.revision == before.revision,
+                  p.sleepCheckedAt == before.sleepCheckedAt else { return }
+            if p.sleepSession != id || p.sleeping != (id != nil) {
+                p.revision = UUID().uuidString
+                p.sleepSession = id
+                p.sleeping = id != nil
+                p.needsRefresh = true
+                p.needsSleepRefresh = true
+                p.notice = id == nil ? "수면이 종료됐어요" : "가족과 수면을 공유 중이에요"
+            } else if p.notice == sleepRecheckNotice {
+                p.notice = nil
+            }
+            p.sleepStartedAt = started
+            p.sleepCheckedAt = now
+            state.profile = p
+        }
+    }
+
+    private static func sleepDate(_ value: Any?) -> Date? {
+        guard let stamp = value as? String else { return nil }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return iso.date(from: stamp) ?? ISO8601DateFormatter().date(from: stamp)
+    }
+
+    // Persist before sending. The RPC deduplicates starts by request UUID and stops by session UUID.
+    private static func sendSleep() async throws {
+        let pending = try access(write: false) { state -> (SleepRequest, CareCredentials, Date?)? in
+            guard let p = state.profile, let job = state.sleepRequests?.first(where: { $0.owner == p.owner }) else { return nil }
+            let auth = try credentials()
+            guard p.scope == auth.scope else { throw CareWidgetError.contextChanged }
+            return (job, auth, p.sleepCheckedAt)
+        }
+        guard let (job, auth, checkedAt) = pending else { return }
+        var req = URLRequest(url: URL(string: origin + "/rest/v1/rpc/change_family_sleep")!)
+        req.httpMethod = "POST"
+        req.setValue(auth.key, forHTTPHeaderField: "apikey")
+        req.setValue("Bearer " + auth.token, forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        req.httpBody = try JSONSerialization.data(withJSONObject: [
+            "p_household_id": job.owner.household.uuidString, "p_baby_id": job.owner.baby.uuidString,
+            "p_session_id": job.id.uuidString, "p_action": job.start ? "start" : "stop",
+            job.start ? "p_started_at" : "p_ended_at": iso.string(from: job.at)
+        ])
+        guard let (bytes, response) = try? await session.data(for: req),
+              let http = response as? HTTPURLResponse else { return }
+        let data = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any]
+        if !(200..<300).contains(http.statusCode) {
+            try access { state in
+                guard let i = state.sleepRequests?.firstIndex(of: job) else { return }
+                if data?["code"] as? String == "P0001" || data?["code"] as? String == "42501" {
+                    state.sleepRequests?.remove(at: i)
+                    if state.profile?.scope == auth.scope {
+                        state.profile?.notice = "수면 저장 실패 · 가족 앱에서 시간과 연결을 확인해 주세요"
+                        state.profile?.needsRefresh = true
+                        state.profile?.revision = UUID().uuidString
+                    }
+                } else {
+                    state.sleepRequests?[i].authRequired = [401, 403].contains(http.statusCode)
+                }
+            }
+            return
+        }
+        guard let row = data?["session"] as? [String: Any],
+              let id = UUID(uuidString: row["id"] as? String ?? ""), job.start || job.id == id,
+              UUID(uuidString: row["household_id"] as? String ?? "") == job.owner.household,
+              UUID(uuidString: row["baby_id"] as? String ?? "") == job.owner.baby,
+              let started = sleepDate(row["started_at"]),
+              row["ended_at"] != nil, row["cancelled_at"] != nil else { return }
+        let active = row["ended_at"] is NSNull && row["cancelled_at"] is NSNull
+        guard job.start || !active else { return }
+        let recheck = try access { state -> Bool in
+            state.sleepRequests?.removeAll { $0 == job }
+            guard var p = state.profile, p.scope == auth.scope else { return false }
+            p.needsRefresh = true
+            p.revision = UUID().uuidString
+            // A completed or cancelled session can look exactly like the initial awake state.
+            // Keep a later app publication and verify against a fresh scoped read.
+            let differentSession = p.sleepSession != nil && p.sleepSession != job.id && p.sleepSession != id
+            if p.sleepCheckedAt != checkedAt || differentSession {
+                p.sleepCheckedAt = nil
+                p.notice = sleepRecheckNotice
+                state.profile = p
+                return true
+            }
+            p.sleeping = active
+            p.sleepSession = active ? id : nil
+            p.sleepCheckedAt = Date()
+            p.sleepStartedAt = active ? started : nil
+            p.needsSleepRefresh = true
+            p.notice = active ? "수면을 시작했어요" : data?["entry"] is [String: Any] ? "수면 기록을 저장했어요" : "이미 종료된 수면이에요"
+            state.profile = p
+            return false
+        }
+        #if os(iOS) && !CARE_WIDGET_TEST
+        // A delayed stop must never dismiss a different or newly started session.
+        if !active {
+            for activity in Activity<SleepAttributes>.activities where UUID(uuidString: activity.attributes.sessionId) == id {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+        }
+        #endif
+        if recheck { try? await refreshSleep() }
+    }
+
+    static func record(kind: CareWidgetKind, scope: String, revision: String, amount: Int, formula: Bool = false) async throws {
         try access { state in
             guard var p = state.profile, p.scope == scope else { throw CareWidgetError.contextChanged }
             guard revision == p.revision else {
                 // AppIntents may deliver the same button press twice. A different stale button must not log a record.
                 if state.entries.contains(where: {
-                    $0.owner == p.owner && $0.sourceRevision == revision && $0.kind == kind && (kind == .stool || $0.amount == amount)
+                    $0.owner == p.owner && $0.sourceRevision == revision && $0.kind == kind && (kind != .feed || $0.amount == amount)
                 }) { return }
                 throw CareWidgetError.contextChanged
             }
             if let prior = state.entries.last(where: { $0.owner == p.owner && $0.kind == kind }),
-               prior.phase != .undo, (kind == .stool || prior.amount == amount),
-               Date().timeIntervalSince(prior.at) < 2 { return }
+               prior.phase != .undo, (kind != .feed || prior.amount == amount),
+               Date().timeIntervalSince(prior.at) < 2 {
+                p.panel = nil
+                p.draftMl = nil
+                p.revision = UUID().uuidString
+                state.profile = p
+                return
+            }
             guard kind != .feed || (1...3000).contains(amount) else { throw CareWidgetError.invalidAmount }
             guard state.entries.filter({ $0.owner == p.owner && $0.phase != .saved }).count < 100 else { throw CareWidgetError.full }
             let now = Date()
@@ -347,8 +594,10 @@ enum CareWidgetStore {
             let previous = state.snapshot()
             state.entries.append(CareEntry(id: UUID().uuidString.lowercased(), owner: p.owner, kind: kind, sourceRevision: revision,
                 amount: amount, at: now, prior: kind == .feed ? previous.lastFeedAt : previous.lastStoolAt,
-                day: day, time: formatter.string(from: now)))
+                day: day, time: formatter.string(from: now), formula: formula))
             p.revision = UUID().uuidString
+            p.panel = nil
+            p.draftMl = nil
             p.notice = nil
             state.profile = p
         }
@@ -363,7 +612,7 @@ enum CareWidgetStore {
             let entry = state.entries[index]
             if !entry.attempted { state.entries.remove(at: index) }
             else { state.entries[index].phase = .undo }
-            if let latest = entry.kind == .feed ? p.feed : p.stool, Int(latest.timeIntervalSince1970 / 60) == Int(entry.at.timeIntervalSince1970 / 60) {
+            if entry.kind != .urine, let latest = entry.kind == .feed ? p.feed : p.stool, Int(latest.timeIntervalSince1970 / 60) == Int(entry.at.timeIntervalSince1970 / 60) {
                 if entry.kind == .feed { p.feed = entry.prior } else { p.stool = entry.prior }
             }
             p.revision = UUID().uuidString
@@ -430,6 +679,7 @@ enum CareWidgetStore {
         let lease = try lock("care-transfer.lock", wait: false)
         guard lease >= 0 else { return }
         defer { Darwin.close(lease) }
+        try await sendSleep()
         // Keep intent latency bounded even when several offline records are waiting.
         for _ in 0..<6 {
             let job = try access { state -> (CareEntry, CareCredentials)? in
@@ -481,6 +731,7 @@ enum CareWidgetStore {
             guard state.profile?.scope == scope else { return false }
             let changed = state.profile?.needsRefresh ?? false
             state.profile?.needsRefresh = false
+            state.profile?.needsSleepRefresh = false
             return changed
         }
     }

@@ -44,7 +44,13 @@ test('the install page has one signed APK matching the published hash and no fak
   const {createHash} = await import('node:crypto');
   const html = readFileSync('install/index.html','utf8');
   const file = html.match(/href="(Family-[\d.-]+\.apk)" download/)[1];
-  expect(html).toContain(createHash('sha256').update(readFileSync('install/'+file)).digest('hex'));
+  const release = JSON.parse(readFileSync('install/android.json','utf8'));
+  const gradle = readFileSync('android/app/build.gradle','utf8');
+  expect(release.file).toBe(file);
+  expect(release.versionCode).toBe(Number(gradle.match(/versionCode (\d+)/)[1]));
+  expect(release.versionName).toBe(gradle.match(/versionName "([\d.]+)"/)[1]);
+  expect(release.sha256).toBe(createHash('sha256').update(readFileSync('install/'+file)).digest('hex'));
+  expect(html).toContain(release.sha256);
   expect(html).toContain('아이폰');
   expect(html).toContain('TestFlight 준비 중');
   expect(html).not.toContain('.ipa');

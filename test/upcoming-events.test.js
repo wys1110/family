@@ -125,7 +125,8 @@ describe("upcoming family events", () => {
   });
 
   test("renders an accessible section that reuses the event editor", () => {
-    expect(index).toContain('class="upcoming-events-section"');
+    expect(index).toMatch(/<details class="upcoming-events-section" aria-labelledby="upcomingEventsTitle">\s*<summary class="section-heading">/);
+    expect(index).toMatch(/<\/summary>\s*<div id="upcomingEventsList"[^>]*><\/div>\s*<\/details>/);
     expect(index).toContain('aria-labelledby="upcomingEventsTitle"');
     expect(index).toContain('id="upcomingEventsTitle"');
     expect(index).toContain('id="upcomingEventsList"');

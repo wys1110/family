@@ -70,6 +70,11 @@ if (process.env.CAPACITOR_PLATFORM_NAME === 'ios') {
 // account-based admin fallbacks. The normal server role check remains in use.
 if (process.env.CAPACITOR_PLATFORM_NAME === 'android') {
   const root = fileURLToPath(new URL('../android/app/src/main/assets/public/', import.meta.url));
+  // Without viewport-fit=cover, Capacitor reserves the actual system bars,
+  // display cutout and keyboard insets around the entire Android WebView.
+  const index = join(root, 'index.html');
+  const html = await readFile(index, 'utf8');
+  await writeFile(index, html.replace(', viewport-fit=cover', ''));
   for (const file of ['app.js', 'family-admin.js', 'platform-request-admin.js']) {
     const path = join(root, file);
     const original = await readFile(path, 'utf8');

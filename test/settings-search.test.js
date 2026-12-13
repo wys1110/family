@@ -130,7 +130,7 @@ describe('settings search', () => {
     prepended.querySelector = (selector) => selector === 'h1, h2, h3, h4' ? { textContent: '가족 이름' } : null;
     view.insertBefore(prepended, themeCard);
     const late = new Element('section');
-    late.className = 'settings-card settings-family-space-card'; late.textContent = '가족 공간 초대 링크와 구성원';
+    late.className = 'settings-card settings-family-members-card'; late.textContent = '가족 공간 초대 링크와 구성원';
     late.querySelector = (selector) => selector === 'h1, h2, h3, h4' ? { textContent: '가족 구성원' } : null;
     view.appendChild(late);
     observer.trigger?.([{ type: 'childList', target: view, addedNodes: [hidden, prepended, late], removedNodes: [] }]);
@@ -147,9 +147,14 @@ describe('settings search', () => {
     const jump = familyRows.find((row) => row.textContent === '가족 구성원');
     expect(jump.textContent).toBe('가족 구성원');
     jump.dispatch('click');
-    expect(late.scrolled).toBe(true);
+    expect(view.dataset.settingsMode).toBe('detail');
+    expect(late.dataset.settingsOpen).toBe('');
+    expect(view.children.find(node => node.className === 'settings-return').scrolled).toBe(true);
     expect(late.focused).toBe(true);
 
+    view.children.find(node => node.className === 'settings-return').dispatch('click');
+    expect(view.dataset.settingsMode).toBe('list');
+    expect(late.dataset.settingsOpen).toBeUndefined();
     search.value = '아무것도 없음'; search.dispatch('input');
     expect(view.querySelector('[data-settings-search-status]').textContent).toContain('0');
     view.querySelector('[data-settings-search-reset]').dispatch('click');

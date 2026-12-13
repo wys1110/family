@@ -4,7 +4,7 @@ import Darwin
 // Standalone Swift test executable. The URL protocol and keychain substitute are used
 // only in builds with -D CARE_WIDGET_TEST. No real accounts, Keychain entries or HTTP.
 final class CareMockProtocol: URLProtocol, @unchecked Sendable {
-    typealias Reply = (Int, [[String: Any]])
+    typealias Reply = (Int, Any)
     static var handler: (URLRequest) throws -> Reply = { _ in (500, []) }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -165,6 +165,141 @@ struct CareWidgetTests {
         try await CareWidgetStore.undo(scope: current.scope,id: current.undoID!)
         precondition(CareWidgetStore.snapshot().undoID == nil)
         precondition(CareWidgetStore.snapshot().status?.contains("수정") == true)
+        try await patternActions()
+        print("Passed pattern actions, feeding amount, diaper kinds, sleep retries, stale taps and scope isolation.")
         print("Passed care widget contract, writes, duplicate taps, conditional undo, pending retry and account isolation.")
+    }
+
+    static func tap(_ action: PatternAction, from value: CareWidgetSnapshot = CareWidgetStore.snapshot()) async throws {
+        try await CareWidgetStore.perform(action, scope: value.scope, revision: value.revision)
+    }
+
+    static func patternActions() async throws {
+        let child = UUID().uuidString
+        let ticket = UUID().uuidString
+        func publishChild() throws {
+            try CareWidgetStore.publish(userId: user, householdId: household, babyId: child, babyName: "Test",
+                feedingMl: 120, lastFeedAt: nil, lastStoolAt: nil, apiURL: origin, apiKey: "sb_publishable_mock",
+                accessToken: token(user), sleepTicket: ticket)
+        }
+        try publishChild()
+        var records = [[String: Any]]()
+        CareMockProtocol.handler = { req in
+            let row = body(req)
+            precondition(row["baby_id"] as? String == child && row["household_id"] as? String == household)
+            records.append(row)
+            return (201, [["id": row["id"]!]])
+        }
+        try await tap(.feed)
+        try await tap(.less)
+        precondition(CareWidgetStore.snapshot().draftMl == 110)
+        try await tap(.cancel)
+        try await tap(.feed)
+        try await tap(.more)
+        let draft = CareWidgetStore.snapshot()
+        precondition(records.isEmpty && draft.draftMl == 130)
+        try await tap(.save)
+        do {
+            try await tap(.save, from: draft)
+            fatalError("stale save accepted")
+        } catch CareWidgetError.contextChanged {}
+        precondition(records.count == 1 && records[0]["feeding_ml"] as? Int == 130)
+        precondition(records[0]["title"] as? String == "분유 수유" && records[0]["feeding_type"] as? String == "젖병")
+        for (choice, kind) in [(PatternAction.urine, "소변"), (.stool, "대변"), (.both, "소변·대변")] {
+            try await tap(.diaper)
+            try await tap(choice)
+            precondition(records.last?["diaper_kind"] as? String == kind)
+            precondition((CareWidgetStore.snapshot().lastStoolAt == nil) == (choice == .urine))
+        }
+        precondition(records.count == 4 && CareWidgetStore.snapshot().panel == nil)
+        let awake = CareWidgetStore.snapshot()
+        let active = UUID().uuidString // A co-parent already started this session.
+        var posts = [[String: String]]()
+        CareMockProtocol.handler = { req in
+            precondition(req.url?.path == "/rest/v1/rpc/change_family_sleep" && req.httpMethod == "POST")
+            let payload = body(req) as! [String: String]
+            precondition(payload["p_baby_id"] == child && payload["p_household_id"] == household)
+            posts.append(payload)
+            if posts.count == 1 || posts.count == 3 { throw URLError(.networkConnectionLost) }
+            let starting = payload["p_action"] == "start"
+            var row: [String: Any] = ["id": active, "baby_id": child, "household_id": household,
+                "started_at": "2026-12-12T23:59:01.123456+00:00", "ended_at": NSNull(), "cancelled_at": NSNull()]
+            if !starting { row["ended_at"] = payload["p_ended_at"]! }
+            return (200, ["session": row, "entry": ["sleep_minutes": 30]])
+        }
+        try await tap(.sleep)
+        precondition(CareWidgetStore.snapshot().pendingSleep)
+        try publish()
+        try await CareWidgetStore.retryPending()
+        precondition(posts.count == 1 && !CareWidgetStore.snapshot().pendingSleep)
+        try publishChild()
+        try await tap(.sleep)
+        let sleeping = CareWidgetStore.snapshot()
+        precondition(posts[0] == posts[1] && posts[0]["p_action"] == "start")
+        precondition(sleeping.sleeping && !sleeping.pendingSleep && sleeping.sleepStartedAt != nil)
+        do {
+            try await tap(.sleep, from: awake)
+            fatalError("stale sleep accepted")
+        } catch CareWidgetError.contextChanged {}
+        try await tap(.sleep)
+        precondition(CareWidgetStore.snapshot().pendingSleep)
+        try await CareWidgetStore.retryPending()
+        precondition(posts.count == 4 && posts[2] == posts[3])
+        precondition(posts[2]["p_action"] == "stop" && posts[2]["p_session_id"] == active)
+        let finished = CareWidgetStore.snapshot()
+        precondition(!finished.pendingSleep && !finished.sleeping && finished.sleepStartedAt == nil)
+        precondition(finished.status?.contains("저장") == true)
+
+        // A second caregiver starts a new session. A delayed read cannot override a later app publish.
+        let later = Date().addingTimeInterval(600)
+        CareMockProtocol.handler = { req in
+            precondition(req.httpMethod == "GET" && req.url?.path == "/rest/v1/family_sleep_sessions")
+            let filters = Dictionary(uniqueKeysWithValues: URLComponents(url: req.url!, resolvingAgainstBaseURL: false)!.queryItems!.map { ($0.name, $0.value!) })
+            precondition(filters["baby_id"] == "eq." + child && filters["household_id"] == "eq." + household)
+            precondition(filters["ended_at"] == "is.null" && filters["cancelled_at"] == "is.null")
+            return (200, [["id": UUID().uuidString, "started_at": "2026-12-13T06:00:00Z"]])
+        }
+        try await CareWidgetStore.refreshSleep(now: later)
+        let updated = CareWidgetStore.snapshot()
+        precondition(updated.sleeping && updated.revision != finished.revision && updated.sleepStartedAt != nil)
+        _ = try await CareWidgetStore.sync(scope: updated.scope)
+        CareMockProtocol.handler = { _ in
+            try publishChild()
+            return (200, [["id": UUID().uuidString, "started_at": "2026-12-13T06:00:00Z"]])
+        }
+        try await CareWidgetStore.refreshSleep(now: later.addingTimeInterval(600))
+        precondition(!CareWidgetStore.snapshot().sleeping)
+
+        // Start committed, then the app published the end before the old start reply arrived.
+        var rechecked = false
+        CareMockProtocol.handler = { req in
+            if req.httpMethod == "GET" {
+                rechecked = true
+                return (200, [])
+            }
+            let payload = body(req) as! [String: String]
+            precondition(payload["p_action"] == "start")
+            try publishChild()
+            let row: [String: Any] = ["id": payload["p_session_id"]!, "household_id": household,
+                "baby_id": child, "started_at": payload["p_started_at"]!, "ended_at": NSNull(), "cancelled_at": NSNull()]
+            return (200, ["session": row])
+        }
+        try await tap(.sleep)
+        let afterLateReply = CareWidgetStore.snapshot()
+        precondition(!afterLateReply.sleeping && !afterLateReply.pendingSleep && afterLateReply.sleepStartedAt == nil)
+        precondition(rechecked && afterLateReply.status != "수면을 시작했어요")
+
+        try await tap(.info)
+        try await tap(.lullaby)
+        let menu = CareWidgetStore.snapshot()
+        precondition(menu.panel == .lullaby)
+        try CareWidgetStore.updateLullaby(scope: menu.scope, revision: menu.revision, notice: "빗소리 반복 재생")
+        do {
+            try CareWidgetStore.updateLullaby(scope: menu.scope, revision: menu.revision, notice: "stale")
+            fatalError("stale audio control accepted")
+        } catch CareWidgetError.contextChanged {}
+        precondition(CareWidgetStore.snapshot().status == "빗소리 반복 재생")
+        try await tap(.cancel)
+        precondition(CareWidgetStore.snapshot().panel == nil)
     }
 }

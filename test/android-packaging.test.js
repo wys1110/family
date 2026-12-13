@@ -39,8 +39,47 @@ test('the Android home screen provides an isolated clock and the four family sho
   const controls = read(root+'res/layout/care_widget.xml');
   const provider = read(root+'java/com/wys1110/family/CareWidget.java');
   expect(provider).toContain('PendingIntent.FLAG_IMMUTABLE');
-  for (const kind of ['clock','sleep','feed','diaper','lullaby']) {
+  expect(provider).toContain('PendingIntent.getBroadcast(');
+  expect(provider).toContain('CareActions.save(');
+  expect(provider).not.toMatch(/PendingIntent.getActivity|startActivity|MainActivity/);
+  expect(provider).toContain('setChronometer(R.id.elapsed');
+  for (const kind of ['sleep','feed','diaper','lullaby','formula','wet','stool','both','retry','rain','waves','music_stop','music_close']) {
     expect(controls).toContain('@+id/'+kind+'"');
     expect(provider).toContain('setOnClickPendingIntent(R.id.'+kind+',');
   }
+});
+
+test('Android requests widget pinning only from a supported foreground activity and reports the request', () => {
+  const plugin = read('android/app/src/main/java/com/wys1110/family/CareWidgetPlugin.java');
+  const method = plugin.split('@PluginMethod public void requestPin(PluginCall call)')[1]?.split('@PluginMethod')[0];
+  expect(method).toContain('executeOnMainThread');
+  expect(method).toContain('boolean requested = false');
+  const request = 'requested = manager.requestPinAppWidget(new ComponentName(activity, CareWidget.class), null, null)';
+  expect(method).toContain(request);
+  const guards = method.slice(0, method.indexOf(request));
+  expect(guards).toContain('Build.VERSION.SDK_INT >= Build.VERSION_CODES.O');
+  expect(guards).toContain('activity.hasWindowFocus()');
+  expect(guards).toContain('manager.isRequestPinAppWidgetSupported()');
+  expect(method).toContain('catch (RuntimeException');
+  expect(method).toContain('result.put("requested", requested)');
+  expect(method).toContain('call.resolve(result)');
+  expect(method).not.toMatch(/"(installed|pinned)"/);
+});
+
+test('Android care writes keep the original selection and request through offline retries', () => {
+  const java = name => read('android/app/src/main/java/com/wys1110/family/'+name+'.java');
+  const api = java('CareApi');
+  const actions = java('CareActions');
+  const vault = java('CareVault');
+  expect(api).toContain('setInstanceFollowRedirects(false)');
+  expect(api).toContain('resolution=ignore-duplicates,return=representation');
+  expect(api).toContain('rpc/change_family_sleep');
+  expect(api).toContain(read('config.js').match(/supabaseUrl: "([^"]+)"/)[1]);
+  expect(vault).toContain('AndroidKeyStore');
+  expect(vault).toContain('AES/GCM/NoPadding');
+  expect(actions).toContain('!scope.equals(prefs.getString("scope", null))');
+  expect(actions).toContain('!revision.equals(prefs.getString("revision", null))');
+  expect(actions).toContain('retry ? CareVault.open(outbox,');
+  expect(actions.indexOf('putString(outbox, CareVault.seal')).toBeLessThan(actions.indexOf('CareApi.post('));
+  expect(api + actions + vault + java('CareWidgetPlugin')).not.toMatch(/refreshToken|refresh_token|\bLog\.|System\.out/);
 });

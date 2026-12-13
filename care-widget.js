@@ -127,15 +127,20 @@
     const data = { ...selected, ...summary(selected.babyId) };
     const clock = typeof careClockEmojiLayout === 'function' ? clockFor(selected.babyId, new Date()) : null;
     const sleepTicket = ticketForSleep();
-    const key = JSON.stringify([data, clock, sleepTicket]);
+    const timer = typeof careTimer !== 'undefined' && careTimer?.type === 'sleep'
+      && careTimer.babyId === selected.babyId && !careTimer.endedAt && careTimer.sharedId ? careTimer : null;
+    const sleepSessionId = timer?.sharedId || '';
+    const sleepStartedAt = timer?.startedAt || 0;
+    const key = JSON.stringify([data, clock, sleepTicket, sleepSessionId, sleepStartedAt]);
     const generation = ++version;
     return enqueue(async () => {
       if (generation !== version || !sameSelection(selected, selection())) return;
       if (published?.key !== key || published.token !== token) {
-        const snapshot = { clock: clock ? drawClock(clock) : '', sleepTicket, sleeping: !!clock?.sleeping };
-        const result = await plugin.publish(platform === 'android' ? {
-          ...snapshot, userId: selected.userId, householdId: selected.householdId, babyId: selected.babyId
-        } : { ...data, ...snapshot, accessToken: token,
+        // Widgets use the existing short-lived session. Never share a refresh token.
+        const { userId, householdId, babyId } = selected;
+        const snapshot = platform === 'android' ? { userId, householdId, babyId, feedingMl: data.feedingMl } : data;
+        const result = await plugin.publish({ ...snapshot, clock: clock ? drawClock(clock) : '',
+          sleepTicket, sleeping: !!timer, sleepSessionId, sleepStartedAt, accessToken: token,
           apiURL: window.FAMILY_CONFIG.supabaseUrl, apiKey: window.FAMILY_CONFIG.supabaseAnonKey });
         if (generation !== version || !sameSelection(selected, selection()) || !result?.scope) return;
         published = { key, token, scope: result.scope, selected, feedingMl: data.feedingMl };
@@ -191,7 +196,13 @@
     try {
       const result = await plugin.sync({ scope: target.scope });
       if (!sameSelection(target.selected, selection()) || target.scope !== published?.scope) return;
-      if (result?.changed) needsRead.add(target.scope);
+      if (result?.changed) {
+        needsRead.add(target.scope);
+        // A native write or a conflict can rotate the widget independently of the app.
+        published.key = null;
+        await window.FAMILY_SLEEP?.refresh?.();
+        if (!sameSelection(target.selected, selection()) || target.scope !== published?.scope) return;
+      }
       if (needsRead.has(target.scope) && await readCareRecords(target.selected)) {
         needsRead.delete(target.scope);
         await publish();
@@ -326,7 +337,13 @@
   let warmLinkSeen = false;
   app?.addListener?.('appUrlOpen', ({ url }) => { if (widgetLink(url)) { warmLinkSeen = true; accept(url); } });
   Promise.resolve(app?.getLaunchUrl?.()).then(value => { if (!warmLinkSeen && value?.url) accept(value.url); }).catch(() => {});
-  window.FAMILY_CARE_WIDGET = { recordsChanged: publish, sessionRefreshed: reconcile };
+  window.FAMILY_CARE_WIDGET = {
+    recordsChanged: publish, sessionRefreshed: reconcile,
+    requestPin: async () => platform === 'android' && Boolean((await plugin.requestPin?.())?.requested),
+  };
+  window.addEventListener('family:lullaby-start', () => {
+    if (plugin.stopWidgetLullaby) void plugin.stopWidgetLullaby().catch(() => {});
+  });
   window.addEventListener('family:auth-user-changed', () => {
     ready = false;
     pendingLink = null;

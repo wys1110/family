@@ -2,7 +2,7 @@
 
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] { scroll-padding: 24px 0 170px; }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] body { font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif; background-image: none !important; }
-html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] .app-shell { width: min(100%, 780px); padding: 0 16px calc(95px + env(safe-area-inset-bottom)); }
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] .app-shell { width: min(100%, 480px); padding: 0 16px calc(95px + env(safe-area-inset-bottom)); }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family][data-simple-quick="true"] .app-shell { padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] .app-shell main { padding-bottom: 24px; }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] .app-shell .topbar { position: static; min-height: 100px; padding: 22px 4px 18px; background: transparent !important; border: 0; }
@@ -67,7 +67,7 @@ html[data-family-design="nova"][data-family-theme-choice][data-family-theme][dat
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] :is(button,input,select,textarea) { font-family: inherit; }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] :is(button,input,select) { touch-action: manipulation; }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] :is(button,a,input,select,textarea,summary):focus-visible { outline: 3px solid var(--nova-accent); outline-offset: 3px; }
-html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] .simple-bottom { position: fixed; inset: auto 0 0; z-index: 70; max-width: 780px; margin: auto; padding: 0 12px env(safe-area-inset-bottom); background: var(--nova-card); border-top: 1px solid var(--nova-line); }
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] .simple-bottom { position: fixed; inset: auto 0 0; z-index: 70; max-width: 480px; margin: auto; padding: 0 12px env(safe-area-inset-bottom); background: var(--nova-card); border-top: 1px solid var(--nova-line); }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #simpleNavigation { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 4px; padding: 6px 0 8px; }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #simpleNavigation button { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; min-height: 54px; border: 0; border-radius: 12px; background: transparent; color: var(--nova-muted); font-size: 11px; font-weight: 550; padding: 5px 2px; box-shadow: none; }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #simpleNavigation button[aria-current="page"] { color: var(--nova-accent); background: var(--nova-lilac); font-weight: 700; }
@@ -140,15 +140,9 @@ html[data-family-design="nova"][data-family-theme-choice][data-family-theme][dat
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] .sheet-dialog { background: var(--nova-card) !important; color: var(--nova-text); border-radius: 20px; }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #toast { bottom: calc(175px + env(safe-area-inset-bottom)); }
 
-@media (min-width: 1000px) {
-
-html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] .app-shell { margin-left: max(220px,calc((100vw - 780px + 210px) / 2)); margin-right: auto; padding-bottom: 40px; }
-html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] .simple-bottom { inset: 0 auto 0 0; width: 210px; max-width: none; display: flex; flex-direction: column; padding: 70px 16px 20px; border-top: 0; border-right: 1px solid var(--nova-line); }
-html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #simpleNavigation { order: -1; display: flex; flex-direction: column; gap: 8px; }
-html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #simpleNavigation button { flex-direction: row; justify-content: flex-start; gap: 14px; font-size: 16px; padding: 12px; }
-html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] .simple-quick { margin-top: auto; grid-template-columns: 1fr; }
-html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family][data-simple-quick="true"] .app-shell { padding-bottom: 40px; }
-}
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] .app-shell { margin-inline: auto; }
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #settingsView { grid-template-columns: minmax(0, 1fr); }
+html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #babyJournalContent:not([hidden]) { display: block; }
 
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #growthView .growth-page-header { display: none; }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #growthView .baby-profile-card:not(.has-wallpaper) { padding: 6px 0; }
@@ -187,9 +181,49 @@ html[data-family-design="nova"][data-family-theme-choice][data-family-theme][dat
   html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] .simple-quick button { flex-direction: column; gap: 2px; padding: 4px 1px; font-size: 12px; }
 }
 
-html[data-simple-family] #simpleSettingsLinks { display: flex; flex-wrap: wrap; gap: 8px; }
-html[data-simple-family] #simpleSettingsLinks button:not([hidden]) { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; min-height: 44px; border: 1px solid var(--nova-line); border-radius: 12px; color: var(--nova-text); background: var(--nova-card); }
-html[data-simple-family] #simpleSettingsLinks button[hidden] { display: none; }
+#calendarView details.upcoming-events-section > summary {
+  display: flex; align-items: center; gap: 10px; min-height: 48px; list-style: none; cursor: pointer;
+}
+#calendarView .upcoming-events-section > summary::-webkit-details-marker { display: none; }
+#calendarView #upcomingEventsCount { margin-left: auto; }
+#calendarView details.upcoming-events-section > summary::after {
+  content: ""; flex: 0 0 8px; height: 8px; margin: 0 6px 4px 0; border: solid var(--nova-muted);
+  border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+#calendarView details.upcoming-events-section[open] > summary::after { transform: rotate(225deg); margin-bottom: -4px; }
+
+/* Keep settings navigation and the selected form on separate screens. */
+#settingsView[data-settings-mode="list"] :is(.settings-card, .settings-return),
+#settingsView[data-settings-mode="detail"] :is(.settings-search-tools, .settings-card:not([data-settings-open])),
+#settingsView .settings-search-tools [hidden] { display: none !important; }
+#settingsView .settings-return, #settingsView [data-settings-open] { grid-column: 1/-1; }
+#settingsView .settings-return { justify-self: start; color: var(--nova-accent); background: transparent; border: 0; min-height: 44px; padding: 0 6px; font-size: 16px; }
+#settingsView #simpleSettingsLinks { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+#settingsView #simpleSettingsLinks button:not([hidden]) {
+  display: inline-flex; justify-content: center; align-items: center; gap: 7px; padding: 8px 4px;
+  min-height: 48px; border: 0; border-radius: 13px; font-size: 15px; font-weight: 650;
+  color: var(--nova-accent) !important; background: var(--nova-lilac) !important; box-shadow: none;
+}
+#settingsView #simpleSettingsLinks .simple-icon { width: 20px; height: 20px; }
+#settingsView #widgetHelp { padding: 12px; background: var(--nova-card); border-radius: 12px; color: var(--nova-text); font-size: 14px; line-height: 1.6; }
+#settingsView .settings-search-tools { gap: 12px; }
+#settingsView .settings-search-tools input { width: 100%; min-width: 0; }
+#settingsView .settings-search-group { margin-top: 24px; background: var(--nova-card); border-radius: 15px; padding: 0 14px; }
+#settingsView .settings-search-group h3 { margin: -24px -10px 2px; height: 22px; color: var(--nova-muted); font-size: 13px; font-weight: 600; }
+#settingsView .settings-search-jumps { gap: 16px; }
+#settingsView .settings-search-jumps button { justify-content: flex-start; min-height: 49px; font-weight: 550; color: var(--nova-text); border-bottom: 1px solid var(--nova-line); }
+#settingsView .settings-search-jumps button:last-child { border-bottom: 0; }
+#settingsView .settings-search-jumps button::after { margin-left: auto; margin-right: 3px; color: var(--nova-muted); }
+#settingsView .settings-search-jumps button::before {
+  content: ""; flex: 0 0 20px; height: 20px; background: var(--nova-accent);
+  -webkit-mask: var(--row-icon) center / contain no-repeat; mask: var(--row-icon) center / contain no-repeat;
+}
+#settingsView [data-icon="home"] { --row-icon: url("assets/icons/home.svg"); }
+#settingsView [data-icon="members"] { --row-icon: url("assets/icons/members.svg"); }
+#settingsView [data-icon="theme"] { --row-icon: url("assets/icons/theme.svg"); }
+#settingsView [data-icon="bell"] { --row-icon: url("assets/icons/bell.svg"); }
+#settingsView [data-icon="data"] { --row-icon: url("assets/icons/book.svg"); }
+#settingsView [data-icon="chat"] { --row-icon: url("assets/icons/chat.svg"); }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #simpleNavigation button[hidden] { display: none; }
 
 #quickLullabyDialog {
@@ -281,16 +315,14 @@ html[data-simple-family] #appShell {
   .simple-quick button:active .simple-icon { transform: scale(.94); }
   .simple-quick button[data-playing=true] { box-shadow: none; }
   .simple-quick button[data-playing=true] .simple-icon { background: var(--glyph); color: var(--nova-card); }
-  @media (max-width: 999px) {
-    .simple-quick { margin: 5px 0 0; padding-bottom: 5px; border-bottom: 1px solid var(--nova-line); }
+  .simple-quick { margin: 5px 0 0; padding-bottom: 5px; border-bottom: 1px solid var(--nova-line); }
     #simpleNavigation { padding: 0 0 5px; }
     #simpleNavigation button[aria-current=page] { position: relative; background: transparent; }
     #simpleNavigation button[aria-current=page]::before {
       content: ""; width: 22px; height: 3px; border-radius: 0 0 3px 3px; position: absolute; top: 0;
       background: var(--nova-accent);
     }
-    #simpleNavigation .simple-icon { width: 21px; height: 21px; flex-basis: 21px; }
-  }
+  #simpleNavigation .simple-icon { width: 21px; height: 21px; flex-basis: 21px; }
 }
 
 html[data-simple-family] #appShell #calendarView {

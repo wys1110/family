@@ -5,6 +5,7 @@ const config: CapacitorConfig = {
   appName: '우리 가족',
   webDir: 'dist',
   bundledWebRuntime: false,
+  loggingBehavior: 'none',
   server: {
     androidScheme: 'https',
   },

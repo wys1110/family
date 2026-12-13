@@ -123,7 +123,7 @@ window.FAMILY_CONFIG = {
     { name: "refresh-button", version: "20260722-bottom-refresh-v6" },
     { name: "sticky-tabs", version: "20260722-utility-clearance-v1" },
     { name: "family-permissions", version: "20260805-family-permissions-v1", style: false },
-    { name: "settings", version: "20261213-download-header-v2" },
+    { name: "settings", version: "20261213-settings-widget-v3" },
     { name: "family-backup-media", version: "20261018-startup-review-v1", style: false },
     { name: "family-journal", version: "20261206-feeding-volume-v1" },
     { name: "settings-backup", version: "20260913-records-v1", style: false },
@@ -193,7 +193,7 @@ window.FAMILY_CONFIG = {
     { name: "family-admin", version: "20261018-startup-review-v1", style: false },
     { name: "deferred-tabs", version: "20261213-family-exit-v1", style: false },
     { name: "compact-family", version: "20261206-feeding-volume-v1" },
-    { name: "care-widget", version: "20261213-care-clock-v1", style: false, script: ["ios", "android"].includes(window.Capacitor?.getPlatform?.()) },
+    { name: "care-widget", version: "20261213-care-actions-v2", style: false, script: ["ios", "android"].includes(window.Capacitor?.getPlatform?.()) },
     { name: "sleep-live-activity", version: "20261106-sleep-progress-v2", style: false },
     { name: "family-sleep", version: "20261213-widget-v1", style: false },
     { name: "live-sleep-pattern", version: "20261106-live-sleep-v1", style: false },
@@ -207,7 +207,7 @@ window.FAMILY_CONFIG = {
     { name: "parenting-history", version: "20261117-account-isolation-v1", style: false },
     { name: "parenting-assistant", version: "20261117-account-isolation-v1" },
     { name: "travel", version: "20261129-upcoming-plans-v1" },
-    { name: "simple-family", version: "20261213-download-header-v2" },
+    { name: "simple-family", version: "20261213-settings-widget-v3" },
   ];
 
   const deferredGroups = {
