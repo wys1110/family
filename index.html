@@ -10,6 +10,23 @@
     <link rel="apple-touch-icon" sizes="180x180" href="assets/family-icon-apricot-180.png" />
     <script src="theme-bootstrap.js?v=20260804-theme-bootstrap-v1"></script>
     <link rel="stylesheet" href="styles.css?v=20261129-family-labels" />
+    <style>
+      html:not([data-family-native]) .family-download {
+        display:inline-flex; align-items:center; justify-content:center; gap:5px; border-radius:14px;
+        min-height:44px; padding:0 12px; font-size:14px; font-weight:650; line-height:1.2;
+        text-decoration:none; white-space:nowrap; background:var(--nova-lilac); color:var(--nova-accent-deep);
+      }
+      html[data-family-native] .family-download { display:none !important; }
+      .auth-panel .family-download { width:100%; margin:0 0 16px; }
+      html:not([data-family-native]) .topbar .family-download { margin-left:auto; font-size:12px; padding:0 8px; }
+      @media (max-width:460px) {
+        html:not([data-family-native]) #appShell .topbar:has(.family-download) { flex-wrap:wrap; }
+        html:not([data-family-native]) #appShell .topbar .family-download {
+          order:-1; flex:0 0 100%; margin:0; font-size:14px;
+        }
+      }
+
+    </style>
     <style data-theme-critical-inline>
       #appShell[aria-busy="true"] { visibility: hidden; }
       #appShell[aria-busy="true"] img[loading="lazy"] { display: none; }
@@ -59,6 +76,7 @@
 
     <section class="auth-gate" id="authGate" hidden>
       <div class="auth-panel">
+        <a class="family-download" href="./install/"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>앱 다운로드</a>
         <span class="album-kicker">우리 가족</span>
         <div class="auth-illustration" aria-hidden="true">
           <img class="auth-family-mascot" src="assets/family-mascot-640.webp" loading="lazy" decoding="async" alt="" />
@@ -89,6 +107,7 @@
           <p class="eyebrow">우리 가족의 하루</p>
           <h1>하나님과 함께하는 우리 가족</h1>
         </div>
+        <a class="family-download" href="./install/"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>앱 다운로드</a>
         <div class="topbar-account-actions">
           <button class="desktop-logout-button" id="desktopLogoutButton" type="button" hidden>로그아웃</button>
           <button class="avatar-button" id="accountButton" aria-label="계정 및 저장 상태">
@@ -640,11 +659,11 @@
     <div class="drag-ghost" id="dragGhost" aria-hidden="true"></div>
     <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMessage"></span><button id="toastAction" type="button" hidden></button></div>
     <script src="demo-mode.js?v=20261129-isolated-travel-v1"></script>
-    <script src="native-bridge.js?v=20261213-native-auth-v3"></script>
+    <script src="native-bridge.js?v=20261213-native-auth-v4"></script>
     <script src="config.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="family-auth.js?v=20261013-code-reliability-v1" data-module="family-auth"></script>
     <script src="family-data.js?v=20261018-review-performance-v1"></script>
-    <script src="app.js?v=20261213-family-exit-v1"></script>
+    <script src="app.js?v=20261213-family-space-v2"></script>
   </body>
 </html>

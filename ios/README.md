@@ -35,7 +35,7 @@
 
 ## 네이티브 로그인 준비
 
-iOS와 Android는 `com.wys1110.family://login-callback/`으로 돌아오는 PKCE 로그인을 사용합니다. 기존 Supabase 프로젝트의 Auth → URL Configuration → Redirect URLs에 이 주소를 정확히 추가해야 합니다. 기존 웹 Site URL 및 Google 제공자 callback은 변경하지 않습니다. 이번 코드 변경은 실제 프로젝트의 인증 설정을 수정하지 않습니다.
+iOS와 Android는 기존 허용 범위 안의 `https://wys1110.github.io/family/install/return.html`로 PKCE 코드를 받습니다. 이 페이지는 주소 표시줄에서 코드를 지우고 `com.wys1110.family://login-callback/`으로만 전달합니다. 자동 이동을 막는 브라우저에서는 **우리 가족 앱 열기**를 누릅니다. 서비스의 기존 Site URL 및 Google 제공자 callback은 유지합니다.
 
 Google 로그인은 기존 Capacitor Browser로 열고 App 플러그인의 warm/cold-start 콜백에서 코드를 한 번 교환합니다. 이메일 링크도 앱에서 요청한 뒤 같은 기기의 앱으로 돌아와야 합니다. 이메일 템플릿은 Supabase의 `ConfirmationURL` 또는 요청한 `RedirectTo`를 존중해야 하며, 운영 템플릿 상태는 미확인입니다. 웹 로그인 경로는 기존대로 유지합니다.
 

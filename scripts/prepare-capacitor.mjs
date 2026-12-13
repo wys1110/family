@@ -18,6 +18,11 @@ for (const entry of await readdir(root)) {
   const source = join(root, entry);
   const info = await stat(source);
   if (info.isDirectory()) {
+    // Ship the standalone installer only to Pages. Never nest an APK inside the native app.
+    if (entry === 'install' && !process.argv.includes('--native')) {
+      await mkdir(join(dist, 'install'));
+      for (const name of ['index.html', 'return.html', 'return.css', 'return.js', 'Family-1.0-3.apk']) await cp(join(source, name), join(dist, 'install', name));
+    }
     if (entry === 'assets') await cp(source, join(dist, entry), {
       recursive: true,
       filter: path => path !== join(source, 'story-motion', 'milo', 'narration.m4a'),

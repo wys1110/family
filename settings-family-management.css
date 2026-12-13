@@ -50,3 +50,11 @@ html[data-family-theme="night"] .settings-family-color input[type="color"] { bor
 
 .settings-family-space-actions [hidden] { display: none !important; }
 .settings-family-space-actions [data-settings-family-leave]:not([hidden]) { grid-column: 1 / -1; grid-row: 2; }
+
+.settings-family-space-card [data-settings-space-name] { overflow-wrap:anywhere; }
+.settings-family-space-card [data-settings-family-rename]:not([hidden]) { grid-column:1/-1; }
+.settings-family-space-card [data-space-editor][hidden] { display:none !important; }
+.settings-family-space-card [data-space-editor] { display:grid; gap:10px; margin-top:14px; }
+.settings-family-space-card [data-space-editor] input { width:100%; min-height:44px; margin:6px 0 0; padding:0 12px; border:1px solid var(--separator); border-radius:11px; color:var(--label); background:var(--surface-2); font-size:16px; }
+.settings-family-space-card [data-space-editor] [role=status] { font-size:13px; margin:0; }
+.settings-family-space-card [data-space-editor] [role=status]:empty { display:none; }

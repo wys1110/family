@@ -39,3 +39,14 @@ test('public packaging includes demo mode and excludes standalone design preview
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('the install page has one signed APK matching the published hash and no fake iOS build link', async () => {
+  const {createHash} = await import('node:crypto');
+  const html = readFileSync('install/index.html','utf8');
+  const file = html.match(/href="(Family-[\d.-]+\.apk)" download/)[1];
+  expect(html).toContain(createHash('sha256').update(readFileSync('install/'+file)).digest('hex'));
+  expect(html).toContain('아이폰');
+  expect(html).toContain('TestFlight 준비 중');
+  expect(html).not.toContain('.ipa');
+  expect(readFileSync('index.html','utf8').match(/class="family-download" href=".\/install\/"/g)).toHaveLength(2);
+});

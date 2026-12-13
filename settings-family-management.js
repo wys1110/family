@@ -613,15 +613,101 @@
       </div>
       <div class="settings-family-space-summary"><span data-settings-space-members>구성원 확인 중</span><span data-settings-space-scope>가족별로 분리 저장</span></div>
       <div class="settings-family-space-actions">
+        <button type="button" data-settings-family-rename hidden aria-expanded="false" aria-controls="spaceNameForm">이름 변경</button>
         <button type="button" data-settings-family-invite>초대 링크 공유</button>
         <button type="button" data-settings-family-leave hidden>가족 나가기</button>
         <button type="button" data-settings-family-logout>로그아웃</button>
       </div>
+      <form id="spaceNameForm" data-space-editor hidden>
+        <label>가족 공간 이름<input name="spaceName" required maxlength="40" autocomplete="off" /></label>
+        <div class="settings-family-space-actions">
+          <button type="submit">저장</button>
+          <button type="button">취소</button>
+        </div>
+        <p role="status" aria-live="polite"></p>
+      </form>
     `;
+    const rename = card.querySelector('[data-settings-family-rename]');
+    const editor = card.querySelector('[data-space-editor]');
+    const input = editor.querySelector('input');
+    const status = editor.querySelector('[role=status]');
+    let draft = null;
+    const owns = () => currentContext().mode === 'remote' && !window.FAMILY_DEMO_MODE
+      && state.householdRole === 'owner' && !state.authTransitionPending;
+    const current = target => owns() && target?.home === state.household && target.user === state.session?.user?.id
+      && target.context.supabase === state.supabase && target.context.householdId === state.household.id;
+    const close = () => {
+      draft = null;
+      editor.hidden = true;
+      rename.setAttribute('aria-expanded', 'false');
+      input.value = '';
+      status.textContent = '';
+      for (const field of editor.elements) field.disabled = false;
+    };
+    rename.addEventListener('click', () => {
+      if (!owns() || draft?.busy) return;
+      if (draft) return close();
+      draft = { context: currentContext(), home: state.household, user: state.session.user.id, name: state.household.name };
+      input.value = draft.name;
+      editor.hidden = false;
+      rename.setAttribute('aria-expanded', 'true');
+      input.focus();
+      input.select();
+    });
+    editor.querySelector('[type=button]').addEventListener('click', close);
+    window.addEventListener('family:auth-user-changed', close);
+    editor.addEventListener('submit', async event => {
+      event.preventDefault();
+      const target = draft;
+      if (!target || target.busy || !current(target)) return;
+      const name = input.value.trim();
+      if (!name || name.length > 40) {
+        status.textContent = '이름을 1~40자로 입력해 주세요.';
+        input.focus();
+        return;
+      }
+      if (name === target.name) return close();
+      target.busy = true;
+      for (const field of editor.elements) field.disabled = true;
+      status.textContent = '저장 중…';
+      const { context } = target;
+      try {
+        // If the RPC response is lost, read back the server name before reporting failure.
+        try {
+          await withAuthRecovery(() => context.supabase.rpc('rename_household', {
+            expected_household: context.householdId, expected_user: target.user, expected_name: target.name, new_name: name,
+          }), context);
+        } catch { /* The write may already have committed. */ }
+        if (draft !== target || !current(target)) return;
+        const { data, error } = await withAuthRecovery(() => context.supabase.from('households')
+          .select('name').eq('id', context.householdId).single(), context);
+        if (draft !== target || !current(target)) return;
+        if (error || !data?.name || data.name === target.name) throw new Error('unconfirmed');
+        target.home.name = data.name;
+        render();
+        renderAccount();
+        if (data.name === name) {
+          close();
+          notify('가족 공간 이름을 변경했어요.');
+        } else {
+          target.name = data.name;
+          status.textContent = '다른 기기에서 이름을 변경했어요. 위의 최신 이름을 확인하고 다시 저장해 주세요.';
+        }
+      } catch {
+        if (draft === target && current(target)) status.textContent = '저장을 확인하지 못했어요. 연결과 가족 권한을 확인해 주세요.';
+      } finally {
+        if (draft === target) {
+          target.busy = false;
+          for (const field of editor.elements) field.disabled = false;
+        }
+      }
+    });
     const render = () => {
       const context = currentContext();
       const household = typeof state !== 'undefined' ? state.household : null;
       const session = typeof state !== 'undefined' ? state.session : null;
+      rename.hidden = !owns();
+      if (draft && !current(draft)) close();
       card.querySelector('[data-settings-space-name]').textContent = household?.name || (context.mode === 'local' ? '이 기기 저장 공간' : '가족 공간');
       card.querySelector('[data-settings-space-account]').textContent = session?.user?.email ? maskEmail(session.user.email) : context.mode === 'local' ? '이 브라우저에만 저장 중' : '로그인 계정 확인 필요';
       card.querySelector('[data-settings-space-members]').textContent = `${listMembers().length}명 구성원`;

@@ -1,0 +1,5 @@
+body { margin:0; min-height:100svh; display:grid; place-items:center; font-family:system-ui,sans-serif; }
+main { width:min(78%,360px); text-align:center; word-break:keep-all; }
+h1 { color:var(--nova-text); }
+p { color:var(--nova-muted); line-height:1.6; }
+a:not([hidden]) { display:block; padding:16px; background:var(--nova-accent); color:var(--nova-on-accent); font-weight:650; border-radius:16px; text-decoration:none; }

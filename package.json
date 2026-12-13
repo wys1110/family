@@ -6,7 +6,7 @@
   "scripts": {
     "test": "vitest run",
     "android:add": "npx cap add android",
-    "android:prepare": "node scripts/prepare-capacitor.mjs",
+    "android:prepare": "node scripts/prepare-capacitor.mjs --native",
     "android:sync": "npm run android:prepare && npx cap sync android",
     "android:open": "npm run android:sync && npx cap open android",
     "android:debug": "npm run android:sync && cd android && ./gradlew assembleDebug",

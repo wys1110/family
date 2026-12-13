@@ -28,7 +28,7 @@
   document.documentElement.dataset.familyNative = capacitor.getPlatform();
 
   if (!['ios', 'android'].includes(capacitor.getPlatform())) return;
-  const redirectUrl = 'com.wys1110.family://login-callback/';
+  const redirectUrl = 'https://wys1110.github.io/family/install/return.html';
   const storageKey = 'family-ios-auth-pending-v1';
   const lifetime = 10 * 60 * 1000;
   let pending = null, queuedUrl = null, requesting = false, exchanging = null;
