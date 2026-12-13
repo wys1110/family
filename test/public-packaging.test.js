@@ -48,5 +48,6 @@ test('the install page has one signed APK matching the published hash and no fak
   expect(html).toContain('아이폰');
   expect(html).toContain('TestFlight 준비 중');
   expect(html).not.toContain('.ipa');
-  expect(readFileSync('index.html','utf8').match(/class="family-download" href=".\/install\/"/g)).toHaveLength(2);
+  expect(readFileSync('index.html','utf8')).not.toMatch(/family-download|앱 다운로드/);
+  expect(readFileSync('settings.js','utf8')).toContain('class="settings-download" href="https://wys1110.github.io/family/install/"');
 });

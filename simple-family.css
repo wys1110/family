@@ -188,7 +188,8 @@ html[data-family-design="nova"][data-family-theme-choice][data-family-theme][dat
 }
 
 html[data-simple-family] #simpleSettingsLinks { display: flex; flex-wrap: wrap; gap: 8px; }
-html[data-simple-family] #simpleSettingsLinks button:not([hidden]) { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; min-height: 44px; border: 1px solid var(--nova-line); border-radius: 12px; color: var(--nova-text); background: var(--nova-card); }
+html[data-simple-family] #simpleSettingsLinks .settings-download { text-decoration:none; font-size:14px; font-weight:600; }
+html[data-simple-family] #simpleSettingsLinks :is(button:not([hidden]), .settings-download) { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; min-height: 44px; border: 1px solid var(--nova-line); border-radius: 12px; color: var(--nova-text); background: var(--nova-card); }
 html[data-simple-family] #simpleSettingsLinks button[hidden] { display: none; }
 html[data-family-design="nova"][data-family-theme-choice][data-family-theme][data-simple-family] #simpleNavigation button[hidden] { display: none; }
 

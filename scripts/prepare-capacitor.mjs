@@ -21,7 +21,7 @@ for (const entry of await readdir(root)) {
     // Ship the standalone installer only to Pages. Never nest an APK inside the native app.
     if (entry === 'install' && !process.argv.includes('--native')) {
       await mkdir(join(dist, 'install'));
-      for (const name of ['index.html', 'return.html', 'return.css', 'return.js', 'Family-1.0-3.apk']) await cp(join(source, name), join(dist, 'install', name));
+      for (const name of ['index.html', 'return.html', 'return.css', 'return.js', 'Family-1.0-4.apk']) await cp(join(source, name), join(dist, 'install', name));
     }
     if (entry === 'assets') await cp(source, join(dist, entry), {
       recursive: true,
