@@ -62,10 +62,6 @@
   view.hidden = true;
   view.innerHTML = `
     <nav id="simpleSettingsLinks" aria-label="가족 메뉴">
-      <a class="settings-download" href="https://wys1110.github.io/family/install/" target="_blank" rel="noopener noreferrer">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        앱 다운로드
-      </a>
     </nav>
     <section class="settings-card" aria-labelledby="themeSettingsTitle">
       <div class="settings-heading">

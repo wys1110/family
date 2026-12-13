@@ -14,8 +14,8 @@ describe('family search sheet', () => {
     expect(css).toContain('min-height: 44px');
   });
 
-  test('검색 모듈은 버전 manifest와 기존 편집 어댑터를 사용한다', () => {
-    expect(config).toContain('{ name: "family-search", version: "20260805-family-search-v1" }');
+  test('상단 검색은 로드하지 않고 기존 편집 어댑터는 보존한다', () => {
+    expect(config).not.toContain('name: "family-search"');
     expect(source).toContain('FAMILY_UTILITY_API');
     expect(source).toContain('FAMILY_TODO_API');
     expect(source).toContain('openEventDialog');

@@ -21,14 +21,16 @@
     };
 
     const notifications = $('#notificationCenterButton');
-    const search = $('#familySearchButton');
-    if (notifications && search) {
+    if (notifications) {
       const tools = document.createElement('div');
       tools.className = 'simple-header-tools';
       tools.setAttribute('role', 'group');
-      tools.setAttribute('aria-label', '알림 및 검색');
+      tools.setAttribute('aria-label', '앱 다운로드 및 알림');
       notifications.before(tools);
-      tools.append(notifications, search);
+      tools.innerHTML = `<a id="appDownloadButton" aria-label="앱 다운로드" title="앱 다운로드" href="https://wys1110.github.io/family/install/" target="_blank" rel="noopener noreferrer">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>`;
+      tools.append(notifications);
     }
 
     const dock = document.createElement('div'); dock.className = 'simple-bottom';
