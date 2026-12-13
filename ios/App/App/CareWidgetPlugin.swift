@@ -8,6 +8,7 @@ public class CareWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "CareWidgetPlugin"
     public let jsName = "CareWidget"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "checkAppUpdate", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopWidgetLullaby", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "publish", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "restrictUser", returnType: CAPPluginReturnPromise),
@@ -23,6 +24,13 @@ public class CareWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc private func stopWebLullaby() {
         bridge?.webView?.evaluateJavaScript("window.FAMILY_LULLABY?.stop()", completionHandler: nil)
+    }
+
+    @objc func checkAppUpdate(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            await FamilyAppUpdate.check(from: bridge?.viewController as? FamilyViewController, manual: true)
+            call.resolve()
+        }
     }
 
     @objc func stopWidgetLullaby(_ call: CAPPluginCall) {

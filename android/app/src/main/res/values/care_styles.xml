@@ -1,4 +1,15 @@
 <resources>
+    <!-- Measure the caption first so the picture can use the remaining row height. -->
+    <style name="CareShortcutPicture">
+        <item name="android:layout_width">52dp</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginTop">3dp</item>
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingEnd">4dp</item>
+        <item name="android:scaleType">fitCenter</item>
+    </style>
+
     <style name="CareControl">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">match_parent</item>

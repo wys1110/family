@@ -27,6 +27,18 @@ public class CareWidgetPlugin extends Plugin {
             .digest(value.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
     }
 
+    @PluginMethod public void checkAppUpdate(PluginCall call) {
+        getBridge().executeOnMainThread(() -> {
+            Activity activity = getActivity();
+            if (!(activity instanceof MainActivity main) || main.isFinishing() || main.isDestroyed()) {
+                call.reject("앱을 연 뒤 다시 시도해 주세요.");
+                return;
+            }
+            main.checkAppUpdate();
+            call.resolve();
+        });
+    }
+
     @PluginMethod public void requestPin(PluginCall call) {
         getBridge().executeOnMainThread(() -> {
             boolean requested = false;
