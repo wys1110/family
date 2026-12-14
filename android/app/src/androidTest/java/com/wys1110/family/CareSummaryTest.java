@@ -76,6 +76,44 @@ public class CareSummaryTest {
         assertEquals(210000, prefs.getLong("lastFormulaAt", 0));
     }
 
+    @Test public void allMealsAdvanceOneClockButMedicineAndDiapersDoNot() throws Exception {
+        long at = 60000;
+        for (String action : new String[]{"formula", "left", "right", "bilateral", "pumped", "rice", "beef"}) {
+            confirm(operation(action, 100, at), day);
+            assertEquals(at, CareActions.lastMealAt(prefs));
+            at += 60000;
+        }
+        long meal = CareActions.lastMealAt(prefs);
+        for (String action : new String[]{"med1", "med2", "med3", "med4", "wet", "stool", "both"}) {
+            confirm(operation(action, 0, at), day);
+            assertEquals(meal, CareActions.lastMealAt(prefs));
+        }
+        assertEquals(60000, prefs.getLong("lastFormulaAt", 0));
+        assertMilk(190, 300, 100);
+    }
+
+    @Test public void mealClockSupportsOldCacheDelayedConfirmationAndFamilyCorrections() throws Exception {
+        assertEquals(10, CareActions.lastMealAt(prefs)); // Old bridge sends only lastFormulaAt.
+        prefs.edit().remove("lastMealAt").apply();
+        assertEquals(10, CareActions.lastMealAt(prefs));
+        JSONObject snapshot = new JSONObject().put("lastFormulaAt", 60000).put("lastMealAt", 240000);
+        SharedPreferences.Editor edit = prefs.edit();
+        CareActions.publishSummary(edit, snapshot, day);
+        edit.apply();
+        assertEquals(240000, CareActions.lastMealAt(prefs));
+        JSONObject delayed = operation("rice", 100, 120000);
+        confirm(new JSONObject(delayed.toString()), day);
+        assertEquals(240000, CareActions.lastMealAt(prefs));
+        for (long corrected : new long[]{120000, 120000, 0}) {
+            snapshot.put("lastMealAt", corrected == 0 ? JSONObject.NULL : corrected);
+            if (corrected == 0) snapshot.put("lastFormulaAt", JSONObject.NULL);
+            edit = prefs.edit();
+            CareActions.publishSummary(edit, snapshot, day);
+            edit.apply();
+            assertEquals(corrected, CareActions.lastMealAt(prefs));
+        }
+    }
+
     @Test public void onlyFormulaAndDiapersChangeTheirRespectiveTimes() throws Exception {
         for (String action : new String[]{"pumped", "left", "right", "bilateral", "rice", "beef", "med1", "med2", "med3", "med4"})
             confirm(operation(action, action.startsWith("med") ? 0 : 100, 90000), day);
@@ -112,6 +150,7 @@ public class CareSummaryTest {
         confirm(operation("pumped", 100, 60000), tomorrow);
         assertMilk(120, 10, 80);
         assertEquals(86460000, prefs.getLong("lastFormulaAt", 0));
+        assertEquals(86460000, CareActions.lastMealAt(prefs));
     }
 
     @Test public void relativeLabelsAndAgeFollowTheLocalCalendar() {
@@ -133,7 +172,7 @@ public class CareSummaryTest {
             .put("summaryDay", "1999-01-01").put("formulaTodayMl", 250)
             .put("breastTodayMinutes", 25).put("pumpedTodayMl", 60), day);
         edit.apply();
-        for (String key : new String[]{"lastFormulaAt", "lastSleepAt", "lastDiaperAt"})
+        for (String key : new String[]{"lastFormulaAt", "lastMealAt", "lastSleepAt", "lastDiaperAt"})
             assertEquals(0, prefs.getLong(key, -1));
         assertMilk(0, 0, 0);
     }

@@ -296,7 +296,7 @@ public class CareWidget extends AppWidgetProvider {
         view.setTextViewText(R.id.sleep_status, sleeping ? "수면 중" : "수면");
         view.setTextViewText(R.id.sleep_since, since(prefs.getLong(sleeping ? "sleepStartedAt" : "lastSleepAt", 0), now, sleeping));
         view.setTextViewText(R.id.diaper_since, since(prefs.getLong("lastDiaperAt", 0), now, false));
-        view.setTextViewText(R.id.formula_since, since(prefs.getLong("lastFormulaAt", 0), now, false));
+        view.setTextViewText(R.id.formula_since, since(CareActions.lastMealAt(prefs), now, false));
     }
 
     private static void visible(RemoteViews view, int id, boolean show) {

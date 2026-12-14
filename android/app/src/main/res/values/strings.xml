@@ -45,6 +45,7 @@
     <string name="care_less_minutes">−5분</string>
     <string name="care_more_minutes">+5분</string>
     <string name="care_formula">분유</string>
+    <string name="care_meal">식사</string>
     <string name="care_record">✓　%1$s 기록하기</string>
     <string name="care_ml80" translatable="false">80</string>
     <string name="care_ml100" translatable="false">100</string>

@@ -298,7 +298,7 @@ private struct PatternView: View {
                     milkTotal("유축", snapshot.pumpedTodayMl, "mL")
                 }
                 Rectangle().fill(color(0xe9e5f3)).frame(height: 1)
-                summaryRow("분유", snapshot.lastFormulaAt, 0xb34523)
+                summaryRow("식사", snapshot.lastMealAt, 0xb34523)
                 summaryRow(snapshot.sleeping ? "수면 중" : "수면",
                            snapshot.sleeping ? snapshot.sleepStartedAt : snapshot.lastSleepAt,
                            0x475caa, ongoing: snapshot.sleeping)

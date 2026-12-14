@@ -9,6 +9,7 @@ import ActivityKit
 enum CareWidgetKind: String, Codable {
     case feed, stool, urine, both, pumped, breast, solid, medicine
     var isMilk: Bool { self == .feed || self == .pumped || self == .breast }
+    var isMeal: Bool { isMilk || self == .solid }
     var hasStool: Bool { self == .stool || self == .both }
     var isDiaper: Bool { hasStool || self == .urine }
 }
@@ -45,6 +46,7 @@ struct CareWidgetSnapshot {
     var lastFeedAt: Date?
     var lastStoolAt: Date?
     var lastFormulaAt: Date?
+    var lastMealAt: Date?
     var lastSleepAt: Date?
     var lastDiaperAt: Date?
     var formulaTodayMl = 0
@@ -137,6 +139,13 @@ private struct CareProfile: Codable {
     var amount: Int
     var feed: Date?
     var stool: Date?
+    // Older caches have only milk times. An explicit empty meal from the app supersedes them.
+    struct Meal: Codable { let at: Date? }
+    var meal: Meal?
+    var lastMealAt: Date? {
+        if let meal { return meal.at }
+        return [feed, lastFormulaAt].compactMap { $0 }.max()
+    }
     var lastFormulaAt: Date?
     var lastSleepAt: Date?
     var lastDiaperAt: Date?
@@ -192,12 +201,21 @@ private struct CareEntry: Codable {
     var formula: Bool?
     var detail: String?
     var priorSummaryAt: Date?
+    var priorMealAt: Date?
     var summaryApplied: Bool?
     var phase = Phase.insert
     var attempted = false
     var authRequired = false
     var reflectedByApp = false
     var expires: Date { at.addingTimeInterval(300) }
+
+    // Bridge timestamps have minute precision. Do not undo a later meal from another caregiver.
+    func removingMeal(from latest: Date?) -> Date? {
+        guard kind.isMeal, let latest,
+              latest == at || latest.timeIntervalSince1970 == floor(at.timeIntervalSince1970 / 60) * 60
+        else { return latest }
+        return priorMealAt
+    }
 
     var payload: [String: Any] {
         var body: [String: Any] = ["id": id, "household_id": owner.household.uuidString,
@@ -317,6 +335,7 @@ private struct CareLedger: Codable {
         var result = CareWidgetSnapshot(scope: p.scope, revision: p.revision, babyName: p.name,
                                         feedingMl: p.amount, lastFeedAt: p.feed, lastStoolAt: p.stool)
         result.lastFormulaAt = p.lastFormulaAt
+        result.lastMealAt = p.lastMealAt
         result.lastSleepAt = p.lastSleepAt
         result.lastDiaperAt = p.lastDiaperAt
         result.summaryDay = CareWidgetSnapshot.dayKey(now)
@@ -338,6 +357,7 @@ private struct CareLedger: Codable {
         result.draftMedicine = p.draftMedicine
         result.diaper = p.diaper ?? .urine
         for entry in own where entry.phase != .undo && !entry.reflectedByApp {
+            if entry.kind.isMeal { result.lastMealAt = max(entry.at, result.lastMealAt ?? entry.at) }
             if entry.kind.isMilk { result.lastFeedAt = max(entry.at, result.lastFeedAt ?? entry.at) }
             else if entry.kind.hasStool { result.lastStoolAt = max(entry.at, result.lastStoolAt ?? entry.at) }
         }
@@ -508,7 +528,7 @@ enum CareWidgetStore {
                         apiURL: String, apiKey: String, accessToken: String,
                         sleepTicket: String? = nil, sleeping: Bool = false,
                         sleepSessionId: String? = nil, sleepStartedAt: Date? = nil,
-                        lastFormulaAt: Date? = nil, lastSleepAt: Date? = nil, lastDiaperAt: Date? = nil,
+                        lastFormulaAt: Date? = nil, lastMealAt: Date? = nil, lastSleepAt: Date? = nil, lastDiaperAt: Date? = nil,
                         formulaTodayMl: Int = 0, breastTodayMinutes: Int = 0, pumpedTodayMl: Int = 0,
                         summaryDay: String? = nil,
                         babyAgeDays: Int? = nil, babyPhoto: Data? = nil) throws {
@@ -531,6 +551,11 @@ enum CareWidgetStore {
             // Keep confirmed widget results until the app has reconciled the outbox.
             if !p.needsRefresh {
                 p.lastSleepAt = lastSleepAt
+                var latest = lastMealAt
+                for entry in state.entries.reversed() where entry.owner == owner && entry.phase == .undo {
+                    latest = entry.removingMeal(from: latest)
+                }
+                p.meal = CareProfile.Meal(at: latest)
                 if !sameOwner || !state.entries.contains(where: {
                     $0.owner == owner && $0.phase != .saved && ($0.kind.isMilk || $0.kind.isDiaper)
                 }) {
@@ -847,7 +872,8 @@ enum CareWidgetStore {
             let previous = state.snapshot()
             state.entries.append(CareEntry(id: UUID().uuidString.lowercased(), owner: p.owner, kind: kind, sourceRevision: revision,
                 amount: amount, at: now, prior: kind.isMilk ? previous.lastFeedAt : kind.hasStool ? previous.lastStoolAt : nil,
-                day: day, time: formatter.string(from: now), formula: formula, detail: detail))
+                day: day, time: formatter.string(from: now), formula: formula, detail: detail,
+                priorMealAt: kind.isMeal ? previous.lastMealAt : nil))
             p.revision = UUID().uuidString
             p.resetDraft()
             p.notice = nil
@@ -864,6 +890,7 @@ enum CareWidgetStore {
             let entry = state.entries[index]
             if !entry.attempted { state.entries.remove(at: index) }
             else { state.entries[index].phase = .undo }
+            if entry.kind.isMeal { p.meal = CareProfile.Meal(at: entry.removingMeal(from: p.lastMealAt)) }
             if entry.kind.isMilk || entry.kind.hasStool, let latest = entry.kind.isMilk ? p.feed : p.stool, Int(latest.timeIntervalSince1970 / 60) == Int(entry.at.timeIntervalSince1970 / 60) {
                 if entry.kind.isMilk { p.feed = entry.prior } else { p.stool = entry.prior }
             }

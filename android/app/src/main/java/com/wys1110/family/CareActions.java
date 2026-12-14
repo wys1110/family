@@ -78,7 +78,14 @@ final class CareActions {
 
     private static final String[] MILK_TOTALS = {"formulaTodayMl", "breastTodayMinutes", "pumpedTodayMl"};
 
+    static long lastMealAt(SharedPreferences prefs) {
+        return prefs.getLong("lastMealAt", prefs.getLong("lastFormulaAt", 0));
+    }
+
     static void publishSummary(SharedPreferences.Editor edit, JSONObject summary, String today) {
+        // A fresh snapshot can move the latest meal back after a family edit or deletion.
+        String mealKey = summary.has("lastMealAt") ? "lastMealAt" : "lastFormulaAt";
+        edit.putLong("lastMealAt", Math.max(0L, summary.optLong(mealKey, 0)));
         for (String key : new String[]{"lastFormulaAt", "lastSleepAt", "lastDiaperAt"}) {
             edit.putLong(key, Math.max(0L, summary.optLong(key, 0)));
         }
@@ -89,6 +96,9 @@ final class CareActions {
 
     static void confirmed(SharedPreferences prefs, SharedPreferences.Editor edit, JSONObject op, String today) throws Exception {
         long at = op.getLong("at");
+        if ("수유·이유식".equals(op.getJSONObject("body").optString("category"))) {
+            edit.putLong("lastMealAt", Math.max(lastMealAt(prefs), at));
+        }
         switch (op.getString("action")) {
             case "stop" -> edit.putLong("lastSleepAt", Math.max(prefs.getLong("lastSleepAt", 0),
                 op.optLong("sleepStartedAt", prefs.getLong("sleepStartedAt", 0))));
