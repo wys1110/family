@@ -232,7 +232,7 @@ private struct PatternView: View {
                     if #available(iOS 17.0, *), let panel = snapshot.panel, panel != .lullaby {
                         if panel == .feedMenu { feedingMenu } else { recordEditor(panel) }
                     } else {
-                        Link(destination: destination("clock")) { summary(compact: box.size.height < 140 || snapshot.status != nil) }
+                        Link(destination: destination("clock")) { summary(height: box.size.height, compact: box.size.height < 140 || snapshot.status != nil) }
                             .frame(width: box.size.width * 0.49)
                             .accessibilityHint("앱에서 성장 시계 열기")
                         if #available(iOS 17.0, *), snapshot.panel == .lullaby {
@@ -261,14 +261,14 @@ private struct PatternView: View {
         .buttonStyle(.plain)
     }
 
-    @ViewBuilder private func summary(compact: Bool) -> some View {
+    @ViewBuilder private func summary(height: CGFloat, compact: Bool) -> some View {
         if snapshot.scope.isEmpty && !entry.sample {
             Text("앱에서 아이를 선택해 주세요").font(.subheadline.bold())
                 .foregroundStyle(color(0x475caa)).multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             let name = snapshot.babyName.isEmpty ? "아기" : snapshot.babyName
-            let photoSize: CGFloat = snapshot.status != nil ? 32 : compact ? 42 : 54
+            let photoSize: CGFloat = snapshot.status != nil ? 32 : min(64, max(42, height - 86))
             VStack(spacing: 1) {
                 HStack(spacing: 7) {
                     Group {

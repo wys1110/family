@@ -12,33 +12,30 @@ struct FamilyWidgetBundle: WidgetBundle {
     }
 }
 
+private enum SleepPalette {
+    static let background = Color(red: 0.95, green: 0.94, blue: 1)
+    static let ink = Color(red: 0.13, green: 0.12, blue: 0.25)
+    static let detail = Color(red: 0.32, green: 0.30, blue: 0.46)
+    static let accent = Color(red: 0.39, green: 0.27, blue: 0.73)
+    static let islandCaption = Color(red: 0.77, green: 0.79, blue: 0.92)
+    static let islandAccent = Color(red: 0.74, green: 0.69, blue: 1)
+}
+
+private extension SleepAttributes.ContentState {
+    var sleepIcon: String { endedAt == nil ? "moon.stars.fill" : "checkmark.circle.fill" }
+    var sleepStatus: String { endedAt == nil ? "수면 중" : "수면 종료" }
+}
+
 struct SleepWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: SleepAttributes.self) { context in
-            VStack(spacing: 16) {
-                HStack(spacing: 14) {
-                    Image(systemName: "moon.zzz.fill")
-                        .font(.title)
-                        .foregroundStyle(.purple)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("\(context.attributes.babyName) \(context.state.endedAt == nil ? "수면 중" : "수면 종료")").font(.headline).lineLimit(1)
-                        Text("우리 가족").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    SleepElapsedTime(state: context.state)
-                        .font(.title2.monospacedDigit()).bold()
-                        .layoutPriority(1)
-                }
-                SleepElapsedBar(state: context.state)
-            }
-            .padding(18)
-            .activityBackgroundTint(Color(red: 0.95, green: 0.92, blue: 0.99))
-            .activitySystemActionForegroundColor(.purple)
+            SleepLockCard(name: context.attributes.babyName, state: context.state)
+                .activityBackgroundTint(SleepPalette.background)
+                .activitySystemActionForegroundColor(SleepPalette.ink)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label(context.state.endedAt == nil ? "수면 중" : "수면 종료", systemImage: "moon.zzz.fill").foregroundStyle(.purple)
+                    Label(context.state.sleepStatus, systemImage: context.state.sleepIcon).foregroundStyle(SleepPalette.islandAccent)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     SleepElapsedTime(state: context.state).monospacedDigit()
@@ -50,14 +47,64 @@ struct SleepWidget: Widget {
                     }
                 }
             } compactLeading: {
-                Image(systemName: "moon.zzz.fill").foregroundStyle(.purple)
+                Image(systemName: context.state.sleepIcon).foregroundStyle(SleepPalette.islandAccent)
             } compactTrailing: {
                 SleepElapsedTime(state: context.state)
                     .font(.caption.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8).frame(width: 65)
             } minimal: {
-                Image(systemName: "moon.zzz.fill").foregroundStyle(.purple)
+                Image(systemName: context.state.sleepIcon).foregroundStyle(SleepPalette.islandAccent)
             }
         }
+    }
+}
+
+private struct SleepLockCard: View {
+    let name: String
+    let state: SleepAttributes.ContentState
+
+    var body: some View {
+        VStack(spacing: 15) {
+            GeometryReader { proxy in
+                let compact = proxy.size.width < 310
+                let badge: CGFloat = compact ? 34 : 44
+                HStack(spacing: compact ? 7 : 11) {
+                    Image(systemName: state.sleepIcon)
+                        .font(.system(size: compact ? 20 : 25))
+                        .foregroundStyle(SleepPalette.accent)
+                        .frame(width: badge, height: badge)
+                        .background(SleepPalette.accent.opacity(0.14), in: Circle())
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 4) {
+                            if !name.isEmpty { Text(name).minimumScaleFactor(0.8) }
+                            Text(state.sleepStatus).fixedSize()
+                        }
+                        .font(.system(size: compact ? 15 : 17, weight: .bold))
+                        .accessibilityElement(children: .combine)
+                        Text("\(state.startedAt, style: .time) 시작")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(SleepPalette.detail)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // A live timer can claim the entire row unless its width is bounded.
+                    SleepElapsedTime(state: state)
+                        .font(.system(size: compact ? 33 : 38, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .minimumScaleFactor(0.7)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: proxy.size.width * 0.46, alignment: .trailing)
+                }
+                .lineLimit(1)
+                .frame(height: proxy.size.height)
+            }
+            .frame(height: 46)
+            SleepElapsedBar(state: state, isLockScreen: true)
+        }
+        .padding(17)
+        .foregroundStyle(SleepPalette.ink)
+        .background(SleepPalette.background)
+        .environment(\.colorScheme, .light)
     }
 }
 
@@ -78,13 +125,13 @@ private struct SleepElapsedTime: View {
 
 private struct SleepElapsedBar: View {
     let state: SleepAttributes.ContentState
+    var isLockScreen = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("수면 경과 · 1칸 = 1시간").font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 6) {
             // Fixed date intervals let iOS advance each hour even while the app is suspended.
             // This is an elapsed-time scale, not a sleep goal or automatic end time.
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
                 ForEach(0..<8) { hour in
                     let start = state.startedAt.addingTimeInterval(Double(hour) * 3600)
                     if let endedAt = state.endedAt {
@@ -98,7 +145,8 @@ private struct SleepElapsedBar: View {
                     }
                 }
             }
-            .tint(.purple)
+            .progressViewStyle(.linear)
+            .tint(isLockScreen ? SleepPalette.accent : SleepPalette.islandAccent)
             .accessibilityHidden(true)
             HStack {
                 Text("0")
@@ -111,7 +159,8 @@ private struct SleepElapsedBar: View {
                 Spacer()
                 Text("8시간")
             }
-            .font(.caption2).foregroundStyle(.secondary)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(isLockScreen ? SleepPalette.detail : SleepPalette.islandCaption)
             .accessibilityHidden(true)
         }
     }
