@@ -2,7 +2,6 @@
   if (document.documentElement.dataset.platformRequestAdminModule === 'ready') return;
   document.documentElement.dataset.platformRequestAdminModule = 'ready';
 
-  const PLATFORM_ADMIN_EMAIL = 'wys1110@gmail.com';
   const STATUS_OPTIONS = [
     ['new', '신규'],
     ['reviewing', '검토 중'],
@@ -339,19 +338,16 @@
   };
 
   const verifyPlatformAdmin = async (section) => {
+    const id = ++loadId;
     const context = await waitForContext();
-    if (!context) return;
+    if (!context || id !== loadId) return;
+    let authorized = false;
     try {
       const { data, error } = await withAuthRecovery(() => context.supabase.rpc('is_platform_admin'), context);
-      if (error) throw error;
-      platformAdmin = data === true;
-    } catch (error) {
-      const currentEmail = String(context.session.user.email || '').toLowerCase();
-      const missingMigration = error?.code === '42883' || /is_platform_admin/i.test(error?.message || '');
-      platformAdmin = missingMigration && currentEmail === PLATFORM_ADMIN_EMAIL;
-      if (platformAdmin) showLoadError(section, error);
-    }
-
+      authorized = !error && data === true;
+    } catch { /* Stay closed when role verification fails. */ }
+    if (id !== loadId) return;
+    platformAdmin = authorized;
     section.hidden = !platformAdmin;
     if (!platformAdmin) return;
     revealAdminTab();
@@ -422,6 +418,13 @@
     await verifyPlatformAdmin(section);
   };
 
+  window.addEventListener('family:auth-user-changed', () => {
+    ++loadId;
+    allRequests = [];
+    platformAdmin = false;
+    const section = document.querySelector('[data-platform-request-admin]');
+    if (section) section.hidden = true;
+  });
   window.addEventListener('familycontextchange', () => {
     loadId += 1;
     allRequests = [];

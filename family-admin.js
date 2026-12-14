@@ -2,7 +2,6 @@
   if (document.querySelector('[data-family-admin-module]')) return;
 
   const VIEW = 'admin';
-  const ADMIN_EMAIL = 'wys1110@gmail.com';
   const ACTIVE_VIEW_STORAGE_KEY = ACTIVE_VIEW_KEY;
   const main = document.querySelector('.app-shell main');
   const nav = document.querySelector('.view-tabs');
@@ -77,7 +76,6 @@
   const $ = (selector) => view.querySelector(selector);
   const esc = (value = '') => String(value).replace(/[&<>'"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[c]);
   const arr = (value) => Array.isArray(value) ? value : [];
-  const email = (session) => String(session?.user?.email || '').trim().toLowerCase();
   const formatDate = (value, withTime = false) => {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return '기록 없음';
@@ -122,7 +120,10 @@
     allowed = Boolean(value);
     tab.hidden = !allowed;
     syncColumns();
-    if (!allowed && !view.hidden && typeof switchView === 'function') switchView('settings');
+    if (!allowed && !view.hidden) {
+      view.hidden = true;
+      if (typeof switchView === 'function') switchView('settings');
+    }
   };
   const verify = async (current) => {
     if (!current) return false;
@@ -130,8 +131,8 @@
       const { data: result, error } = await withAuthRecovery(() => current.supabase.rpc('is_platform_admin'), current);
       if (error) throw error;
       return result === true;
-    } catch (error) {
-      return missingMigration(error) && email(current.session) === ADMIN_EMAIL;
+    } catch {
+      return false;
     }
   };
 
@@ -212,7 +213,9 @@
     $('[data-admin-error]').hidden = true;
     const current = await waitContext();
     if (id !== loadId) return;
-    if (!(await verify(current))) {
+    const verified = await verify(current);
+    if (id !== loadId) return;
+    if (!verified) {
       setAllowed(false);
       refresh.disabled = false;
       refresh.textContent = '새로고침';
@@ -262,12 +265,31 @@
     return true;
   };
 
+  // The app can finish starting before an email link or password signs the user in.
+  // Never carry a grant or a pending result across an account change.
+  let accessId = 0;
+  const refreshAccess = async () => {
+    const id = ++accessId;
+    const current = await waitContext();
+    if (id !== accessId) return;
+    const verified = await verify(current);
+    if (id !== accessId || current?.session.user.id !== context()?.session.user.id) return;
+    setAllowed(verified);
+    if (allowed) window.FAMILY_DEFERRED_TABS?.restoreInitial();
+  };
+  window.addEventListener('family:auth-user-changed', () => {
+    ++loadId;
+    setAllowed(false);
+    query = '';
+    $('[data-admin-search]').value = '';
+    render({});
+    $('[data-admin-content]').hidden = true;
+    void refreshAccess();
+  });
+  window.addEventListener('familycontextchange', refreshAccess);
   const restore = (attempt = 0) => {
     if (!installView()) { if (attempt < 50) setTimeout(() => restore(attempt + 1), 100); return; }
-    waitContext().then(async (current) => {
-      setAllowed(await verify(current));
-      if (allowed) window.FAMILY_DEFERRED_TABS?.restoreInitial();
-    });
+    void refreshAccess();
   };
 
   tab.addEventListener('click', () => { if (allowed && typeof switchView === 'function') switchView(VIEW); });

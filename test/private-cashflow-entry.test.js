@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 
 const source = readFileSync('app.js', 'utf8');
 const section = source.slice(source.indexOf('function renderAccount('), source.indexOf('\nfunction authRedirectUrl('));
-const owner = readFileSync('family-admin.js', 'utf8').match(/const ADMIN_EMAIL = '([^']+)'/)[1];
+const owner = 'owner@example.invalid';
 function account(email, { demo = false, household = true } = {}) {
   const root = { innerHTML: '', querySelector: () => null };
   const context = {
