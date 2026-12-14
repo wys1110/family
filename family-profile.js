@@ -40,7 +40,9 @@
     }
   };
 
+  const profileAllowed = () => !window.FAMILY_IOS_CARE || window.FAMILY_IOS_CARE.allowed();
   const readProfile = () => {
+    if (!profileAllowed()) return DEFAULT_PROFILE;
     const stored = readProfiles()[contextKey()] || {};
     return {
       dadName: normalizeName(stored.dadName, DEFAULT_PROFILE.dadName),
@@ -53,6 +55,7 @@
   };
 
   const writeProfile = (profile) => {
+    if (!profileAllowed()) return;
     const profiles = readProfiles();
     profiles[contextKey()] = profile;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(profiles));
@@ -325,6 +328,7 @@
   const renderSettings = () => {
     installSettingsCard();
     if (!settingsCard) return;
+    if (window.FAMILY_IOS_CARE) settingsCard.hidden = !profileAllowed();
     const profile = readProfile();
     draftPhotoDataUrl = profile.photoDataUrl;
     settingsCard.querySelector('[name="familyDadName"]').value = profile.dadName;

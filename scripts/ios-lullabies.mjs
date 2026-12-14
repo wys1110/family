@@ -1,5 +1,5 @@
 // Capacitor runs this hook for both copy and sync. Never edit the shared web build.
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -61,26 +61,69 @@ export async function prepareIosLullabies(root) {
 }
 
 if (process.env.CAPACITOR_PLATFORM_NAME === 'ios') {
-  await prepareIosLullabies(fileURLToPath(new URL('../ios/App/App/public/', import.meta.url)));
+  const root = fileURLToPath(new URL('../ios/App/App/public/', import.meta.url));
+  const index = join(root, 'index.html');
+  const original = await readFile(index, 'utf8');
+  const js = ['ios-signin', 'ios-account', 'ios-operator'];
+  for (const name of js) {
+    for (const suffix of ['css', 'js']) {
+      const file = name + '.' + suffix;
+      await copyFile(new URL('../ios/store/' + file, import.meta.url), join(root, file));
+    }
+  }
+  // Bundle the existing SDK so opening the login view never contacts a third-party CDN.
+  const sdk = 'node_modules/@supabase/supabase-js/';
+  await copyFile(sdk + 'dist/umd/supabase.js', join(root, 'supabase.js'));
+  await copyFile(sdk + 'LICENSE', join(root, 'supabase-LICENSE.txt'));
+  const html = original.replace('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2', 'supabase.js')
+    .replace('</head>', js.map(name => '<link rel="stylesheet" href="' + name + '.css">').join('') + '</head>')
+    .replace(/(<script src="native-bridge[^"]*"><\/script>)/, '$1' + js.map(name => '<script src="' + name + '.js"></script>').join(''));
+  if (!html.includes('src="supabase.js"') || !html.includes('src="ios-account.js"') || !html.includes('href="ios-signin.css"')) throw new Error('Missing iOS sign-in gate');
+  await writeFile(index, html);
+  // Keep operator tools and audit history, without the cross-family export on iOS.
+  const adminPath = join(root, 'admin-ops.js');
+  const admin = (await readFile(adminPath, 'utf8'))
+    .replace('감사 기록, 내보내기를', '감사 기록을')
+    .replace(/<section [^>]*aria-labelledby="adminOpsExportTitle">[\s\S]*?<\/section>/, '')
+    .replace(/  const download = \(filename, content, type\) => \{[\s\S]*?(?=  const verifyAdmin = )/, '')
+    .replace(/^ +query\('\[data-ops-export-(?:json|csv)\]'\).*$/gm, '')
+    .replace('|get_platform_admin_export|', '|');
+  if (/data-ops-export|requestExport|get_platform_admin_export|adminOpsExportTitle/.test(admin)
+    || !admin.includes('get_platform_admin_operations') || !admin.includes('is_platform_admin')) {
+    throw new Error('Unexpected iOS operator capabilities');
+  }
+  await writeFile(adminPath, admin);
+  for (const name of ['app.js', 'daily-briefing.js']) {
+    const path = join(root, name);
+    const source = await readFile(path, 'utf8');
+    await writeFile(path, source.replace(/테스트 (관리자|가족|모드|전용|종료)/g, '체험 $1'));
+  }
+  await prepareIosLullabies(root);
+  await removePrivateFallbacks(root);
 } else if (process.env.CAPACITOR_PLATFORM_NAME === 'android') {
-  await prepareIosLullabies(fileURLToPath(new URL('../android/app/src/main/assets/public/', import.meta.url)));
-}
-
-// A downloadable Android build must not embed a personal dashboard URL or
-// account-based admin fallbacks. The normal server role check remains in use.
-if (process.env.CAPACITOR_PLATFORM_NAME === 'android') {
   const root = fileURLToPath(new URL('../android/app/src/main/assets/public/', import.meta.url));
+  await prepareIosLullabies(root);
   // Without viewport-fit=cover, Capacitor reserves the actual system bars,
   // display cutout and keyboard insets around the entire Android WebView.
   const index = join(root, 'index.html');
   const html = await readFile(index, 'utf8');
   await writeFile(index, html.replace(', viewport-fit=cover', ''));
+  await removePrivateFallbacks(root);
+}
+
+async function removePrivateFallbacks(root) {
+  if (process.env.CAPACITOR_PLATFORM_NAME === 'ios') {
+    // Do not ship analytics or AI senders, even for direct module loads.
+    for (const file of ['activity-log.js', 'parenting-assistant.js', 'parenting-context.js', 'parenting-history.js', 'parenting-assistant.css']) {
+      await rm(join(root, file), { force: true });
+    }
+  }
   for (const file of ['app.js', 'family-admin.js', 'platform-request-admin.js']) {
     const path = join(root, file);
     const original = await readFile(path, 'utf8');
     const sanitized = original
       .replace(/const ((?:PLATFORM_)?ADMIN_EMAIL) = '[^']+';/, 'const $1 = null;');
-    if (/@gmail\.com|script\.google\.com\/macros\//.test(sanitized)) throw new Error('Private link in Android build');
+    if (/@gmail\.com|script\.google\.com\/macros\//.test(sanitized)) throw new Error('Private link in native build');
     await writeFile(path, sanitized);
   }
 }

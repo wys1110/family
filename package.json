@@ -21,6 +21,7 @@
   "devDependencies": {
     "@capacitor/cli": "^8.5.2",
     "@electric-sql/pglite": "0.5.8",
+    "@supabase/supabase-js": "2.120.0",
     "@types/node": "20.19.43",
     "typescript": "6.0.3",
     "vitest": "4.1.12"

@@ -1,0 +1,9 @@
+.ios-account, .sheet-panel.ios-permission { display:grid; gap:12px; line-height:1.55; text-align:left; word-break:keep-all; overflow-wrap:anywhere; }
+.ios-account { margin-top:16px; border-top:1px solid var(--separator); padding-top:12px; }
+.ios-account p, .ios-permission p { font-size:14px; color:var(--secondary); margin:0; }
+.ios-account p:empty {display:none}
+.ios-account a, .ios-permission a { color:var(--nova-accent-deep, var(--blue)); display:inline-flex; align-items:center; min-height:44px; }
+.ios-account button, .ios-permission button { min-height:46px; width:100%; }
+.ios-account [data-erase] { color:var(--red); }
+.ios-permission label { display:flex; align-items:flex-start; gap:10px; min-height:44px; font-size:15px; font-weight:500; }
+.ios-permission input[type=checkbox] { flex:0 0 22px; width:22px; height:22px; margin:0; accent-color:var(--nova-accent); }

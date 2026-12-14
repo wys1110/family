@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import { test, expect, vi } from 'vitest';
 
 const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
-function setup(saved = 'settings') {
+function setup(saved = 'settings', platform = 'web') {
   const events = {}, clicks = [], loads = [];
   const element = () => ({ hidden: false, dataset: {}, children: [], classList: { toggle() {} }, setAttribute() {}, addEventListener() {}, appendChild(child) { this.children.push(child); }, replaceChildren() { this.children = []; }, querySelectorAll: () => [] });
   const tabs = Object.fromEntries(['calendar', 'growth', 'assistant', 'english', 'travel', 'settings', 'admin'].map(name => [name, { ...element(), dataset: { view: name } }]));
@@ -16,6 +16,7 @@ function setup(saved = 'settings') {
     document: { querySelector: selector => selector === '.view-tabs' ? nav : selector === 'main' ? main : button, createElement: element, addEventListener: (_name, fn) => clicks.push(fn) },
     switchView: vi.fn(view => { ctx.state.activeView = view; }),
   };
+  ctx.Capacitor = { getPlatform: () => platform };
   ctx.window = ctx;
   vm.runInNewContext(readFileSync('deferred-tabs.js', 'utf8'), ctx);
   return { ctx, api, tabs, loads, notice: main.children[0], context: () => events.familycontextchange(), click: view => { api.initialView = null; clicks[0]({ target: { closest: () => tabs[view] }, preventDefault() {}, stopImmediatePropagation() {} }); } };
@@ -85,8 +86,22 @@ test('saved admin tab waits for permission and never overrides later user naviga
   expect(other.loads).toHaveLength(0);
 });
 
-test('the saved parenting assistant restores through the deferred loader', async () => {
-  const h = setup('assistant');
+test.each([false, true])('iOS blocks saved and direct AI requests regardless of admin access (%s)', async admin => {
+  const h = setup('assistant', 'ios');
+  h.tabs.admin.hidden = !admin;
+  h.context();
+  expect(h.api.initialView).toBeNull();
+  h.click('assistant');
+  h.ctx.switchView('assistant');
+  await h.ctx.FAMILY_DEFERRED_TABS.ensure('assistant');
+  expect(h.ctx.state.activeView).toBe('calendar');
+  expect(h.api.load).not.toHaveBeenCalled();
+  h.ctx.switchView('settings');
+  expect(h.api.load).toHaveBeenCalledWith('settings');
+});
+
+test.each(['web', 'android'])('the saved parenting assistant restores through the deferred loader on %s', async platform => {
+  const h = setup('assistant', platform);
   h.context();
   expect(h.ctx.state.activeView).toBe('assistant');
   expect(h.api.load).toHaveBeenCalledWith('parenting-assistant');

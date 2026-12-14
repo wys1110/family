@@ -385,7 +385,8 @@ describe('family auth recovery', () => {
 
     expect(app).toContain('async function getInitialSession(supabase)');
     expect(app).toContain('for (let attempt = 0; attempt < 3; attempt += 1)');
-    expect(app).toContain('state.session = await getInitialSession(state.supabase);');
+    expect(app).toContain('const restored = await getInitialSession(state.supabase);');
+    expect(app).toContain('await window.FAMILY_IOS_RESTORE(state.supabase, restored)');
   });
 
   test('retries a transient remote bootstrap failure without looping forever', () => {

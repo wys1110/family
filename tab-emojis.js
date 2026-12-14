@@ -80,6 +80,6 @@
     if (attempt < 120) setTimeout(() => restorePersistedAdminView(attempt + 1), 100);
   };
 
-  loadModule('activity-log', 'activity-log.js?v=20260830-auth-recovery-v2', '최근 활동 기록 모듈을 불러오지 못했어요.');
+  if (window.Capacitor?.getPlatform?.() !== 'ios') loadModule('activity-log', 'activity-log.js?v=20260830-auth-recovery-v2', '최근 활동 기록 모듈을 불러오지 못했어요.');
   if (!window.FAMILY_DEFERRED_MODULES) restorePersistedAdminView();
 })();

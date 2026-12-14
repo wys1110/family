@@ -28,9 +28,10 @@
       const tools = document.createElement('div');
       tools.className = 'simple-header-tools';
       tools.setAttribute('role', 'group');
-      tools.setAttribute('aria-label', '앱 다운로드 및 알림');
+      const showDownload = window.Capacitor?.getPlatform?.() !== 'ios';
+      tools.setAttribute('aria-label', showDownload ? '앱 다운로드 및 알림' : '알림');
       notifications.before(tools);
-      tools.innerHTML = `<a id="appDownloadButton" aria-label="앱 다운로드" title="앱 다운로드" href="https://wys1110.github.io/family/install/" target="_blank" rel="noopener noreferrer">
+      if (showDownload) tools.innerHTML = `<a id="appDownloadButton" aria-label="앱 다운로드" title="앱 다운로드" href="https://wys1110.github.io/family/install/" target="_blank" rel="noopener noreferrer">
         ${headerIcon('M12 3v12m-5-5 5 5 5-5M3.5 15v3a2.5 2.5 0 002.5 2.5h12a2.5 2.5 0 002.5-2.5v-3')}
       </a>`;
       notifications.querySelector('span').innerHTML = headerIcon('M18.5 10a6.5 6.5 0 00-13 0c0 3.5-1.2 4.5-2 6a1 1 0 001 1.5h15a1 1 0 001-1.5c-.8-1.5-2-2.5-2-6M10 20.5q2 2 4 0M12 2v1.5');

@@ -2,6 +2,7 @@
   const api = window.FAMILY_DEFERRED_MODULES;
   if (!api || typeof switchView !== 'function') return;
   const groups = api.groups;
+  const disabled = view => view === 'travel' || (view === 'assistant' && window.Capacitor?.getPlatform?.() === 'ios');
   const loaded = new Set(), pending = new Map();
   let requestId = 0;
   let loadingView = null;
@@ -18,7 +19,7 @@
     else nav.appendChild(tab);
   };
   createTab('english', '📖 동화');
-  createTab('assistant', '💬 육아');
+  if (!disabled('assistant')) createTab('assistant', '💬 육아');
   const notice = document.createElement('section');
   notice.className = 'settings-card'; notice.hidden = true; notice.setAttribute('role', 'status');
   main.appendChild(notice);
@@ -33,7 +34,7 @@
     }
   };
   const ensure = view => {
-    if (view === 'travel') return Promise.resolve();
+    if (disabled(view)) return Promise.resolve();
     if (loaded.has(view)) return Promise.resolve();
     if (pending.has(view)) return pending.get(view);
     const styles = api.prepare(view);
@@ -48,7 +49,7 @@
   };
   const original = switchView;
   const navigate = function(requestedView) {
-    if (requestedView === 'travel') requestedView = 'calendar';
+    if (disabled(requestedView)) requestedView = 'calendar';
     if (loadingView === requestedView && pending.has(requestedView)) return;
     const id = ++requestId;
     if (!groups[requestedView] || loaded.has(requestedView)) {
@@ -105,7 +106,7 @@
     restoreInitial: () => {
       if (!initialContextReady) return;
       const saved = api.initialView;
-      if (saved === 'travel') {
+      if (disabled(saved)) {
         api.initialView = null;
         window.switchView('calendar');
         return;

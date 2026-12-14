@@ -206,7 +206,7 @@ test('the fixed Pages callback strips the address and relays only a single PKCE 
   }
 });
 
-test.each(['android', 'ios', 'web'])('%s checks the installed version once per explicit refresh', platform => {
+test.each(['android', 'ios', 'web'])('%s runs the standalone updater only for Android after an explicit refresh', platform => {
   const h = harness({ platform });
   const key = 'family-refresh-complete-v1';
   const flags = new Map();
@@ -221,9 +221,9 @@ test.each(['android', 'ios', 'web'])('%s checks the installed version once per e
   flags.set(key, '1');
   reload();
   reload();
-  expect(checkAppUpdate).toHaveBeenCalledTimes(platform === 'web' ? 0 : 1);
-  expect(flags.has(key)).toBe(platform === 'web');
+  expect(checkAppUpdate).toHaveBeenCalledTimes(platform === 'android' ? 1 : 0);
+  expect(flags.has(key)).toBe(platform !== 'android');
   flags.set(key, '1');
   reload();
-  expect(checkAppUpdate).toHaveBeenCalledTimes(platform === 'web' ? 0 : 2);
+  expect(checkAppUpdate).toHaveBeenCalledTimes(platform === 'android' ? 2 : 0);
 });

@@ -28,6 +28,7 @@
   let realtimeChannel = null;
   let realtimeScope = '';
 
+  const careAllowed = () => !window.FAMILY_IOS_CARE || window.FAMILY_IOS_CARE.allowed();
   const scopeKey = () => {
     if (typeof state !== 'undefined' && state.session?.user?.id && state.household?.id) {
       return `${state.session.user.id}:${state.household.id}`;
@@ -102,6 +103,7 @@
     store = readStore();
     todoSnapshot = [];
     remoteRows = [];
+    remoteLoadPromise = null;
     lastTodoLoadAt = 0;
     remoteSupported = true;
   };
@@ -288,10 +290,13 @@
     if (!force && remoteRows.length) return remoteRows;
     if (remoteLoadPromise) return remoteLoadPromise;
 
-    remoteLoadPromise = (async () => {
+    const scope = scopeKey(), includeCare = careAllowed();
+    const current = () => scope === scopeKey() && includeCare === careAllowed() && request === remoteLoadPromise;
+    const request = (async () => {
       const cutoff = new Date(Date.now() - HISTORY_WINDOW_MS).toISOString();
       try {
-        const { data, error } = await withAuthRecovery(() => state.supabase
+        const { data, error } = await withAuthRecovery(() => {
+          const query = state.supabase
           .from('notifications')
           .select('id,kind,title,body,icon,source_type,source_id,source_date,scheduled_at,read_at,dismissed_at,delivered_at,metadata,created_at')
           .eq('household_id', state.household.id)
@@ -299,18 +304,23 @@
           .gte('scheduled_at', cutoff)
           .is('dismissed_at', null)
           .order('scheduled_at', { ascending: false })
-          .limit(500));
+          .limit(500);
+          return includeCare ? query : query.in('source_type', ['event', 'todo']);
+        });
+        if (!current()) return [];
         if (error) {
           if (String(error.code) === '42P01' || /notifications/i.test(String(error.message || ''))) remoteSupported = false;
           throw error;
         }
         remoteRows = (data || []).map(normalizeRemoteNotification);
       } catch (error) {
+        if (!current()) return [];
         remoteRows = [];
         if (remoteSupported && !window.FAMILY_AUTH_API.isAuthError(error)) console.warn('알림 이력을 불러오지 못했어요', error);
       }
       return remoteRows;
-    })().finally(() => { remoteLoadPromise = null; });
+    })().finally(() => { if (request === remoteLoadPromise) remoteLoadPromise = null; });
+    remoteLoadPromise = request;
 
     return remoteLoadPromise;
   };
@@ -407,7 +417,7 @@
   };
 
   const buildFeedingItem = (now) => {
-    if (typeof state === 'undefined' || !state.activeBabyId || !Array.isArray(state.growthEntries)) return [];
+    if (!careAllowed() || typeof state === 'undefined' || !state.activeBabyId || !Array.isArray(state.growthEntries)) return [];
     let settings;
     try { settings = JSON.parse(localStorage.getItem(feedingStorageKey()) || 'null'); }
     catch { settings = null; }
@@ -981,7 +991,7 @@
   };
 
   const syncRealtime = () => {
-    const nextScope = remoteReady() ? scopeKey() : '';
+    const nextScope = remoteReady() && careAllowed() ? scopeKey() : '';
     if (nextScope === realtimeScope) return;
     if (realtimeChannel && typeof state !== 'undefined' && state.supabase) {
       state.supabase.removeChannel(realtimeChannel).catch(() => {});
@@ -1000,6 +1010,13 @@
       .subscribe();
   };
 
+  window.addEventListener('family:care-revoked', () => {
+    items = [];
+    remoteRows = [];
+    remoteLoadPromise = null;
+    syncRealtime();
+    queueRender();
+  });
   window.addEventListener('familycontextchange', () => {
     store = null;
     ensureScope();

@@ -31,7 +31,7 @@
   // All refresh entry points set this flag before navigation. The URL can outlive the tap.
   try {
     const key = 'family-refresh-complete-v1';
-    if (sessionStorage.getItem(key) === '1') {
+    if (capacitor.getPlatform() === 'android' && sessionStorage.getItem(key) === '1') {
       sessionStorage.removeItem(key);
       const widget = plugins.CareWidget || capacitor.registerPlugin?.('CareWidget');
       widget?.checkAppUpdate?.().catch(() => { /* Native activity no longer visible. */ });

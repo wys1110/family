@@ -137,6 +137,7 @@ private struct CareProfile: Codable {
     var revision: String
     var name: String
     var amount: Int
+    var consentChecked: Bool?
     var feed: Date?
     var stool: Date?
     // Older caches have only milk times. An explicit empty meal from the app supersedes them.
@@ -438,6 +439,9 @@ enum CareWidgetStore {
         var state: CareLedger
         do { state = try JSONDecoder().decode(CareLedger.self, from: Data(contentsOf: url)) }
         catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError { state = CareLedger() }
+        // Pre-consent profiles must not appear or answer old AppIntents before the app republishes.
+        // Keep the owner-scoped outbox, including pending sleep and undo operations.
+        if state.profile?.consentChecked != true { state.profile = nil }
         let result = try body(&state)
         if write {
             let bytes = try JSONEncoder().encode(state)
@@ -542,6 +546,7 @@ enum CareWidgetStore {
             let sameOwner = state.profile?.owner == owner
             var p = sameOwner ? state.profile! : CareProfile(owner: owner, scope: UUID().uuidString,
                 revision: UUID().uuidString, name: "", amount: 120)
+            p.consentChecked = true // The app publishes only after the household consent check.
             p.name = String(babyName.prefix(64))
             let amount = (1...3000).contains(feedingMl) ? feedingMl : 120
             if p.amount != amount { p.revision = UUID().uuidString }
@@ -598,12 +603,16 @@ enum CareWidgetStore {
 
     static func clear() throws { try restrictUser(nil) }
 
+    private static func disconnect(_ state: inout CareLedger) throws {
+        try setCredentials(nil)
+        state.profile = nil
+        state.entries.removeAll { $0.phase == .saved }
+    }
+
     static func restrictUser(_ userId: String?) throws {
         try access { state in
             if let userId, let user = UUID(uuidString: userId), state.profile?.owner.user == user { return }
-            state.profile = nil
-            state.entries.removeAll { $0.phase == .saved }
-            try setCredentials(nil)
+            try disconnect(&state)
         }
     }
 
@@ -688,6 +697,32 @@ enum CareWidgetStore {
         }
     }
 
+    // WidgetKit can run independently of app launch. Check each outbound care request,
+    // including retries and both steps of conditional undo, with this user's JWT.
+    private static func authorizedData(for request: URLRequest, owner: CareOwner,
+                                       auth: CareCredentials) async throws -> (Data, URLResponse) {
+        var check = URLRequest(url: URL(string: origin + "/rest/v1/rpc/family_ios_consent_status")!)
+        check.httpMethod = "POST"
+        check.setValue(auth.key, forHTTPHeaderField: "apikey")
+        check.setValue("Bearer " + auth.token, forHTTPHeaderField: "Authorization")
+        check.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        check.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        check.httpBody = try JSONEncoder().encode(["p_household_id": owner.household.uuidString])
+        let (data, response) = try await session.data(for: check)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              let status = try? JSONDecoder().decode(String.self, from: data) else { throw CareWidgetError.deferred }
+        let approved = status == "approved"
+        try access(write: !approved) { state in
+            guard state.profile?.owner == owner, state.profile?.scope == auth.scope,
+                  try credentials().token == auth.token, tokenUser(auth.token) == owner.user else {
+                throw CareWidgetError.contextChanged
+            }
+            if !approved { try disconnect(&state) }
+        }
+        guard approved else { throw CareWidgetError.rejected }
+        return try await session.data(for: request)
+    }
+
     // WidgetKit schedules these reads. Panel edits and recent app/intent updates stay local.
     static func refreshSleep(now: Date = Date()) async throws {
         let target = try access(write: false) { state -> (CareProfile, CareCredentials)? in
@@ -711,7 +746,7 @@ enum CareWidgetStore {
         req.setValue(auth.key, forHTTPHeaderField: "apikey")
         req.setValue("Bearer " + auth.token, forHTTPHeaderField: "Authorization")
         req.setValue("no-store", forHTTPHeaderField: "Cache-Control")
-        let (data, response) = try await session.data(for: req)
+        let (data, response) = try await authorizedData(for: req, owner: before.owner, auth: auth)
         guard (response as? HTTPURLResponse)?.statusCode == 200,
               let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]], rows.count <= 1 else { return }
         var id: UUID?, started: Date?
@@ -767,7 +802,7 @@ enum CareWidgetStore {
             "p_session_id": job.id.uuidString, "p_action": job.start ? "start" : "stop",
             job.start ? "p_started_at" : "p_ended_at": iso.string(from: job.at)
         ])
-        guard let (bytes, response) = try? await session.data(for: req),
+        guard let (bytes, response) = try? await authorizedData(for: req, owner: job.owner, auth: auth),
               let http = response as? HTTPURLResponse else { return }
         let data = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any]
         if !(200..<300).contains(http.statusCode) {
@@ -918,7 +953,7 @@ enum CareWidgetStore {
         } else if method == "DELETE" {
             req.setValue("return=representation", forHTTPHeaderField: "Prefer")
         }
-        let (data, response) = try await session.data(for: req)
+        let (data, response) = try await authorizedData(for: req, owner: entry.owner, auth: auth)
         guard let http = response as? HTTPURLResponse else { throw CareWidgetError.deferred }
         guard (200..<300).contains(http.statusCode) else {
             if (400..<500).contains(http.statusCode) && http.statusCode != 408 && http.statusCode != 429 { throw CareWidgetError.rejected }

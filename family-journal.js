@@ -55,6 +55,7 @@
   const current = expected => {const now=context();return ['userId','householdId','babyId','supabase'].every(key=>expected[key]===now[key]);};
   const close = () => {serial++; modal?.close();modal?.remove();modal=null;printFrame?.remove();printFrame=null;activeView='';};
   const loadEntries = async expected => {
+    if (window.FAMILY_IOS_CARE && !window.FAMILY_IOS_CARE.allowed()) return [];
     if(!expected.supabase || !expected.householdId) return activeBabyEntries();
     const result = await window.FAMILY_AUTH_API.withRecovery(()=>window.FAMILY_DATA.readAll(()=>expected.supabase.from('growth_entries').select('*').eq('household_id',expected.householdId).eq('baby_id',expected.babyId),{isCurrent:()=>current(expected)}),{supabase:expected.supabase,userId:expected.userId,isCurrent:()=>current(expected)});
     if(result.error)throw result.error;
@@ -107,5 +108,7 @@
   };
   const toolbar=document.createElement('nav');toolbar.className='journal-tools';toolbar.setAttribute('aria-label','성장 기록 활용');toolbar.innerHTML='<button type="button" data-journal-visit><span aria-hidden="true">▤</span><strong>진료 준비</strong><small>기록을 한 장으로</small><b aria-hidden="true">↗</b></button><button type="button" data-journal-memories><span aria-hidden="true">✧</span><strong>성장 추억</strong><small>처음과 오늘을 모아</small><b aria-hidden="true">↗</b></button>';
   document.querySelector('#babySelector').after(toolbar);toolbar.querySelector('[data-journal-visit]').addEventListener('click',openVisit);toolbar.querySelector('[data-journal-memories]').addEventListener('click',openMemories);
+  window.addEventListener('family:care-revoked',close);
+  window.addEventListener('family:auth-user-changed',close);
   window.addEventListener('familycontextchange',close);window.addEventListener('familybabychange',close);
 })();

@@ -299,6 +299,10 @@
       status.textContent = '가족 관리자만 사용할 수 있어요.';
       return;
     }
+    if (window.FAMILY_IOS_CARE && !window.FAMILY_IOS_CARE.allowed()) {
+      status.textContent = '성장 기록을 내보내려면 프로필에서 아이 정보 이용 설정을 확인해 주세요.';
+      return;
+    }
     downloadButton.disabled = true;
     downloadButton.textContent = '파일을 준비하는 중…';
     status.classList.remove('error');

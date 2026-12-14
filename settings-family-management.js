@@ -355,11 +355,12 @@
     return { duplicate: Boolean(data?.duplicate) };
   };
 
+  const canBackUp = () => canManage() && (!window.FAMILY_IOS_CARE || window.FAMILY_IOS_CARE.allowed());
   const downloadJson = async (card) => {
     const context = currentContext();
     const button = card.querySelector('[data-settings-backup-download]');
     const status = card.querySelector('[data-settings-backup-status]');
-    if (!canManage()) {
+    if (!canBackUp()) {
       status.textContent = ownerOnlyMessage;
       return;
     }
@@ -367,14 +368,14 @@
     status.textContent = '1 / 3 · 가족 기록을 모으는 중…';
     const progress = card.querySelector('[data-backup-progress]');
     progress.hidden = false; progress.value = 15;
-    const isCurrent = () => currentContext().householdId === context.householdId && currentContext().session?.user?.id === context.session?.user?.id;
+    const isCurrent = () => canBackUp() && currentContext().householdId === context.householdId && currentContext().session?.user?.id === context.session?.user?.id;
     try {
       const tables = await readSharedTables(context);
       progress.value = 35;
       const photos = card.querySelector('[data-backup-photos]').checked
         ? await window.FAMILY_BACKUP_MEDIA.collect(tables, context, op => withAuthRecovery(op, context), (count, bytes) => { status.textContent = `2 / 3 · 사진 ${count}장 · ${(bytes/1048576).toFixed(1)}MB 준비됨`; }, isCurrent) : [];
       if (!photos.length) tables.growth_entries.forEach(row => { row.photo_refs = []; });
-      if (!isCurrent() || !canManage()) throw new Error('가족 공간이 변경됐어요.');
+      if (!isCurrent() || !canBackUp()) throw new Error('가족 공간이 변경됐어요.');
       const payload = backupApi.createBackupPayload(context.householdId, tables);
       payload.photos = photos;
       progress.value = 85;
@@ -427,17 +428,22 @@
     let pendingContext = currentContext().householdId;
     const syncPermission = () => {
       if (pendingContext !== currentContext().householdId) { pendingPayload = null; preview.hidden = true; pendingContext = currentContext().householdId; }
-      const allowed = canManage();
+      const allowed = canBackUp();
       backupButton.disabled = !allowed;
       input.disabled = !allowed;
       restoreButton.disabled = !allowed || !pendingPayload;
       const status = card.querySelector('[data-settings-backup-status]');
-      if (!allowed) status.textContent = ownerOnlyMessage;
-      else if (status.textContent === ownerOnlyMessage) status.textContent = '사진과 가족 할일까지 한 파일에 보관하세요.';
+      if (!allowed && canManage()) {
+        pendingPayload = null;
+        preview.replaceChildren();
+        preview.hidden = true;
+        status.textContent = '백업과 복원에는 아이 정보 이용 동의가 필요해요.';
+      } else if (!allowed) status.textContent = ownerOnlyMessage;
+      else if (status.textContent === ownerOnlyMessage || status.textContent.startsWith('백업과 복원에는')) status.textContent = '사진과 가족 할일까지 한 파일에 보관하세요.';
     };
     backupButton.addEventListener('click', () => downloadJson(card));
     input.addEventListener('change', async () => {
-      if (!canManage()) {
+      if (!canBackUp()) {
         syncPermission();
         return;
       }
@@ -468,7 +474,7 @@
       }
     });
     restoreButton.addEventListener('click', async () => {
-      if (!canManage()) {
+      if (!canBackUp()) {
         syncPermission();
         return;
       }
@@ -482,13 +488,14 @@
         let restoreTables = pendingPayload.tables;
         if (pendingPayload.schemaVersion >= 3) {
           if (context.mode === 'remote') {
-            const rows = await window.FAMILY_BACKUP_MEDIA.restore(pendingPayload, context, op => withAuthRecovery(op,context), (done,total) => { status.textContent = `사진 복원 ${done} / ${total}`; }, () => currentContext().householdId === context.householdId && currentContext().session?.user?.id === context.session?.user?.id);
+            const rows = await window.FAMILY_BACKUP_MEDIA.restore(pendingPayload, context, op => withAuthRecovery(op,context), (done,total) => { status.textContent = `사진 복원 ${done} / ${total}`; }, () => canBackUp() && currentContext().householdId === context.householdId && currentContext().session?.user?.id === context.session?.user?.id);
             restoreTables = {...restoreTables,growth_entries:rows};
           } else {
             const photos = new Map((pendingPayload.photos || []).map(p=>[p.id,`data:${p.mime};base64,${p.data}`]));
             restoreTables = {...restoreTables,growth_entries:restoreTables.growth_entries.map(row=>({...row,photoUrls:(row.photo_refs||[]).map(ref=>photos.get(ref.id))}))};
           }
         }
+        if (!canBackUp()) return;
         const result = context.mode === 'remote'
           ? await restoreRemote(restoreTables, context, backupId)
           : restoreLocal(restoreTables, context, backupId);

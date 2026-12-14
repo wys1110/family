@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import { expect, test } from 'vitest';
 
 const activityLog = readFileSync(new URL('../activity-log.js', import.meta.url), 'utf8');
@@ -13,4 +14,20 @@ test('keeps activity logging available while hiding the settings disclosure', ()
 
 test('bumps the activity log asset version for the hidden disclosure change', () => {
   expect(tabLoader).toContain("activity-log.js?v=20260830-auth-recovery-v2");
+});
+
+test.each(['ios', 'android', 'web'])('%s requests the activity logger only outside iOS', platform => {
+  const scripts = [];
+  const navigation = { setAttribute() {}, querySelectorAll: () => [] };
+  vm.runInNewContext(tabLoader, {
+    window: { Capacitor: { getPlatform: () => platform } },
+    MutationObserver: class { observe() {} },
+    document: {
+      documentElement: { dataset: {} },
+      querySelector: selector => selector === '.view-tabs' ? navigation : null,
+      createElement: () => ({ dataset: {} }),
+      body: { appendChild: node => scripts.push(node.dataset.module) },
+    },
+  });
+  expect(scripts.includes('activity-log')).toBe(platform !== 'ios');
 });
