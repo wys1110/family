@@ -25,6 +25,7 @@ const access = {
   private_entries: { authenticated: crud },
   household_backup_imports: { authenticated: ["select", "insert", "delete"] },
   family_trips: { authenticated: ["select", "insert", "update"] },
+  family_account_deletion_requests: { authenticated: ["select"] }, // Inserts may specify only the current account ID.
   family_trip_item_comments: { authenticated: ["select"] }, // Writes are granted on specific columns.
   parenting_questions: { authenticated: ["select"] },
   family_sleep_sessions: { authenticated: ["select"] },
