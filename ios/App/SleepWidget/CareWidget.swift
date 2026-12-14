@@ -268,25 +268,29 @@ private struct PatternView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             let name = snapshot.babyName.isEmpty ? "아기" : snapshot.babyName
-            let photoSize: CGFloat = compact ? 24 : 30
-            VStack(spacing: compact ? 1 : 2) {
-                HStack(spacing: 4) {
+            let photoSize: CGFloat = snapshot.status != nil ? 32 : compact ? 42 : 54
+            VStack(spacing: 1) {
+                HStack(spacing: 7) {
                     Group {
                         if let bytes = snapshot.babyPhoto, let image = UIImage(data: bytes) {
                             Image(uiImage: image).resizable().scaledToFill()
                         } else {
-                            Text(String(name.prefix(1))).font(.system(size: 14, weight: .bold))
+                            Text(String(name.prefix(1))).font(.system(size: photoSize * 0.45, weight: .bold))
                                 .foregroundStyle(color(0x6552a7))
                                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(color(0xeee9fa))
                         }
                     }.frame(width: photoSize, height: photoSize).clipShape(Circle()).accessibilityHidden(true)
-                    Text(name).font(.system(size: 14, weight: .bold))
-                    if let days = snapshot.babyAgeDays {
-                        Text("D+\(days)").font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(color(0x69647b)).layoutPriority(1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 2) {
+                            Text(name).font(.system(size: compact ? 14 : 16, weight: .bold))
+                            Spacer(minLength: 0)
+                            Text("오늘").font(.system(size: 11, weight: .bold)).foregroundStyle(color(0x6552a7)).fixedSize()
+                        }
+                        if let days = snapshot.babyAgeDays {
+                            Text("D+\(days)").font(.system(size: compact ? 11 : 13, weight: .semibold))
+                                .monospacedDigit().foregroundStyle(color(0x69647b))
+                        }
                     }
-                    Spacer(minLength: 0)
-                    Text("오늘").font(.system(size: 11, weight: .bold)).foregroundStyle(color(0x6552a7)).fixedSize()
                 }
                 HStack(spacing: 1) {
                     milkTotal("분유", snapshot.formulaTodayMl, "mL")
@@ -300,7 +304,7 @@ private struct PatternView: View {
                            0x475caa, ongoing: snapshot.sleeping)
                 summaryRow("기저귀", snapshot.lastDiaperAt, 0x85560c)
             }
-            .padding(.leading, 3).padding(.vertical, compact ? 0 : 2)
+            .padding(.leading, 3)
             .foregroundStyle(color(0x332f41)).lineLimit(1).minimumScaleFactor(0.7)
             .contentShape(Rectangle()).privacySensitive()
         }
