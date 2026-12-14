@@ -109,6 +109,13 @@ test.each(['ios', 'android'])('%s ships activity and AI senders only on Android'
     }
     const shipped = readdirSync(dir).filter(file => file.endsWith('.js')).map(file => readFileSync(join(dir, file), 'utf8')).join('\n');
     const admin = readFileSync(join(dir, 'admin-ops.js'), 'utf8');
+    expect(html.includes('daily-verse-card')).toBe(platform === 'android');
+    for (const key of ['FAMILY_VERSES', 'renderDailyVerse', 'daily-verse-card', '오늘의 말씀', '여호수아 24:15']) {
+      expect(shipped.includes(key), key).toBe(platform === 'android');
+    }
+    for (const file of ['app.js', 'compact-family.js', 'simple-family.js']) {
+      expect(() => new Function(readFileSync(join(dir, file), 'utf8'))).not.toThrow();
+    }
     expect(() => new Function(admin)).not.toThrow();
     expect(admin).toContain('get_platform_admin_operations');
     expect(admin).toContain('list_platform_admin_audit_logs');

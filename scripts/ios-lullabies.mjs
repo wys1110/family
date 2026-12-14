@@ -76,6 +76,7 @@ if (process.env.CAPACITOR_PLATFORM_NAME === 'ios') {
   await copyFile(sdk + 'dist/umd/supabase.js', join(root, 'supabase.js'));
   await copyFile(sdk + 'LICENSE', join(root, 'supabase-LICENSE.txt'));
   const html = original.replace('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2', 'supabase.js')
+    .replace(/<section class="daily-verse-card"[^>]*>[\s\S]*?<\/section>/, '')
     .replace('</head>', js.map(name => '<link rel="stylesheet" href="' + name + '.css">').join('') + '</head>')
     .replace(/(<script src="native-bridge[^"]*"><\/script>)/, '$1' + js.map(name => '<script src="' + name + '.js"></script>').join(''));
   if (!html.includes('src="supabase.js"') || !html.includes('src="ios-account.js"') || !html.includes('href="ios-signin.css"')) throw new Error('Missing iOS sign-in gate');
@@ -93,10 +94,20 @@ if (process.env.CAPACITOR_PLATFORM_NAME === 'ios') {
     throw new Error('Unexpected iOS operator capabilities');
   }
   await writeFile(adminPath, admin);
-  for (const name of ['app.js', 'daily-briefing.js']) {
+  // Omit the verse card, timer and both layout hooks from the iOS bundle only.
+  if (html.includes('dailyVerse')) throw new Error('Unexpected iOS calendar markup');
+  for (const name of ['app.js', 'daily-briefing.js', 'compact-family.js', 'simple-family.js']) {
     const path = join(root, name);
-    const source = await readFile(path, 'utf8');
-    await writeFile(path, source.replace(/테스트 (관리자|가족|모드|전용|종료)/g, '체험 $1'));
+    let source = await readFile(path, 'utf8');
+    if (name === 'app.js') source = source
+      .replace(/const FAMILY_VERSES = \[[\s\S]*?\n\];/, '')
+      .replace(/^  (?:renderDailyVerse\(\)|setInterval\(renderDailyVerse, .*?\));$/gm, '')
+      .replace(/function renderDailyVerse\(\) \{[\s\S]*?\n\}/, '');
+    if (name === 'compact-family.js') source = source.replace(/  const verse = \$\('\.daily-verse-card'\);[\s\S]*?\n  toggle\.addEventListener.*\n/, '');
+    if (name === 'simple-family.js') source = source.replace(/^.*\.append\(\$\('\.daily-verse-card'\)\);$/m, '');
+    if (/FAMILY_VERSES|dailyVerse|renderDailyVerse|daily-verse-card|오늘의 말씀/.test(source)) throw new Error('Unexpected iOS verse dependency in ' + name);
+    if (name === 'app.js' || name === 'daily-briefing.js') source = source.replace(/테스트 (관리자|가족|모드|전용|종료)/g, '체험 $1');
+    await writeFile(path, source);
   }
   await prepareIosLullabies(root);
   await removePrivateFallbacks(root);
