@@ -171,6 +171,7 @@ struct CareWidgetTests {
         try await summaryActions()
         try profileSummary(url)
         try await milkTotals(url)
+        try await mealRecency(url)
         print("Passed pattern actions, feeding amount, diaper kinds, sleep retries, stale taps and scope isolation.")
         print("Passed care widget contract, writes, duplicate taps, conditional undo, pending retry and account isolation.")
     }
@@ -592,6 +593,93 @@ struct CareWidgetTests {
         let other = CareWidgetStore.snapshot()
         precondition(other.babyPhoto == nil && other.babyAgeDays == nil && other.formulaTodayMl == 0)
         print("Passed small JPEG, legacy clock removal, elapsed time, D+0, midnight rollover and profile isolation.")
+    }
+
+    static func mealRecency(_ directory: URL) async throws {
+        let child = UUID().uuidString
+        let milk = Date().addingTimeInterval(-7200)
+        let solid = milk.addingTimeInterval(3600)
+        func summary(_ meal: Date?, family: String = household) throws {
+            try CareWidgetStore.publish(userId: user, householdId: family, babyId: child, babyName: "Test",
+                feedingMl: 120, lastFeedAt: milk, lastStoolAt: nil, apiURL: origin, apiKey: "sb_publishable_mock",
+                accessToken: token(user), lastFormulaAt: milk, lastMealAt: meal)
+        }
+        try summary(solid)
+        let file = directory.appendingPathComponent("care-widget-v1.json")
+        var ledger = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+        var profile = ledger["profile"] as! [String: Any]
+        profile.removeValue(forKey: "meal")
+        ledger["profile"] = profile
+        try JSONSerialization.data(withJSONObject: ledger).write(to: file)
+        precondition(CareWidgetStore.snapshot().lastMealAt == milk)
+        try summary(nil)
+        precondition(CareWidgetStore.snapshot().lastMealAt == nil)
+        try summary(solid)
+        precondition(CareWidgetStore.snapshot().lastFeedAt == milk && CareWidgetStore.snapshot().lastMealAt == solid)
+
+        for action in [PatternAction.solid, .breast, .pumped, .formula] {
+            var posted = [[String: Any]]()
+            var offline = true
+            CareMockProtocol.handler = { req in
+                if req.httpMethod == "GET" { return (200, [returnedRow(posted[0])]) }
+                if req.httpMethod == "DELETE" {
+                    if offline { throw URLError(.networkConnectionLost) }
+                    return (200, [["id": posted[0]["id"]!]])
+                }
+                posted.append(body(req))
+                if offline { throw URLError(.networkConnectionLost) }
+                return (201, [])
+            }
+            try await tap(.feed)
+            try await tap(action)
+            try await tap(.save)
+            let pending = CareWidgetStore.snapshot()
+            let at = pending.lastMealAt!
+            precondition(at > solid && pending.status?.contains("대기") == true)
+            if action == .solid { precondition(pending.lastFeedAt == milk) }
+            try summary(solid)
+            precondition(CareWidgetStore.snapshot().lastMealAt == at)
+            offline = false
+            try await CareWidgetStore.retryPending()
+            precondition(posted.count == 2 && NSDictionary(dictionary: posted[0]).isEqual(to: posted[1]))
+            precondition(CareWidgetStore.snapshot().lastMealAt == at)
+            _ = try await CareWidgetStore.sync(scope: pending.scope)
+            let rounded = Date(timeIntervalSince1970: floor(at.timeIntervalSince1970 / 60) * 60)
+            try summary(rounded)
+            offline = true
+            try await CareWidgetStore.undo(scope: pending.scope, id: pending.undoID!)
+            try summary(rounded)
+            precondition(CareWidgetStore.snapshot().lastMealAt == solid)
+            offline = false
+            _ = try await CareWidgetStore.sync(scope: pending.scope)
+            precondition(CareWidgetStore.snapshot().lastMealAt == solid)
+            try summary(solid)
+        }
+        var row = [String: Any]()
+        CareMockProtocol.handler = { req in
+            if req.httpMethod == "GET" { return (200, [returnedRow(row)]) }
+            if req.httpMethod == "POST" { row = body(req) }
+            return (200, [["id": row["id"]!]])
+        }
+        try await tap(.feed)
+        try await tap(.medicine)
+        try await tap(.iron)
+        try await tap(.save)
+        precondition(CareWidgetStore.snapshot().lastMealAt == solid)
+        try await tap(.feed)
+        try await tap(.solid)
+        try await tap(.save)
+        let saved = CareWidgetStore.snapshot()
+        _ = try await CareWidgetStore.sync(scope: saved.scope)
+        let newer = saved.lastMealAt!.addingTimeInterval(60)
+        try summary(newer)
+        try await CareWidgetStore.undo(scope: saved.scope, id: saved.undoID!)
+        precondition(CareWidgetStore.snapshot().lastMealAt == newer)
+        try summary(nil, family: UUID().uuidString)
+        precondition(CareWidgetStore.snapshot().lastMealAt == nil)
+        try CareWidgetStore.clear()
+        precondition(CareWidgetStore.snapshot().lastMealAt == nil)
+        print("Passed meal recency, legacy cache, offline retries, undo, newer meals and family isolation.")
     }
 
     static func milkTotals(_ directory: URL) async throws {

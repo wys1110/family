@@ -25,7 +25,7 @@
   }
   function summary(babyId) {
     let latestBottle = -Infinity, feedingMl = 120, lastFeedAt = 0, lastStoolAt = 0;
-    let lastFormulaAt = 0, lastSleepAt = 0, lastDiaperAt = 0;
+    let lastMealAt = 0, lastFormulaAt = 0, lastSleepAt = 0, lastDiaperAt = 0;
     let formulaTodayMl = 0, breastTodayMinutes = 0, pumpedTodayMl = 0;
     const now = Date.now(), summaryDay = dateKey(new Date(now));
     for (const entry of state.growthEntries) {
@@ -39,6 +39,9 @@
         if (entry.diaperKind?.includes('대변')) lastStoolAt = Math.max(lastStoolAt, time);
       } else if (entry.category === '수유·이유식') {
         const kind = growthCareType(entry);
+        if (entry.time && ['formula', 'breast', 'pumped', 'solid'].includes(kind)) {
+          lastMealAt = Math.max(lastMealAt, time);
+        }
         if (kind === 'solid') continue;
         if (entry.time) lastFeedAt = Math.max(lastFeedAt, time);
         const ml = Number(entry.feedingMl);
@@ -59,7 +62,8 @@
       }
     }
     return { feedingMl, lastFeedAt: lastFeedAt || null, lastStoolAt: lastStoolAt || null,
-      lastFormulaAt: lastFormulaAt || null, lastSleepAt: lastSleepAt || null, lastDiaperAt: lastDiaperAt || null,
+      lastMealAt: lastMealAt || null, lastFormulaAt: lastFormulaAt || null,
+      lastSleepAt: lastSleepAt || null, lastDiaperAt: lastDiaperAt || null,
       formulaTodayMl, breastTodayMinutes, pumpedTodayMl, summaryDay };
   }
 

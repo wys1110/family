@@ -283,7 +283,7 @@ test.each(['android','ios'])('%s keeps direct minutes and expressed milk separat
   const latest = () => r.plugin.publish.mock.lastCall[0];
   r.loaded(); await frame();
   expect(latest()).toMatchObject({ summaryDay: date, formulaTodayMl: 90, breastTodayMinutes: 20,
-    pumpedTodayMl: 100, feedingMl: 70, lastFormulaAt: Date.parse(date + 'T08:00') });
+    pumpedTodayMl: 100, feedingMl: 70, lastMealAt: Date.parse(date + 'T10:30'), lastFormulaAt: Date.parse(date + 'T08:00') });
   if (platform === 'ios') expect(latest().lastFeedAt).toBe(Date.parse(date + 'T10:00'));
   else expect(latest()).not.toHaveProperty('lastFeedAt');
 
@@ -298,10 +298,38 @@ test.each(['android','ios'])('%s keeps direct minutes and expressed milk separat
   r.state.activeBabyId = 'b2';
   r.events.get('familybabychange')(); await frame();
   expect(latest()).toMatchObject({ babyId: 'b2', formulaTodayMl: 0, breastTodayMinutes: 7,
-    pumpedTodayMl: 45, lastFormulaAt: null });
+    pumpedTodayMl: 45, lastMealAt: null, lastFormulaAt: null });
   r.state.growthEntries = [];
   await r.events.get('family:growth-entry-deleted')();
   expect(latest()).toMatchObject({ formulaTodayMl: 0, breastTodayMinutes: 0, pumpedTodayMl: 0 });
+});
+
+test.each(['android','ios'])('%s shows the most recent meal across food types, edits and midnight', async platform => {
+  const r = boot({ platform });
+  const date = '2026-02-02';
+  r.js.Date = class extends Date { static now() { return Date.parse(date + 'T12:00'); } };
+  const meal = (feedingType, time, extra) => feed('02', time, 90, { date, feedingType, ...extra });
+  const direct = meal('breast', '11:42', { feedingMinutes: 15, feedingMl: null });
+  r.state.growthEntries = [
+    meal('formula', '23:45', { date: '2026-02-01' }), direct, meal('solid', '09:15'),
+    meal('pumped', '10:45'), meal('formula', '12:01'), meal('breast', '11:55', { babyId: 'b2' }),
+    meal('formula', '11:46', { category: '건강', title: '약' }), meal('breast', ''),
+  ];
+  const latest = () => r.plugin.publish.mock.lastCall[0].lastMealAt;
+  r.loaded(); await frame();
+  expect(latest()).toBe(Date.parse(date + 'T11:42'));
+  direct.time = '08:55';
+  await r.window.FAMILY_CARE_WIDGET.recordsChanged();
+  expect(latest()).toBe(Date.parse(date + 'T10:45'));
+  r.state.growthEntries.splice(3, 1);
+  await r.events.get('family:growth-entry-deleted')();
+  expect(latest()).toBe(Date.parse(date + 'T09:15'));
+  r.state.growthEntries.splice(1, 2);
+  await r.events.get('family:growth-entry-deleted')();
+  expect(latest()).toBe(Date.parse('2026-02-01T23:45'));
+  r.state.growthEntries.shift();
+  await r.events.get('family:growth-entry-deleted')();
+  expect(latest()).toBeNull();
 });
 
 test('thumbnail is scoped, asynchronous, removed with the photo and never publishes a signed URL', async () => {

@@ -71,6 +71,7 @@ public class CareWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
                                         sleepSessionId: call.getString("sleepSessionId"),
                                         sleepStartedAt: date(call, "sleepStartedAt"),
                                         lastFormulaAt: date(call, "lastFormulaAt"),
+                                        lastMealAt: date(call, "lastMealAt"),
                                         lastSleepAt: date(call, "lastSleepAt"),
                                         lastDiaperAt: date(call, "lastDiaperAt"),
                                         formulaTodayMl: call.getInt("formulaTodayMl") ?? 0,
