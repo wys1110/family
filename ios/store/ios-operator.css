@@ -1,0 +1,9 @@
+.ios-operator #iosOperatorDetails { min-width: 0; overflow-wrap: anywhere; }
+.ios-operator #iosOperatorDetails article { display: grid; gap: 8px; padding: 16px 0; border-top: 1px solid var(--separator); }
+.ios-operator #iosOperatorDetails :is(h3, p, small, strong) { margin: 0; line-height: 1.5; }
+.ios-operator #iosOperatorDetails h3 { font-size: 16px; }
+.ios-operator #iosOperatorDetails :is(p, strong) { font-size: 14px; }
+.ios-operator #iosOperatorDetails :is(p, small) { color: var(--secondary); }
+.ios-operator #iosOperatorDetails > p { margin: 12px 0; }
+.ios-operator #iosOperatorDetails :is(a, button) { min-height: 44px; display: grid; align-items: center; text-align: center; font-size: 15px; }
+.ios-operator #iosOperatorDetails a { color: var(--blue); text-decoration: underline; }

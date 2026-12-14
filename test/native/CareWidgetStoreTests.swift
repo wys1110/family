@@ -6,16 +6,18 @@ import Darwin
 // only in builds with -D CARE_WIDGET_TEST. No real accounts, Keychain entries or HTTP.
 final class CareMockProtocol: URLProtocol, @unchecked Sendable {
     typealias Reply = (Int, Any)
+    static var consent: (URLRequest) throws -> Reply = { _ in (200, "approved") }
     static var handler: (URLRequest) throws -> Reply = { _ in (500, []) }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         do {
-            let (status, rows) = try Self.handler(request)
+            let isConsent = request.url?.path == "/rest/v1/rpc/family_ios_consent_status"
+            let (status, rows) = try (isConsent ? Self.consent : Self.handler)(request)
             let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            let body = try JSONSerialization.data(withJSONObject: rows)
+            let body = try JSONSerialization.data(withJSONObject: rows, options: .fragmentsAllowed)
             client?.urlProtocol(self, didLoad: body)
             client?.urlProtocolDidFinishLoading(self)
         } catch { client?.urlProtocol(self, didFailWithError: error) }
@@ -172,8 +174,57 @@ struct CareWidgetTests {
         try profileSummary(url)
         try await milkTotals(url)
         try await mealRecency(url)
+        try await consentGate(url)
         print("Passed pattern actions, feeding amount, diaper kinds, sleep retries, stale taps and scope isolation.")
         print("Passed care widget contract, writes, duplicate taps, conditional undo, pending retry and account isolation.")
+    }
+
+    static func consentGate(_ directory: URL) async throws {
+        let child = UUID().uuidString
+        try publish(babyId: child)
+        let old = CareWidgetStore.snapshot()
+        var writes = 0
+        CareMockProtocol.handler = { req in
+            writes += 1
+            return (201, [["id": body(req)["id"]!]])
+        }
+        CareMockProtocol.consent = { _ in throw URLError(.notConnectedToInternet) }
+        try await CareWidgetStore.record(kind: .feed, scope: old.scope, revision: old.revision, amount: 125)
+        precondition(writes == 0 && CareWidgetStore.snapshot().scope == old.scope)
+        let file = directory.appendingPathComponent("care-widget-v1.json")
+        var ledger = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+        var profile = ledger["profile"] as! [String: Any]
+        profile.removeValue(forKey: "consentChecked")
+        ledger["profile"] = profile
+        try JSONSerialization.data(withJSONObject: ledger).write(to: file)
+        precondition(CareWidgetStore.snapshot().scope.isEmpty)
+        CareMockProtocol.consent = { _ in preconditionFailure("Legacy profile made a request") }
+        try await CareWidgetStore.retryPending()
+        for status in ["none", "pending"] {
+            try publish(babyId: child)
+            CareMockProtocol.consent = { request in
+                precondition(request.httpMethod == "POST")
+                precondition(request.value(forHTTPHeaderField: "Authorization") == "Bearer " + token(user))
+                precondition(body(request)["p_household_id"] as? String == household)
+                return (200, status)
+            }
+            try await CareWidgetStore.retryPending()
+            precondition(writes == 0 && CareWidgetStore.snapshot().scope.isEmpty)
+            precondition(!FileManager.default.fileExists(atPath: directory.appendingPathComponent("mock-keychain").path))
+        }
+        try publish(babyId: child)
+        CareMockProtocol.consent = { _ in
+            try publish(userId: alternateUser, babyId: child)
+            return (200, "approved")
+        }
+        try await CareWidgetStore.retryPending()
+        precondition(writes == 0 && !CareWidgetStore.snapshot().scope.isEmpty)
+        try publish(babyId: child)
+        CareMockProtocol.consent = { _ in (200, "approved") }
+        try await CareWidgetStore.retryPending()
+        try await CareWidgetStore.retryPending()
+        precondition(writes == 1)
+        print("Passed legacy cache isolation, consent denial, account switch and deferred retry.")
     }
 
     static func tap(_ action: PatternAction, from value: CareWidgetSnapshot = CareWidgetStore.snapshot()) async throws {

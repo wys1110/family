@@ -329,7 +329,16 @@ async function init() {
       lastAuthSessionKey = authSessionKey(state.session);
     } else if (config.supabaseUrl && config.supabaseAnonKey && window.supabase) {
       state.supabase = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey, window.FAMILY_NATIVE_AUTH?.clientOptions);
-      state.session = await getInitialSession(state.supabase);
+      const restored = await getInitialSession(state.supabase);
+      state.session = window.FAMILY_IOS_RESTORE && restored
+        ? await window.FAMILY_IOS_RESTORE(state.supabase, restored) : restored;
+      if (restored && !state.session && window.FAMILY_IOS_RESTORE) {
+        // A failed local sign-out must not restore an unapproved account via INITIAL_SESSION.
+        if (await getInitialSession(state.supabase)) {
+          window.location.reload();
+          return;
+        }
+      }
       lastAuthSessionKey = authSessionKey(state.session);
       state.supabase.auth.onAuthStateChange((_event, session) => {
         if (_event === 'SIGNED_OUT') void window.FAMILY_NATIVE_AUTH?.cancel();
@@ -603,14 +612,19 @@ async function loadRemoteData(requestId, sessionKey, householdId) {
   const supabase = state.supabase;
   const current = () => isCurrentBootstrap(requestId, sessionKey) && state.household?.id === householdId;
   const remoteQuery = (operation) => withAuthRecovery(operation, supabase, sessionKey, current);
+  const careAllowed = window.FAMILY_IOS_CARE ? await window.FAMILY_IOS_CARE.ask() : true;
+  if (!current()) return false;
   const previousWallpapers = state.wallpapers;
   const [babiesResult, eventsResult, growthResult, membersResult, wallpapersResult] = await Promise.all([
-    remoteQuery(() => window.FAMILY_DATA.readAll(() => supabase.from("babies").select("*").eq("household_id", householdId).order("birth_date"))),
+    !careAllowed ? {data: []} : remoteQuery(() => window.FAMILY_DATA.readAll(() => supabase.from("babies").select("*").eq("household_id", householdId).order("birth_date"))),
     remoteQuery(() => readHouseholdEvents(supabase, householdId, current)),
-    remoteQuery(() => window.FAMILY_DATA.readAll(() => supabase.from("growth_entries").select("*").eq("household_id", householdId).order("entry_date", { ascending: false }), { pageSize: 1000, isCurrent: current })),
+    !careAllowed ? {data: []} : remoteQuery(() => window.FAMILY_DATA.readAll(() => supabase.from("growth_entries").select("*").eq("household_id", householdId).order("entry_date", { ascending: false }), { pageSize: 1000, isCurrent: current })),
     remoteQuery(() => window.FAMILY_DATA.readAll(() => supabase.from("calendar_members").select("*").eq("household_id", householdId).order("sort_order"))),
     // Sign photos while the other pages load. Apply them only after all requests pass the session check.
-    remoteQuery(() => supabase.from("household_wallpapers").select("*").eq("household_id", householdId))
+    remoteQuery(() => {
+      const query = supabase.from("household_wallpapers").select("*").eq("household_id", householdId);
+      return careAllowed ? query : query.eq("surface", "calendar");
+    })
       .then(async result => result.error || !current() ? result : { data: await hydrateWallpaperUrls(result.data, householdId) })
       .catch(error => ({ error })),
   ]);
@@ -810,6 +824,7 @@ function normalizeWallpaperCrop(value = {}) {
   };
 }
 function captureWallpaperContext(surface) {
+  if (surface === "growth" && window.FAMILY_IOS_CARE && !window.FAMILY_IOS_CARE.allowed()) return null;
   const context = {
     supabase: state.supabase,
     householdId: state.household?.id,
@@ -821,6 +836,7 @@ function captureWallpaperContext(surface) {
 }
 function wallpaperSessionIsCurrent(context) {
   return Boolean(context
+    && (context.surface !== "growth" || !window.FAMILY_IOS_CARE || window.FAMILY_IOS_CARE.allowed())
     && state.supabase === context.supabase
     && state.household?.id === context.householdId
     && state.session?.user?.id === context.userId);
@@ -885,6 +901,7 @@ async function hydrateWallpaperUrls(rows, householdId) {
 let growthWallpaperRefresh;
 async function refreshGrowthWallpaper() {
   if (document.hidden || state.activeView !== "growth" || $("#wallpaperEditorDialog").open || state.authTransitionPending) return;
+  if (window.FAMILY_IOS_CARE && !await window.FAMILY_IOS_CARE.recheck()) return;
   const context = captureWallpaperContext("growth");
   if (!context || (growthWallpaperRefresh && wallpaperMutationIsCurrent(growthWallpaperRefresh))) return;
   growthWallpaperRefresh = context;
@@ -3138,6 +3155,7 @@ function syncGrowthFields() {
 }
 
 function openBabyDialog(baby = null) {
+  if (window.FAMILY_IOS_CARE && state.household && !window.FAMILY_IOS_CARE.allowed()) return window.FAMILY_IOS_CARE.change();
   $("#babyDialogTitle").textContent = baby ? "프로필 수정" : "아기 추가";
   $("#babySubmitButton").textContent = baby ? "변경사항 저장" : "프로필 만들기";
   $("#babyId").value = baby?.id || ""; $("#babyName").value = baby?.name || "";
@@ -3150,6 +3168,7 @@ function openBabyDialog(baby = null) {
 async function saveBaby(event) {
   event.preventDefault();
   if (babySaveInProgress) return;
+  if (window.FAMILY_IOS_CARE && !window.FAMILY_IOS_CARE.allowed()) return toast("프로필에서 아이 정보 이용 설정을 확인해 주세요.");
   if (state.supabase && !state.household) { $("#babyDialog").close(); return toast("먼저 가족 공간을 만들어주세요"); }
   const isNew = !$("#babyId").value;
   const previous = state.babies.find((item) => item.id === $("#babyId").value);

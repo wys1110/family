@@ -13,6 +13,7 @@
   const running = new Set(), rerun = new Set(), needsRead = new Set();
 
   function selection() {
+    if (window.FAMILY_IOS_CARE && !window.FAMILY_IOS_CARE.allowed()) return null;
     if (!ready || window.FAMILY_DEMO_MODE || state.authTransitionPending || !state.supabase
       || !state.session?.user?.id || !state.household?.id || !state.session.access_token) return null;
     const baby = state.babies.find(item => item.id === state.activeBabyId);
@@ -179,6 +180,7 @@
     return true;
   }
   async function reconcile(refreshRecords = false) {
+    if (window.FAMILY_IOS_CARE && !await window.FAMILY_IOS_CARE.recheck()) return;
     await publish();
     const target = published;
     if (!target || !sameSelection(target.selected, selection())) return;
@@ -330,6 +332,7 @@
   app?.addListener?.('appUrlOpen', ({ url }) => { if (widgetLink(url)) { warmLinkSeen = true; accept(url); } });
   Promise.resolve(app?.getLaunchUrl?.()).then(value => { if (!warmLinkSeen && value?.url) accept(value.url); }).catch(() => {});
   window.FAMILY_CARE_WIDGET = {
+    clearCare: () => invalidate(false),
     recordsChanged: publish, sessionRefreshed: reconcile,
     requestPin: async () => platform === 'android' && Boolean((await plugin.requestPin?.())?.requested),
   };

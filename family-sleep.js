@@ -2,7 +2,7 @@
   const storageKey = 'family-sleep-pending-v1';
   let scope = '', generation = 0, rows = [], pending = null, busy = false, ready = false;
   let channel = null, client = null, readVersion = 0;
-  const enabled = () => !window.FAMILY_DEMO_MODE && Boolean(state.supabase && state.session?.user?.id && state.household?.id);
+  const enabled = () => !window.FAMILY_DEMO_MODE && (!window.FAMILY_IOS_CARE || window.FAMILY_IOS_CARE.allowed()) && Boolean(state.supabase && state.session?.user?.id && state.household?.id);
   const key = () => enabled() ? `${state.session.user.id}:${state.household.id}` : '';
   const context = () => ({ key: key(), generation, client: state.supabase, user: state.session?.user?.id, home: state.household?.id });
   const current = ctx => ctx.key === key() && ctx.key === scope && ctx.generation === generation && ctx.client === state.supabase;
@@ -61,6 +61,7 @@
   async function refresh() {
     if (!enabled() || key() !== scope || busy) return;
     const ctx = context(), version = ++readVersion;
+    if (window.FAMILY_IOS_CARE && (!await window.FAMILY_IOS_CARE.recheck() || !current(ctx) || version !== readVersion)) return;
     try {
       const { data, error } = await recover(ctx, () => ctx.client.from('family_sleep_sessions').select('*')
         .eq('household_id', ctx.home).is('ended_at', null).is('cancelled_at', null));
@@ -98,6 +99,7 @@
     const ctx = context(), operation = { ...pending };
     busy = true; ++readVersion; render();
     try {
+      if (window.FAMILY_IOS_CARE && (!await window.FAMILY_IOS_CARE.recheck() || !current(ctx))) return;
       const { data, error } = await recover(ctx, () => ctx.client.rpc('change_family_sleep', {
         p_household_id: ctx.home, p_baby_id: operation.babyId, p_session_id: operation.id,
         p_action: operation.action,
@@ -178,6 +180,7 @@
   }
   window.FAMILY_SLEEP = { enabled, start, stop, cancel, refresh, isReady: () => ready, hasPending: () => Boolean(pending) };
   window.addEventListener('familycontextchange', connect);
+  window.addEventListener('family:care-revoked', connect);
   const resume = () => { if (document.hidden) return; if (pending) submit(); else refresh(); };
   window.addEventListener('online', resume);
   window.addEventListener('focus', resume);

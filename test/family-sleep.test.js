@@ -58,6 +58,27 @@ function harness(server,user='u1',storage=new Map(),local=null,nativeSync=null) 
   vm.runInContext(source,ctx);
   return {ctx,api:ctx.window.FAMILY_SLEEP,storage,listeners,elements};
 }
+test('revocation on a second device blocks the next iOS sleep read and write',async()=>{
+  const s=server(),device=harness(s);
+  await flush();
+  await device.api.start();
+  expect(device.ctx.careTimer).toBeTruthy();
+  const reads=vi.spyOn(s.client,'from');
+  const gate={allowed:()=>true,recheck:async()=>{
+    gate.allowed=()=>false;
+    device.listeners['family:care-revoked']();
+    return false;
+  }};
+  device.ctx.window.FAMILY_IOS_CARE=gate;
+  device.listeners.poll();
+  await flush();
+  expect(s.client.removeChannel).toHaveBeenCalledOnce();
+  expect(device.ctx.careTimer).toBeNull();
+  expect(reads).not.toHaveBeenCalled();
+  await device.api.start();
+  expect(s.client.rpc).toHaveBeenCalledTimes(1);
+  expect(s.rows.size).toBe(1);
+});
 test.each([false,true])('two clients share starts and completion and can restart (legacy schema: %s)',async legacy=>{
   const s=server(legacy), a=harness(s),b=harness(s,'u2'); await flush();
   await a.api.start(); await s.emit();

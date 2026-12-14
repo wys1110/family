@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import { expect, test, vi } from 'vitest';
 
 // Small DOM fixture: tests routing to existing controls, not business logic copies.
-function fixture() {
+function fixture(platform = 'web') {
   class Node {
     constructor(tag='div', classes='', id='') { this.tagName=tag; this.className=classes; this.id=id; this.dataset={}; this.children=[]; this.attrs={}; this.listeners={}; this.hidden=false; this.disabled=false; this.open=false; this._text=''; }
     get textContent(){ return this._text+this.children.map(n=>n.textContent).join(''); }
@@ -32,6 +32,7 @@ function fixture() {
   }
   const root=new Node('html');const add=(parent,tag,classes='',id='')=>{const n=new Node(tag,classes,id);parent.append(n);return n;};
   const shell=add(root,'div','','appShell'),top=add(shell,'header','topbar');add(top,'h1');add(top,'button','','accountButton');
+  add(add(top,'button','','notificationCenterButton'),'span');
   const nav=add(shell,'nav','view-tabs');const tabs={};
   for(const name of ['calendar','growth','assistant','travel','english','settings','admin']){const tab=add(nav,'button',`view-tab${name==='calendar'?' active':''}`);tab.dataset.view=name;tab.textContent=name;tab.addEventListener('click',vi.fn());tabs[name]=tab;}
   tabs.admin.hidden=true;
@@ -56,9 +57,15 @@ function fixture() {
   add(journal,'section','compact-today');add(journal,'section','growth-section');add(journal,'div','','growthRecordFilters');add(journal,'section','care-pattern-section');add(journal,'section','integrated-care-summary');add(journal,'section','','growthInsightRow');
   const state={activeView:'calendar',activeBabyId:'synthetic',babies:[{id:'synthetic'}]},events={},observers=[];
   const document={documentElement:root,createElement:tag=>new Node(tag),querySelector:s=>root.querySelector(s),querySelectorAll:s=>root.querySelectorAll(s)};
-  const run=()=>vm.runInNewContext(readFileSync('simple-family.js','utf8'),{document,window:{FAMILY_APP_STATE:state,addEventListener:(k,fn)=>events[k]=fn},MutationObserver:class{constructor(fn){this.fn=fn;}observe(target){observers.push({target,fn:this.fn});}},Date});run();
+  const run=()=>vm.runInNewContext(readFileSync('simple-family.js','utf8'),{document,window:{Capacitor:{getPlatform:()=>platform},FAMILY_APP_STATE:state,addEventListener:(k,fn)=>events[k]=fn},MutationObserver:class{constructor(fn){this.fn=fn;}observe(target){observers.push({target,fn:this.fn});}},Date});run();
   return {root,document,state,tabs,sources,profile,remove,journal,events,observers,run};
 }
+
+test.each(['ios', 'android', 'web'])('%s keeps notifications and omits the installer on iOS', platform => {
+  const tools = fixture(platform).document.querySelector('.simple-header-tools');
+  expect(tools.querySelector('#notificationCenterButton')).toBeTruthy();
+  expect((tools.innerHTML || '').includes('appDownloadButton')).toBe(platform !== 'ios');
+});
 
 test('navigation delegates to original tabs and hides privileged entries',()=>{
   const f=fixture();

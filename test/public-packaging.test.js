@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
@@ -83,4 +83,43 @@ test('iPhone release metadata is independent of the APK and the native header re
   expect(release.build).toBeGreaterThan(0);
   expect(readFileSync('scripts/prepare-capacitor.mjs','utf8')).toContain("'ios.json'");
   expect(readFileSync('simple-family.css','utf8')).toMatch(/data-family-native="ios"[^{}]*\{ padding-top: env\(safe-area-inset-top/);
+});
+
+test.each(['ios', 'android'])('%s ships activity and AI senders only on Android', platform => {
+  const root = mkdtempSync(join(tmpdir(), 'family-native-privacy-'));
+  try {
+    const dir = join(root, platform === 'ios' ? 'ios/App/App/public' : 'android/app/src/main/assets/public');
+    mkdirSync(join(dir, 'assets'), { recursive: true });
+    mkdirSync(join(root, 'scripts'));
+    cpSync('ios/store', join(root, 'ios/store'), { recursive: true });
+    const hook = join(root, 'scripts/ios-lullabies.mjs');
+    writeFileSync(hook, readFileSync('scripts/ios-lullabies.mjs'));
+    for (const file of readdirSync('.').filter(name => name.endsWith('.js') || name === 'index.html')) {
+      writeFileSync(join(dir, file), readFileSync(file));
+    }
+    execFileSync(process.execPath, [hook], { env: { ...process.env, CAPACITOR_PLATFORM_NAME: platform } });
+    const html = readFileSync(join(dir, 'index.html'), 'utf8');
+    expect(html.includes('src="ios-account.js"')).toBe(platform === 'ios');
+    expect(html.includes('src="ios-signin.js"')).toBe(platform === 'ios');
+    expect(html.includes('cdn.jsdelivr.net/npm/@supabase')).toBe(platform === 'android');
+    if (platform === 'ios') {
+      expect(html.indexOf('src="ios-signin.js"')).toBeLessThan(html.indexOf('src="app.js'));
+      expect(readFileSync(join(dir, 'supabase.js'))).toEqual(readFileSync('node_modules/@supabase/supabase-js/dist/umd/supabase.js'));
+      expect(readFileSync(join(dir, 'supabase-LICENSE.txt'), 'utf8')).toMatch(/Copyright/i);
+    }
+    const shipped = readdirSync(dir).filter(file => file.endsWith('.js')).map(file => readFileSync(join(dir, file), 'utf8')).join('\n');
+    const admin = readFileSync(join(dir, 'admin-ops.js'), 'utf8');
+    expect(() => new Function(admin)).not.toThrow();
+    expect(admin).toContain('get_platform_admin_operations');
+    expect(admin).toContain('list_platform_admin_audit_logs');
+    expect(shipped.includes('family_ios_admin_review')).toBe(platform === 'ios');
+    for (const item of ['get_platform_admin_export', 'data-ops-export-json', 'data-ops-export-csv', 'requestExport']) {
+      expect(admin.includes(item), item).toBe(platform === 'android');
+    }
+    for (const call of ['log_app_activity', 'enqueue_parenting_question', 'parenting_questions', 'parenting_worker_status', 'cancel_parenting_question', '/api/parenting/chat', '/api/parenting/status']) {
+      expect(shipped.includes(call), call).toBe(platform === 'android');
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
