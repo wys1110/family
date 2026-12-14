@@ -186,7 +186,7 @@ window.FAMILY_CONFIG = {
     { name: "family-wallpapers", version: "20260914-original-photo-v2", script: false },
     { name: "wallpaper-editor", version: "20261213-save-feedback-v2" },
     { name: "motion-system", version: "20260915-tab-position-v1" },
-    { name: "family-admin", version: "20261018-startup-review-v1", style: false },
+    { name: "family-admin", version: "20261214-admin-session-v1", style: false },
     { name: "deferred-tabs", version: "20261213-hidden-travel-v2", style: false },
     { name: "compact-family", version: "20261206-feeding-volume-v1" },
     { name: "care-widget", version: "20261213-care-milk-v5", style: false, script: ["ios", "android"].includes(window.Capacitor?.getPlatform?.()) },
@@ -217,7 +217,7 @@ window.FAMILY_CONFIG = {
   const extraModules = [
     {name:'english-story-name', version:'20261129-family-labels-v1'},
     {name:'admin-resource-usage', version:'20260830-auth-recovery-v2'},
-    {name:'platform-request-admin', version:'20260830-auth-recovery-v2'},
+    {name:'platform-request-admin', version:'20261214-admin-session-v1'},
     {name:'admin-recent-activity', version:'20260830-auth-recovery-v2'},
     {name:'admin-ops', version:'20260830-auth-recovery-v2', style:false},
   ];
