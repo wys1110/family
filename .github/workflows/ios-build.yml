@@ -34,7 +34,9 @@ jobs:
           if grep -Eq '바스락선생|buseureok|rustle' "$app/public/lullaby.js"; then exit 1; fi
           test ! -e "$app/public/assets/story-motion/milo/narration.m4a"
           cmp "$app/public/invite-link.js" invite-link.js
-          cmp "$app/public/simple-family.js" simple-family.js
+          # The iOS copy hook removes the daily verse from the shared layout.
+          cmp "$app/public/simple-family.js" ios/App/App/public/simple-family.js
+          if grep -Eq 'daily-verse-card|renderDailyVerse|FAMILY_VERSES|dailyVerseText' "$app/public/"{index.html,simple-family.js,compact-family.js,app.js}; then exit 1; fi
           cmp "$app/public/care-widget.js" care-widget.js
           ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/family-ios-unsigned-device.zip"
           ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/Family.xcarchive" "$RUNNER_TEMP/family-ios-archive.zip"
