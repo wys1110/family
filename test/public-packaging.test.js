@@ -52,7 +52,11 @@ test('the install page has one signed APK matching the published hash and no fak
   expect(release.sha256).toBe(createHash('sha256').update(readFileSync('install/'+file)).digest('hex'));
   expect(html).toContain(release.sha256);
   expect(html).toContain('아이폰');
-  expect(html).toContain('TestFlight 준비 중');
+  expect(html).toContain('TestFlight · 내부 테스트');
+  expect(html).toContain('View in TestFlight');
+  expect(html).toContain('https://apps.apple.com/kr/app/testflight/id899247664');
+  expect(html).toContain('공유 → 홈 화면에 추가');
+  expect(html).not.toMatch(/testflight\.apple\.com\/|itms-beta:|appstoreconnect\.apple\.com/i);
   expect(html).not.toContain('.ipa');
   expect(readFileSync('index.html','utf8')).not.toMatch(/family-download|앱 다운로드/);
   expect(readFileSync('settings.js','utf8')).not.toContain('settings-download');
