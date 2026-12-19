@@ -166,10 +166,9 @@ final class CareActions {
         }
         try {
             CareWidget.refresh(context);
-            NativeApi api=new NativeApi(context);
             // Leave time for the existing widget POST and goAsync completion.
             java.util.concurrent.FutureTask<Void> verify=new java.util.concurrent.FutureTask<>(()->{
-                api.verifyWidget(auth,binding);
+                NativeApi.verifyWidget(auth);
                 return null;
             });
             new Thread(verify,"care-permission").start();
@@ -181,7 +180,7 @@ final class CareActions {
             } finally { verify.cancel(true); }
             synchronized (CareActions.class) {
                 if (!scope.equals(prefs.getString("scope",null))) return;
-                if (!api.widgetCurrent(binding)) throw new NativeApi.AccessLost();
+                if (!binding.equals(prefs.getString("owner",null))) throw new NativeApi.AccessLost();
             }
             JSONObject response = CareApi.post(auth, op);
             synchronized (CareActions.class) {
@@ -219,8 +218,9 @@ final class CareActions {
             synchronized (CareActions.class) {
                 if (scope.equals(prefs.getString("scope",null))) {
                     SharedPreferences.Editor edit=reset(prefs);
-                    // This new operation has never been authorized or sent.
-                    if (!"retry".equals(action)) edit.remove(outbox);
+                    // An expired web token must not discard a queued tap. The next
+                    // login can retry only with the same membership and child.
+                    if (!"retry".equals(action) && !(lost instanceof NativeApi.LoginRequired)) edit.remove(outbox);
                     edit.commit();
                 }
             }

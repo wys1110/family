@@ -1,12 +1,13 @@
 # Android 앱 패키징 및 배포
 
-설치 페이지와 앱의 업데이트 안내는 Android 네이티브 버전 1.0.8(12)을 사용합니다. 기존 앱에서 저장 대기 중인 기록은 먼저 동기화하고 업데이트합니다. 첫 실행 때 기존 계정으로 한 번 로그인해야 합니다. 기존 앱을 지울 필요는 없습니다.
+Android 1.0.9(13)은 웹 화면을 담은 `Family-1.0-13.apk`로 배포합니다. 앱 ID와 서명 인증서는 기존 버전과 같아야 합니다. 기존 앱에서 저장 대기 중인 기록은 먼저 동기화하고 업데이트합니다. 첫 실행 때 기존 계정으로 한 번 로그인해야 합니다. 기존 앱을 지울 필요는 없습니다.
 
 ## 현재 설정
 
 - 애플리케이션 ID: `com.wys1110.family`
 - 표시 이름: `우리 가족`
-- 화면은 Android 앱에서 직접 렌더링하며 웹 자산을 복사하지 않습니다.
+- Capacitor가 앱에 포함된 웹 화면을 표시합니다. 홈 화면의 돌봄 위젯은 Android에서 직접 실행하며 저장 전 가족과 아이의 접근 권한을 확인합니다. 위젯에서 수면, 수유, 기저귀를 지원하고 자장가는 제외합니다.
+- 앱 내부 주소는 `family.localhost`를 사용해 이전 웹 화면의 로그인 저장소와 분리합니다. 로그인에 쓰는 Supabase SDK를 앱에 포함하고 활동 전송 및 AI 요청 코드는 제외합니다.
 - 최소 Android SDK: 24
 - compile/target SDK: 36
 - Java: 21 권장
@@ -27,7 +28,7 @@ npm run android:open
 npm run android:debug
 ```
 
-생성 위치는 `android/app/build/outputs/apk/debug/app-debug.apk`입니다. `android:sync`는 네이티브 프로젝트 구성만 확인합니다. 예전 웹 파일은 패키징에서 제외됩니다.
+생성 위치는 `android/app/build/outputs/apk/debug/app-debug.apk`입니다. `android:sync`는 웹 자산을 준비하고 Android 프로젝트에 복사한 뒤 플러그인을 동기화합니다. 게시 전 서명한 APK의 버전, 파일명과 SHA-256이 `install/android.json` 및 `install/index.html`과 일치하는지 확인합니다.
 
 ## GitHub Actions
 

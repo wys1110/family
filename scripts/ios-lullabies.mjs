@@ -113,12 +113,8 @@ if (process.env.CAPACITOR_PLATFORM_NAME === 'ios') {
   await removePrivateFallbacks(root);
 } else if (process.env.CAPACITOR_PLATFORM_NAME === 'android') {
   const root = fileURLToPath(new URL('../android/app/src/main/assets/public/', import.meta.url));
-  await prepareIosLullabies(root);
-  // Without viewport-fit=cover, Capacitor reserves the actual system bars,
-  // display cutout and keyboard insets around the entire Android WebView.
-  const index = join(root, 'index.html');
-  const html = await readFile(index, 'utf8');
-  await writeFile(index, html.replace(', viewport-fit=cover', ''));
+  const { prepareAndroidWeb } = await import('./android-web-privacy.mjs');
+  await prepareAndroidWeb(root);
   await removePrivateFallbacks(root);
 }
 

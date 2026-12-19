@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
 
     <uses-permission android:name="android.permission.INTERNET" />
 
@@ -37,10 +34,6 @@
             </intent-filter>
         </activity>
 
-        <service android:name=".NativeDiaryFilm"
-            android:exported="false"
-            android:foregroundServiceType="dataSync|mediaProcessing" />
-
         <receiver android:name=".CareWidget" android:exported="false" android:label="@string/care_title">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -49,6 +42,11 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/care_widget_info" />
         </receiver>
 
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
 </manifest>

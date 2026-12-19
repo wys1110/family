@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 
 const read = path => readFileSync(path, 'utf8');
 
-test('Native Android packaging keeps the app identity and generated assets isolated', () => {
+test('Capacitor Android packaging keeps the app identity and generated assets isolated', () => {
   const config = read('capacitor.config.ts');
   const packageJson = JSON.parse(read('package.json'));
   const gitignore = read('.gitignore');
@@ -12,12 +12,15 @@ test('Native Android packaging keeps the app identity and generated assets isola
   expect(config).toContain("appId: 'com.wys1110.family'");
   expect(config).toContain("appName: '우리 가족'");
   expect(config).toContain("webDir: 'dist'");
-  expect(packageJson.scripts['android:sync']).toBe('npm run android:prepare');
-  expect(packageJson.scripts['android:prepare']).toBe('node scripts/check-android-native.mjs');
-  expect(packageJson.scripts['ios:prepare']).toContain('prepare-capacitor.mjs --native');
-  expect(read('android/app/src/main/java/com/wys1110/family/MainActivity.java')).toContain('extends AppCompatActivity');
-  expect(read('android/settings.gradle')).not.toMatch(/capacitor/);
-  expect(read('android/app/build.gradle')).toContain("sourceSets.main.assets.srcDirs = ['src/native/assets']");
+  expect(packageJson.scripts['android:sync']).toMatch(/android:prepare.*cap sync android/);
+  expect(packageJson.scripts['android:prepare']).toContain('prepare-capacitor.mjs --native');
+  const activity = read('android/app/src/main/java/com/wys1110/family/MainActivity.java');
+  expect(activity).toContain('extends BridgeActivity');
+  expect(activity).toContain('registerPlugin(CareWidgetPlugin.class)');
+  expect(activity).toContain('checkAppUpdate()');
+  expect(activity).toContain('setHostname("family.localhost")');
+  expect(read('android/settings.gradle')).toContain('capacitor.settings.gradle');
+  expect(read('android/app/build.gradle')).toContain('applicationId "com.wys1110.family"');
   expect(packageJson.scripts['android:debug']).toContain('assembleDebug');
   expect(packageJson.scripts['android:bundle']).toContain('bundleRelease');
   expect(gitignore).toMatch(/^dist\/$/m);
@@ -40,6 +43,7 @@ test('the Android home screen provides a scoped care summary and the three nativ
   const manifest = read(root+'AndroidManifest.xml');
   expect(manifest).toMatch(/receiver android:name="\.CareWidget" android:exported="false"/);
   expect(manifest).toContain('android:allowBackup="false"');
+  expect(manifest).not.toContain('NativeDiaryFilm');
   expect(manifest).toContain('android:host="login-callback"');
   const controls = read(root+'res/layout/care_widget.xml');
   const provider = read(root+'java/com/wys1110/family/CareWidget.java');
@@ -60,16 +64,19 @@ test('the Android home screen provides a scoped care summary and the three nativ
 });
 
 test('Android requests widget pinning only from a supported foreground activity and reports the request', () => {
-  const settings = read('android/app/src/main/java/com/wys1110/family/NativeSettings.java');
-  const method = settings.split('private void widget()')[1].split('\n    }')[0];
-  const request = 'manager.requestPinAppWidget(';
+  const plugin = read('android/app/src/main/java/com/wys1110/family/CareWidgetPlugin.java');
+  const method = plugin.split('@PluginMethod public void requestPin(PluginCall call)')[1]?.split('@PluginMethod')[0];
+  expect(method).toContain('executeOnMainThread');
+  expect(method).toContain('boolean requested = false');
+  const request = 'requested = manager.requestPinAppWidget(new ComponentName(activity, CareWidget.class), null, null)';
   expect(method).toContain(request);
   const guards = method.slice(0, method.indexOf(request));
-  expect(guards).toContain('Build.VERSION.SDK_INT>=26');
-  expect(guards).toContain('a.hasWindowFocus()');
+  expect(guards).toContain('Build.VERSION.SDK_INT >= Build.VERSION_CODES.O');
+  expect(guards).toContain('activity.hasWindowFocus()');
   expect(guards).toContain('manager.isRequestPinAppWidgetSupported()');
   expect(method).toContain('catch (RuntimeException');
-  expect(method).toContain('홈 화면의 빈 곳');
+  expect(method).toContain('result.put("requested", requested)');
+  expect(method).toContain('call.resolve(result)');
   expect(method).not.toMatch(/"(installed|pinned)"/);
 });
 
@@ -88,5 +95,10 @@ test('Android care writes keep the original selection and request through offlin
   expect(actions).toContain('!revision.equals(prefs.getString("revision", null))');
   expect(actions).toContain('retry ? CareVault.open(outbox,');
   expect(actions.indexOf('putString(outbox, CareVault.seal')).toBeLessThan(actions.indexOf('CareApi.post('));
+  expect(actions).toMatch(/verifyWidget\s*\(auth\)[\s\S]*CareApi\.post\(/);
+  const access = java('NativeApi');
+  for (const check of ['/auth/v1/user', 'family_ios_consent_status', 'household_members', 'memberSince']) {
+    expect(access).toContain(check);
+  }
   expect(api + actions + vault + java('CareWidget')).not.toMatch(/refreshToken|refresh_token|\bLog\.|System\.out/);
 });

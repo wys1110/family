@@ -49,4 +49,35 @@ public class WidgetAuthorizationTest {
         CareActions.discardLegacy(widget);
         assertEquals("native",widget.getString("scope",""));
     }
+
+    @Test public void serverUserMustMatchTheWebIdentity() throws Exception {
+        JSONObject account = new JSONObject().put("id","user");
+        NativeApi.verifyUser(auth(),account);
+        assertThrows(NativeApi.AccessLost.class,()->NativeApi.verifyUser(auth().put("user","other"),account));
+        assertThrows(NativeApi.AccessLost.class,()->NativeApi.verifyUser(auth(),new JSONObject()));
+    }
+
+    @Test public void firstWidgetAccessAfterNativeUpgradeKeepsOnlyTheBoundOutbox() throws Exception {
+        Context app = org.robolectric.RuntimeEnvironment.getApplication();
+        SharedPreferences widget = app.getSharedPreferences("care_dial", Context.MODE_PRIVATE);
+        SharedPreferences login = app.getSharedPreferences("native_login", Context.MODE_PRIVATE);
+        app.getSharedPreferences("widget_migration", Context.MODE_PRIVATE).edit().clear().commit();
+        String user = CareActions.uuid(), home = CareActions.uuid(), baby = CareActions.uuid();
+        JSONObject profile = auth().put("user",user).put("home",home).put("baby",baby);
+        String owner = CareWidgetPlugin.hash(user+":"+home+":"+baby+":original");
+        String key = "outbox:"+owner;
+        widget.edit().clear().putString("credentials","old").putString("babyPhoto","old-photo")
+            .putBoolean("nativeVerified",true).putString("scope","native").putString("owner",owner)
+            .putString(key,"encrypted-operation").commit();
+        login.edit().putString("native.session.v1","old").putString("widgetBinding",owner).commit();
+        CareWidgetPlugin.store(app);
+        assertTrue(login.getAll().isEmpty());
+        assertEquals(1,widget.getAll().size());
+        assertEquals("encrypted-operation",widget.getString("outbox:"+NativeApi.widgetBinding(profile),""));
+        assertNotEquals(owner,NativeApi.widgetBinding(profile.put("memberSince","rejoined")));
+        profile.remove("memberSince");
+        assertThrows(NativeApi.AccessLost.class,()->NativeApi.widgetBinding(profile));
+        widget.edit().putBoolean("nativeVerified",true).putString("scope","fresh").commit();
+        assertEquals("fresh",CareWidgetPlugin.store(app).getString("scope",""));
+    }
 }
