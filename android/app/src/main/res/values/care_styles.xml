@@ -1,7 +1,22 @@
 <resources>
-    <!-- The caption keeps its measured height. Both square layers shrink independently. -->
+    <style name="CareShortcut">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginStart">2dp</item>
+        <item name="android:layout_marginEnd">2dp</item>
+        <item name="android:gravity">center</item>
+    </style>
+    <style name="CareShortcutLabelBase" parent="CareSummaryText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">16dp</item>
+        <item name="android:layout_weight">0</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingBottom">2dp</item>
+    </style>
+    <style name="CareShortcutLabel" parent="CareShortcutLabelBase"/>
     <style name="CareShortcutSlot">
-        <item name="android:layout_width">52dp</item>
+        <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">0dp</item>
         <item name="android:layout_weight">1</item>
         <item name="android:layout_marginTop">3dp</item>
@@ -32,21 +47,15 @@
         <item name="android:textSize">13sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:includeFontPadding">false</item>
-        <item name="android:autoSizeTextType">uniform</item>
-        <item name="android:autoSizeMinTextSize">9dp</item>
-        <item name="android:autoSizeMaxTextSize">16sp</item>
-        <item name="android:autoSizeStepGranularity">1dp</item>
     </style>
 
     <style name="CareFeedChoice" parent="CareOption">
         <item name="android:textSize">15sp</item>
-        <item name="android:autoSizeMaxTextSize">19sp</item>
     </style>
 
     <style name="CareDiaperOption" parent="CareOption">
         <item name="android:maxLines">2</item>
         <item name="android:textSize">11sp</item>
-        <item name="android:autoSizeMaxTextSize">14sp</item>
     </style>
     <style name="CareSummaryText">
         <item name="android:layout_width">0dp</item>
@@ -59,17 +68,11 @@
         <item name="android:includeFontPadding">false</item>
         <item name="android:maxLines">1</item>
         <item name="android:ellipsize">end</item>
-        <item name="android:autoSizeTextType">uniform</item>
-        <item name="android:autoSizeMinTextSize">8dp</item>
-        <item name="android:autoSizeMaxTextSize">16sp</item>
-        <item name="android:autoSizeStepGranularity">1dp</item>
     </style>
     <style name="CareMilkValue" parent="CareSummaryText">
         <item name="android:gravity">center</item>
-        <item name="android:autoSizeMaxTextSize">14sp</item>
     </style>
     <style name="CareMilkCaption" parent="CareMilkValue">
         <item name="android:textColor">#6953A8</item>
-        <item name="android:autoSizeMaxTextSize">11sp</item>
     </style>
 </resources>

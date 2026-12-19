@@ -16,6 +16,9 @@ import android.graphics.Paint;
 import android.graphics.Shader;
 import android.net.Uri;
 import android.os.PowerManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.util.TypedValue;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.view.View;
@@ -77,7 +80,7 @@ public class CareWidget extends AppWidgetProvider {
                 schedule(context, false);
                 return;
             }
-            if (prefs.getBoolean("musicOpen", false) || !prefs.getString("mode", "").isEmpty()) return;
+            if (!prefs.getString("mode", "").isEmpty()) return;
             RemoteViews update = new RemoteViews(context.getPackageName(), R.layout.care_widget);
             summaryTimes(update, prefs);
             manager.partiallyUpdateAppWidget(ids, update);
@@ -85,6 +88,11 @@ public class CareWidget extends AppWidgetProvider {
     }
 
     @Override public void onReceive(Context context, Intent intent) {
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {
+            CareWidgetPlugin.store(context);
+            refresh(context);
+            return;
+        }
         if (TICK.equals(intent.getAction())) {
             tick(context);
             return;
@@ -95,18 +103,7 @@ public class CareWidget extends AppWidgetProvider {
         }
         Uri data = intent.getData();
         if (data == null || data.getLastPathSegment() == null) return;
-        // Audio controls must remain responsive while an offline record is retried.
-        String action = data.getLastPathSegment();
-        switch (action) {
-            case "music-stop":
-                LullabyService.control(context, "stop");
-                return;
-            case "music": case "music-close": case "rain": case "waves":
-                audio(context, data, action);
-                return;
-            default:
-                if (SAVING.get()) return;
-        }
+        if (SAVING.get()) return;
         PendingResult result = goAsync();
         Context app = context.getApplicationContext();
         WORKER.execute(() -> {
@@ -115,31 +112,11 @@ public class CareWidget extends AppWidgetProvider {
         });
     }
 
-    private static void audio(Context context, Uri data, String action) {
-        synchronized (CareActions.class) {
-            SharedPreferences prefs = CareWidgetPlugin.store(context);
-            String scope = prefs.getString("scope", "");
-            if (scope.isEmpty() || !scope.equals(data.getQueryParameter("scope"))) return;
-            boolean opened = prefs.getBoolean("musicOpen", false);
-            if (action.equals("music-close")) {
-                prefs.edit().remove("musicOpen").apply();
-            } else if (action.equals("music")) {
-                if (!prefs.getString("mode", "").isEmpty() && !prefs.getBoolean("pending", false)
-                        && !CareActions.isSaving(scope)) return;
-                prefs.edit().putBoolean("musicOpen", true).apply();
-            } else if (opened) {
-                LullabyService.control(context, action);
-                return;
-            }
-            refresh(context);
-        }
-    }
-
     private static void panel(Context context, SharedPreferences.Editor edit, String mode) {
         // Rotate the editing session so an older confirm cannot save a newly opened form.
         edit.putString("mode", mode).putString("editId", UUID.randomUUID().toString()).remove("notice")
             .putInt("draftMl", 100).putInt("draftMinutes", 10).putString("draftSide", "left")
-            .putString("draftFood", "rice").putString("draftMedicine", "").putString("draftKind", "wet").apply();
+            .putString("draftFood", "rice").putString("draftMedicine", "").putString("draftKind", "").apply();
         refresh(context);
     }
 
@@ -153,7 +130,7 @@ public class CareWidget extends AppWidgetProvider {
             if (scope == null || scope.isEmpty() || !scope.equals(prefs.getString("scope", ""))
                 || revision == null || revision.isEmpty() || !revision.equals(prefs.getString("revision", ""))
                 || !prefs.getString("editId", "").equals(data.getQueryParameter("edit"))
-                || prefs.getBoolean("musicOpen", false) || CareActions.isSaving(scope)
+                || CareActions.isSaving(scope)
                 || prefs.getBoolean("pending", false) != action.equals("retry")) return;
 
             String mode = prefs.getString("mode", "");
@@ -233,7 +210,7 @@ public class CareWidget extends AppWidgetProvider {
                     return;
                 case "recordDiaper":
                     if (!mode.equals("diaper")) return;
-                    action = prefs.getString("draftKind", "wet");
+                    action = prefs.getString("draftKind", "");
                     if (!action.equals("wet") && !action.equals("stool") && !action.equals("both")) return;
                     break;
                 case "start": case "stop":
@@ -321,30 +298,63 @@ public class CareWidget extends AppWidgetProvider {
         synchronized (CareActions.class) {
             SharedPreferences prefs = CareWidgetPlugin.store(context);
             if (prefs.contains("clock")) prefs.edit().remove("clock").apply();
-            manager.updateAppWidget(ids, render(context, prefs));
+            for (int id : ids) manager.updateAppWidget(id,render(context,prefs,manager.getAppWidgetOptions(id)));
             schedule(context, ids.length > 0 && !prefs.getString("scope", "").isEmpty()
                 && !prefs.getString("revision", "").isEmpty());
         }
     }
 
-    private static RemoteViews render(Context context, SharedPreferences prefs) {
+    @Override public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) {
+        synchronized (CareActions.class) {
+            SharedPreferences prefs=CareWidgetPlugin.store(context);
+            manager.updateAppWidget(id,render(context,prefs,options));
+        }
+    }
+
+    static int actionHeight(int width, int height) {
+        if (height < 134 || width < 300) return 48;
+        return width >= 340 && height >= 160 ? 60 : 50;
+    }
+
+    private static void size(Context context, RemoteViews view, Bundle options) {
+        // Use the smallest advertised dimensions to stay within the host after rotation.
+        int width=options==null ? 0 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
+        int height=options==null ? 0 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT);
+        int actions=actionHeight(width,height);
+        float density=context.getResources().getDisplayMetrics().density;
+        int gap=Math.round((width>=340 ? 6 : 2)*density);
+        view.setViewPadding(R.id.summary,gap,0,gap,0);
+        if (Build.VERSION.SDK_INT>=31) {
+            view.setViewLayoutHeight(R.id.care_actions,actions,TypedValue.COMPLEX_UNIT_DIP);
+            for (int id : new int[]{R.id.sleep_label,R.id.feed_label,R.id.diaper_label})
+                view.setViewLayoutHeight(id,actions==60 ? 20 : 16,TypedValue.COMPLEX_UNIT_DIP);
+        }
+        // Android 7 does not have TextView auto-sizing.
+        if (Build.VERSION.SDK_INT<26) {
+            for (int id : new int[]{R.id.formula_since,R.id.sleep_since,R.id.diaper_since})
+                view.setTextViewTextSize(id,TypedValue.COMPLEX_UNIT_DIP,width>=320 ? 10 : 8);
+            for (int id : new int[]{R.id.formula_total,R.id.breast_total,R.id.pumped_total})
+                view.setTextViewTextSize(id,TypedValue.COMPLEX_UNIT_DIP,width>=320 ? 13 : 10);
+        }
+    }
+
+    private static RemoteViews render(Context context, SharedPreferences prefs, Bundle options) {
         RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.care_widget);
+        size(context,view,options);
         String scope = prefs.getString("scope", "");
         boolean linked = !scope.isEmpty() && !prefs.getString("revision", "").isEmpty();
         boolean saving = linked && CareActions.isSaving(scope);
         boolean pending = linked && prefs.getBoolean("pending", false);
-        boolean music = linked && prefs.getBoolean("musicOpen", false);
-        String mode = linked && !saving && !pending && !music ? prefs.getString("mode", "") : "";
+        String mode = linked && !saving && !pending ? prefs.getString("mode", "") : "";
         boolean menu = mode.equals("feed");
         boolean editing = !menu && !mode.isEmpty();
         visible(view, R.id.feed_menu, menu);
         visible(view, R.id.connect, !linked);
-        visible(view, R.id.dashboard, linked && !menu && !editing && !music);
-        visible(view, R.id.music_panel, music);
+        visible(view, R.id.dashboard, linked && !menu && !editing);
         visible(view, R.id.editor, editing);
         long started = prefs.getLong("sleepStartedAt", 0);
         boolean sleeping = prefs.getBoolean("sleeping", false);
-        boolean timing = linked && !menu && !editing && !music && sleeping && started > 0;
+        boolean timing = linked && !menu && !editing && sleeping && started > 0;
         long elapsed = timing ? Math.max(0, System.currentTimeMillis() - started) : 0;
         view.setChronometer(R.id.elapsed, SystemClock.elapsedRealtime() - elapsed, null, timing);
         visible(view, R.id.elapsed, timing);
@@ -354,6 +364,7 @@ public class CareWidget extends AppWidgetProvider {
             view.setTextViewText(R.id.baby_name, "");
             view.setTextViewText(R.id.baby_initial, "");
             view.setOnClickPendingIntent(R.id.summary, null);
+            view.setOnClickPendingIntent(R.id.care_overview, null);
             summaryTimes(view, prefs);
             return view;
         }
@@ -389,8 +400,8 @@ public class CareWidget extends AppWidgetProvider {
             view.setTextViewText(R.id.editor_title, error.isEmpty() ? context.getString(title) : error);
             String selection;
             if (diaper) {
-                String kind = prefs.getString("draftKind", "wet");
-                selection = context.getString(kind.equals("wet") ? R.string.care_wet :
+                String kind = prefs.getString("draftKind", "");
+                selection = kind.isEmpty() ? "" : context.getString(kind.equals("wet") ? R.string.care_wet :
                     kind.equals("stool") ? R.string.care_stool : R.string.care_both);
                 highlight(view, R.id.wet, kind.equals("wet"));
                 highlight(view, R.id.stool, kind.equals("stool"));
@@ -439,27 +450,12 @@ public class CareWidget extends AppWidgetProvider {
             }
             boolean ready = !selection.isEmpty();
             view.setTextViewText(R.id.formula, ready ? context.getString(diaper ? R.string.care_record : R.string.care_feed_record, selection)
-                : context.getString(R.string.care_choose_medicine));
+                : context.getString(diaper ? R.string.care_choose_diaper : R.string.care_choose_medicine));
             view.setInt(R.id.formula, "setBackgroundResource", ready ? R.drawable.care_record_button : R.drawable.care_cancel_button);
             view.setTextColor(R.id.formula, ready ? 0xffffffff : 0xff68617a);
             view.setOnClickPendingIntent(R.id.formula, ready ? command(context, prefs, diaper ? "recordDiaper" : "recordFeed") : null);
             view.setTextViewText(R.id.cancel, context.getString(diaper ? R.string.care_cancel : R.string.care_back));
             view.setOnClickPendingIntent(R.id.cancel, command(context, prefs, diaper ? "cancel" : "back"));
-            return view;
-        }
-
-        String playing = LullabyService.current(context);
-        boolean rain = "rain".equals(playing);
-        boolean waves = "waves".equals(playing);
-        String rainTitle = context.getString(R.string.care_rain);
-        String wavesTitle = context.getString(R.string.care_waves);
-        if (music) {
-            view.setTextViewText(R.id.rain, rain ? context.getString(R.string.care_playing, rainTitle) : rainTitle);
-            view.setTextViewText(R.id.waves, waves ? context.getString(R.string.care_playing, wavesTitle) : wavesTitle);
-            view.setOnClickPendingIntent(R.id.rain, command(context, prefs, "rain"));
-            view.setOnClickPendingIntent(R.id.waves, command(context, prefs, "waves"));
-            view.setOnClickPendingIntent(R.id.music_stop, command(context, prefs, "music-stop"));
-            view.setOnClickPendingIntent(R.id.music_close, command(context, prefs, "music-close"));
             return view;
         }
 
@@ -478,8 +474,7 @@ public class CareWidget extends AppWidgetProvider {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent clock = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE);
         view.setOnClickPendingIntent(R.id.summary, clock);
-        view.setOnClickPendingIntent(R.id.lullaby, command(context, prefs, "music"));
-        view.setTextViewText(R.id.lullaby_label, rain ? rainTitle : waves ? wavesTitle : context.getString(R.string.care_lullaby));
+        view.setOnClickPendingIntent(R.id.care_overview, clock);
 
         boolean canSleep = !prefs.getString("ticket", "").isEmpty();
         String notice = prefs.getString("notice", "");
