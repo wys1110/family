@@ -67,20 +67,26 @@ test('the install page has one signed APK matching the published hash and no fak
   expect(shell).not.toContain('familySearchButton');
 });
 
-test('the shipped Android app uses native system bar insets without a Capacitor shell', () => {
+test('the shipped Android shell keeps native status bar space after startup', () => {
   const { file } = JSON.parse(readFileSync('install/android.json', 'utf8'));
-  const apk = join('install', file);
-  const files = execFileSync('unzip', ['-Z1', apk], { encoding: 'utf8' }).split('\n');
-  expect(files).toContain('classes.dex');
-  expect(files.some(path => /^assets\/(public\/|capacitor\.)/.test(path))).toBe(false);
-  for (const dex of files.filter(path => /^classes\d*\.dex$/.test(path))) {
-    const bytecode = execFileSync('unzip', ['-p', apk, dex], { maxBuffer: 32 * 1024 * 1024 });
-    expect(bytecode.includes('Lcom/getcapacitor/')).toBe(false);
-  }
-  const activity = readFileSync('android/app/src/main/java/com/wys1110/family/MainActivity.java', 'utf8');
-  expect(activity).toContain('ViewCompat.setOnApplyWindowInsetsListener(window');
-  expect(activity).toContain('WindowInsetsCompat.Type.systemBars()');
-  expect(activity).toMatch(/setPadding\(safe.left,\s*safe.top,\s*safe.right,\s*safe.bottom\)/);
+  const asset = name => execFileSync('unzip', ['-p', 'install/' + file, 'assets/public/' + name], { encoding: 'utf8' });
+  const viewport = html => html.match(/<meta name="viewport" content="([^"]+)"/)[1];
+  const original = viewport(readFileSync('index.html', 'utf8'));
+  expect(original).toContain('viewport-fit=cover');
+  const html = asset('index.html');
+  expect(viewport(html)).toBe(original.replace(', viewport-fit=cover', ''));
+  // Reapplying cover in the boot script cancels Capacitor's native padding on WebView 140+.
+  expect(asset('config.js')).not.toContain('viewport-fit=cover');
+  expect(html).toContain('native-bridge.js');
+  expect(html).toContain('src="supabase.js"');
+  expect(html).not.toContain('cdn.jsdelivr.net/npm/@supabase');
+  const files = execFileSync('unzip', ['-Z1', 'install/' + file], { encoding: 'utf8' }).split('\n');
+  expect(files).toContain('assets/public/supabase.js');
+  expect(files).toContain('assets/public/android-account.js');
+  expect(files).not.toContain('assets/public/activity-log.js');
+  expect(files).not.toContain('assets/public/parenting-assistant.js');
+  expect(files).not.toContain('assets/public/lullaby.js');
+  expect(asset('native-bridge.js')).toContain('isNativePlatform');
 });
 
 test('iPhone release metadata is independent of the APK and the native header respects safe areas', () => {
@@ -92,7 +98,7 @@ test('iPhone release metadata is independent of the APK and the native header re
   expect(readFileSync('simple-family.css','utf8')).toMatch(/data-family-native="ios"[^{}]*\{ padding-top: env\(safe-area-inset-top/);
 });
 
-test.each(['ios', 'android'])('%s ships activity and AI senders only on Android', platform => {
+test.each(['ios', 'android'])('%s bundles the login SDK locally and omits activity and AI senders', platform => {
   const root = mkdtempSync(join(tmpdir(), 'family-native-privacy-'));
   try {
     const dir = join(root, platform === 'ios' ? 'ios/App/App/public' : 'android/app/src/main/assets/public');
@@ -101,18 +107,21 @@ test.each(['ios', 'android'])('%s ships activity and AI senders only on Android'
     cpSync('ios/store', join(root, 'ios/store'), { recursive: true });
     const hook = join(root, 'scripts/ios-lullabies.mjs');
     writeFileSync(hook, readFileSync('scripts/ios-lullabies.mjs'));
-    for (const file of readdirSync('.').filter(name => name.endsWith('.js') || name === 'index.html')) {
+    cpSync('scripts/android-web-privacy.mjs', join(root, 'scripts/android-web-privacy.mjs'));
+    for (const file of readdirSync('.').filter(name => name.endsWith('.js') || name === 'index.html' || name === 'simple-family.css')) {
       writeFileSync(join(dir, file), readFileSync(file));
     }
     execFileSync(process.execPath, [hook], { env: { ...process.env, CAPACITOR_PLATFORM_NAME: platform } });
     const html = readFileSync(join(dir, 'index.html'), 'utf8');
     expect(html.includes('src="ios-account.js"')).toBe(platform === 'ios');
     expect(html.includes('src="ios-signin.js"')).toBe(platform === 'ios');
-    expect(html.includes('cdn.jsdelivr.net/npm/@supabase')).toBe(platform === 'android');
+    expect(html.includes('android-account.js')).toBe(platform === 'android');
+    expect(html).not.toContain('cdn.jsdelivr.net/npm/@supabase');
+    expect(html).toContain('src="supabase.js"');
+    expect(readFileSync(join(dir, 'supabase.js'))).toEqual(readFileSync('node_modules/@supabase/supabase-js/dist/umd/supabase.js'));
+    expect(readFileSync(join(dir, 'supabase-LICENSE.txt'), 'utf8')).toMatch(/Copyright/i);
     if (platform === 'ios') {
       expect(html.indexOf('src="ios-signin.js"')).toBeLessThan(html.indexOf('src="app.js'));
-      expect(readFileSync(join(dir, 'supabase.js'))).toEqual(readFileSync('node_modules/@supabase/supabase-js/dist/umd/supabase.js'));
-      expect(readFileSync(join(dir, 'supabase-LICENSE.txt'), 'utf8')).toMatch(/Copyright/i);
     }
     const shipped = readdirSync(dir).filter(file => file.endsWith('.js')).map(file => readFileSync(join(dir, file), 'utf8')).join('\n');
     const admin = readFileSync(join(dir, 'admin-ops.js'), 'utf8');
@@ -131,7 +140,7 @@ test.each(['ios', 'android'])('%s ships activity and AI senders only on Android'
       expect(admin.includes(item), item).toBe(platform === 'android');
     }
     for (const call of ['log_app_activity', 'enqueue_parenting_question', 'parenting_questions', 'parenting_worker_status', 'cancel_parenting_question', '/api/parenting/chat', '/api/parenting/status']) {
-      expect(shipped.includes(call), call).toBe(platform === 'android');
+      expect(shipped.includes(call), call).toBe(false);
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
