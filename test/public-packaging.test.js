@@ -47,6 +47,8 @@ test('the install page has one signed APK matching the published hash and no fak
   const release = JSON.parse(readFileSync('install/android.json','utf8'));
   const gradle = readFileSync('android/app/build.gradle','utf8');
   expect(release.file).toBe(file);
+  expect(html).toContain(`download="${file}"`);
+  expect(html).toContain(`버전 ${release.versionName} ·`);
   expect(release.versionCode).toBe(Number(gradle.match(/versionCode (\d+)/)[1]));
   expect(release.versionName).toBe(gradle.match(/versionName "([\d.]+)"/)[1]);
   expect(release.sha256).toBe(createHash('sha256').update(readFileSync('install/'+file)).digest('hex'));
@@ -65,15 +67,20 @@ test('the install page has one signed APK matching the published hash and no fak
   expect(shell).not.toContain('familySearchButton');
 });
 
-test('the shipped Android shell keeps native status bar space after startup', () => {
+test('the shipped Android app uses native system bar insets without a Capacitor shell', () => {
   const { file } = JSON.parse(readFileSync('install/android.json', 'utf8'));
-  const asset = name => execFileSync('unzip', ['-p', 'install/' + file, 'assets/public/' + name], { encoding: 'utf8' });
-  const viewport = html => html.match(/<meta name="viewport" content="([^"]+)"/)[1];
-  const original = viewport(readFileSync('index.html', 'utf8'));
-  expect(original).toContain('viewport-fit=cover');
-  expect(viewport(asset('index.html'))).toBe(original.replace(', viewport-fit=cover', ''));
-  // Reapplying cover in the boot script cancels Capacitor's native padding on WebView 140+.
-  expect(asset('config.js')).not.toContain('viewport-fit=cover');
+  const apk = join('install', file);
+  const files = execFileSync('unzip', ['-Z1', apk], { encoding: 'utf8' }).split('\n');
+  expect(files).toContain('classes.dex');
+  expect(files.some(path => /^assets\/(public\/|capacitor\.)/.test(path))).toBe(false);
+  for (const dex of files.filter(path => /^classes\d*\.dex$/.test(path))) {
+    const bytecode = execFileSync('unzip', ['-p', apk, dex], { maxBuffer: 32 * 1024 * 1024 });
+    expect(bytecode.includes('Lcom/getcapacitor/')).toBe(false);
+  }
+  const activity = readFileSync('android/app/src/main/java/com/wys1110/family/MainActivity.java', 'utf8');
+  expect(activity).toContain('ViewCompat.setOnApplyWindowInsetsListener(window');
+  expect(activity).toContain('WindowInsetsCompat.Type.systemBars()');
+  expect(activity).toMatch(/setPadding\(safe.left,\s*safe.top,\s*safe.right,\s*safe.bottom\)/);
 });
 
 test('iPhone release metadata is independent of the APK and the native header respects safe areas', () => {

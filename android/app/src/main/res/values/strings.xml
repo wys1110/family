@@ -5,7 +5,7 @@
     <string name="package_name">com.wys1110.family</string>
     <string name="custom_url_scheme">com.wys1110.family</string>
     <string name="care_title">돌봄 패턴</string>
-    <string name="care_description">최근 돌봄 요약과 수면, 수유, 기저귀 기록 및 자장가</string>
+    <string name="care_description">최근 돌봄 요약과 수면, 수유, 기저귀 기록</string>
     <string name="care_connect">우리 가족 앱을 열어 돌봄 위젯을 연결하세요</string>
     <string name="sleep_start">수면 시작</string>
     <string name="sleep_stop">수면 중</string>
@@ -53,4 +53,5 @@
     <string name="care_wet_option">💧\n소변</string>
     <string name="care_stool_option">💩\n대변</string>
     <string name="care_both_option">💧 💩\n둘 다</string>
+    <string name="care_choose_diaper">종류를 선택하세요</string>
 </resources>

@@ -25,9 +25,15 @@ final class CareActions {
         return edit;
     }
 
+    static synchronized void discardLegacy(SharedPreferences prefs) {
+        if (!prefs.getBoolean("nativeVerified",false) && (prefs.contains("scope") || prefs.contains("credentials")
+                || prefs.contains("babyName") || prefs.contains("babyPhoto"))) reset(prefs).commit();
+    }
+
     static synchronized void publish(SharedPreferences prefs, String owner, String userHash, String scope,
                                      JSONObject auth, int ml, String ticket, long started,
                                      JSONObject summary) throws Exception {
+        if (!owner.equals(NativeApi.widgetBinding(auth))) throw new NativeApi.AccessLost();
         boolean same = scope.equals(prefs.getString("scope", ""));
         boolean pending = prefs.contains("outbox:" + owner);
         String previous = prefs.getString("revision", "");
@@ -51,7 +57,7 @@ final class CareActions {
         }
         if (rotate) edit.putString("revision", uuid()).putString("mode", "").remove("editId").remove("draftMedicine");
         if (pending && !isSaving(scope)) edit.putString("notice", "저장 대기 · 다시 시도");
-        if (!edit.putString("owner", owner).putString("user", userHash).putString("scope", scope)
+        if (!edit.putBoolean("nativeVerified",true).putString("owner", owner).putString("user", userHash).putString("scope", scope)
             .putString("credentials", encrypted).remove("clock").putString("ticket", ticket)
             .putBoolean("sleeping", !session.isEmpty()).putLong("sleepStartedAt", started)
             .putBoolean("pending", pending).putBoolean("saving", isSaving(scope)).putInt("feedingMl", ml)
@@ -127,7 +133,7 @@ final class CareActions {
     static void save(Context context, String scope, String revision, String action, int amount) {
         SharedPreferences prefs = CareWidgetPlugin.store(context);
         JSONObject auth, op;
-        String outbox;
+        String outbox, binding;
         synchronized (CareActions.class) {
             if (scope == null || scope.isEmpty() || !scope.equals(prefs.getString("scope", null))
                 || revision == null || !revision.equals(prefs.getString("revision", null)) || isSaving(scope)) return;
@@ -136,14 +142,22 @@ final class CareActions {
             if (retry != prefs.contains(outbox)) return;
             try {
                 auth = CareVault.open("session:" + scope, prefs.getString("credentials", ""));
+                binding = NativeApi.widgetBinding(auth);
+                if (!binding.equals(prefs.getString("owner",""))) throw new NativeApi.AccessLost();
                 if (!retry && ("start".equals(action) || "stop".equals(action)) && prefs.getString("ticket", "").isEmpty())
                     throw new IllegalArgumentException();
                 op = retry ? CareVault.open(outbox, prefs.getString(outbox, "")) : CareApi.operation(auth, action, amount, new Date());
+                if (!retry) op.put("memberSince", auth.getString("memberSince"));
+                verifyOperation(auth,op);
                 if (!retry && "stop".equals(action)) op.put("sleepStartedAt", prefs.getLong("sleepStartedAt", 0));
                 if (!prefs.edit().putString(outbox, CareVault.seal(outbox, op)).putBoolean("pending", true)
                     .putBoolean("saving", true).putString("revision", uuid()).putString("mode", "").remove("editId")
                     .remove("draftMedicine").putString("notice", "저장 중…").commit()) throw new IllegalStateException();
                 active.add(scope);
+            } catch (NativeApi.AccessLost lost) {
+                reset(prefs).commit();
+                CareWidget.refresh(context);
+                return;
             } catch (Exception e) {
                 prefs.edit().putString("notice", "저장 불가 · 앱 확인").putBoolean("saving", false).apply();
                 CareWidget.refresh(context);
@@ -152,6 +166,23 @@ final class CareActions {
         }
         try {
             CareWidget.refresh(context);
+            NativeApi api=new NativeApi(context);
+            // Leave time for the existing widget POST and goAsync completion.
+            java.util.concurrent.FutureTask<Void> verify=new java.util.concurrent.FutureTask<>(()->{
+                api.verifyWidget(auth,binding);
+                return null;
+            });
+            new Thread(verify,"care-permission").start();
+            try {
+                verify.get(2400,java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (java.util.concurrent.ExecutionException failure) {
+                if (failure.getCause() instanceof NativeApi.AccessLost) throw new NativeApi.AccessLost();
+                throw failure;
+            } finally { verify.cancel(true); }
+            synchronized (CareActions.class) {
+                if (!scope.equals(prefs.getString("scope",null))) return;
+                if (!api.widgetCurrent(binding)) throw new NativeApi.AccessLost();
+            }
             JSONObject response = CareApi.post(auth, op);
             synchronized (CareActions.class) {
                 if (!scope.equals(prefs.getString("scope", null))) return;
@@ -184,6 +215,15 @@ final class CareActions {
                 }
                 finish(edit, outbox, notice);
             }
+        } catch (NativeApi.AccessLost lost) {
+            synchronized (CareActions.class) {
+                if (scope.equals(prefs.getString("scope",null))) {
+                    SharedPreferences.Editor edit=reset(prefs);
+                    // This new operation has never been authorized or sent.
+                    if (!"retry".equals(action)) edit.remove(outbox);
+                    edit.commit();
+                }
+            }
         } catch (CareApi.Rejected e) {
             synchronized (CareActions.class) {
                 if (scope.equals(prefs.getString("scope", null))) finish(prefs.edit(), outbox, "저장 거절 · 앱 확인");
@@ -197,6 +237,16 @@ final class CareActions {
             synchronized (CareActions.class) { active.remove(scope); }
             CareWidget.refresh(context);
         }
+    }
+
+    static void verifyOperation(JSONObject auth, JSONObject op) throws Exception {
+        JSONObject body=op.getJSONObject("body");
+        boolean sleep=body.has("p_session_id");
+        String prefix=sleep ? "p_" : "";
+        if (!auth.getString("memberSince").equals(op.optString("memberSince"))
+            || !auth.getString("home").equals(body.optString(prefix+"household_id"))
+            || !auth.getString("baby").equals(body.optString(prefix+"baby_id"))
+            || (!sleep && !auth.getString("user").equals(body.optString("created_by")))) throw new NativeApi.AccessLost();
     }
 
     private static void finish(SharedPreferences.Editor edit, String outbox, String notice) {
