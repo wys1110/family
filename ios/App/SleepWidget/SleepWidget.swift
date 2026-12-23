@@ -9,6 +9,7 @@ struct FamilyWidgetBundle: WidgetBundle {
         SleepWidget()
         PatternWidget()
         CareWidget()
+        FamilyCalendarWidget()
     }
 }
 

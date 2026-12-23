@@ -189,6 +189,7 @@ window.FAMILY_CONFIG = {
     { name: "family-admin", version: "20261214-admin-session-v1", style: false },
     { name: "deferred-tabs", version: "20261213-hidden-travel-v2", style: false },
     { name: "compact-family", version: "20261206-feeding-volume-v1" },
+    { name: "calendar-widget", version: "20261224-calendar-widget-v1", style: false, script: window.Capacitor?.getPlatform?.() === "ios" },
     { name: "care-widget", version: "20261213-care-milk-v5", style: false, script: ["ios", "android"].includes(window.Capacitor?.getPlatform?.()) },
     { name: "sleep-live-activity", version: "20261106-sleep-progress-v2", style: false },
     { name: "family-sleep", version: "20261213-widget-v1", style: false },

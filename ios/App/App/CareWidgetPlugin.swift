@@ -10,6 +10,8 @@ public class CareWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "stopWidgetLullaby", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "publish", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "publishCalendar", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clearCalendar", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "restrictUser", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clear", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sync", returnType: CAPPluginReturnPromise)
@@ -76,6 +78,27 @@ public class CareWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
             refresh()
             call.resolve(["scope": scope])
         } catch { call.reject("위젯 정보를 갱신하지 못했어요.") }
+    }
+
+    @objc func publishCalendar(_ call: CAPPluginCall) {
+        guard let json = call.getString("snapshot"), json.utf8.count <= 24_000,
+              let days = try? JSONDecoder().decode([CalendarWidgetDay].self, from: Data(json.utf8)) else {
+            call.reject("달력 위젯 정보가 올바르지 않아요.")
+            return
+        }
+        do {
+            try CalendarWidgetStore.write(days)
+            WidgetCenter.shared.reloadTimelines(ofKind: CalendarWidgetStore.kind)
+            call.resolve()
+        } catch { call.reject("달력 위젯을 갱신하지 못했어요.") }
+    }
+
+    @objc func clearCalendar(_ call: CAPPluginCall) {
+        do {
+            try CalendarWidgetStore.clear()
+            WidgetCenter.shared.reloadTimelines(ofKind: CalendarWidgetStore.kind)
+            call.resolve()
+        } catch { call.reject("달력 위젯을 비우지 못했어요.") }
     }
 
     @objc func restrictUser(_ call: CAPPluginCall) {

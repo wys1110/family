@@ -444,6 +444,7 @@ async function bootstrapData(attempt = 0, displayReady = null) {
   clearTimeout(bootstrapRetryTimer);
   bootstrapRetryTimer = null;
   const requestId = ++bootstrapRequestId;
+  state.calendarWidgetLoaded = false;
   const sessionKey = authSessionKey(state.session);
   finishEventDrag();
   resetEventDraft();
@@ -516,6 +517,7 @@ async function bootstrapData(attempt = 0, displayReady = null) {
       activeBabyId: state.activeBabyId || null,
       remote: Boolean(state.supabase && state.session),
       loaded,
+      calendarLoaded: state.calendarWidgetLoaded,
     },
   }));
   if (loaded && state.session && !state.household && !state.onboardingPrompted) {
@@ -636,7 +638,10 @@ async function loadRemoteData(requestId, sessionKey, householdId) {
     state.babies = babies.filter((baby) => !baby.archivedAt);
     state.archivedBabies = babies.filter((baby) => baby.archivedAt);
   }
-  if (eventsResult.error) toast("일정을 불러오지 못했어요"); else state.events = eventsResult.data.map(fromRemote);
+  if (eventsResult.error) toast("일정을 불러오지 못했어요"); else {
+    state.events = eventsResult.data.map(fromRemote);
+    state.calendarWidgetLoaded = true;
+  }
   if (growthResult.error) toast("성장일기를 불러오지 못했어요");
   else {
     state.growthEntries = growthResult.data.map(fromGrowthRemote);
@@ -712,6 +717,8 @@ async function refreshCalendarEvents() {
       const existing = previous.get(event.id);
       return sameCalendarEvent(existing, event) ? existing : event;
     });
+    state.calendarWidgetLoaded = true;
+    globalThis.FAMILY_CALENDAR_WIDGET?.refreshedFromServer();
     if (events.length === state.events.length && events.every((event, index) => event === state.events[index])) return;
     state.events = events;
     renderHeader(); renderCalendar(); renderAgenda(); renderUpcomingEvents();
@@ -1411,6 +1418,7 @@ function renderCalendarMonthList() {
 }
 
 function renderCalendar() {
+  if (state.calendarWidgetLoaded) globalThis.FAMILY_CALENDAR_WIDGET?.refresh();
   const year = state.viewDate.getFullYear(); const month = state.viewDate.getMonth();
   $("#monthLabel").textContent = `${year}년 ${month + 1}월`;
   const members = [...new Set([...state.familyMembers.map((member) => member.name), ...state.events.map((event) => event.member)].filter(Boolean))];
