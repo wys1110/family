@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>개인정보 처리방침 · 우리 가족 - 육아와 일정</title>
+  <title>개인정보 처리방침 · Baby Dots · 우리 가족</title>
   <link rel="icon" href="assets/family-icon-apricot-192.png">
   <link rel="apple-touch-icon" href="assets/family-icon-apricot-180.png">
   <link rel="stylesheet" href="theme-critical.css?v=20261213-lavender-v2">
@@ -38,25 +38,28 @@
     .action + .action { margin-top:8px }
     :focus-visible { outline:3px solid var(--nova-accent-deep); outline-offset:3px }
     @media(max-width:360px) { main { padding-inline:12px } section { padding:16px } }
+    header > div { min-width:0 }
+    main { overflow-wrap:anywhere }
   </style>
 </head>
 <body>
   <main>
-    <nav><a href="support.html"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m10 3-5 5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>고객지원</a><a href="#delete">계정 삭제 방법</a></nav>
+  <article id="ko" lang="ko">
+    <nav><a href="support.html"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m10 3-5 5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>고객지원</a><a href="#delete">계정 삭제 방법</a><a lang="en" hreflang="en" href="?lang=en#en">English</a></nav>
     <header>
       <img src="assets/family-icon-apricot-180.png" width="60" height="60" alt="">
-      <div><p>우리 가족 - 육아와 일정</p><h1>개인정보 처리방침</h1></div>
+      <div><p>Baby Dots · 우리 가족</p><h1>개인정보 처리방침</h1></div>
     </header>
     <div class="choices">
       <section>
         <h2>이 방침의 적용 범위</h2>
-        <p>Yongseok Won이 운영하는 Android 앱 ‘우리 가족’과 iOS 앱 ‘우리 가족 - 육아와 일정’, 두 앱의 위젯에 적용합니다. 시행일은 이 방침의 배포일입니다.</p>
+        <p>Yongseok Won이 운영하는 Android 앱 ‘우리 가족’과 iOS 앱 ‘Baby Dots’(이전 이름 ‘도유니’, ‘우리 가족 - 육아와 일정’), 두 앱의 위젯에 적용합니다. 시행일은 이 방침의 배포일입니다.</p>
         <p>로그인 없이 가상 가족으로 둘러볼 때의 기록은 기기에만 저장됩니다. 실제 가족 공간을 이용하려면 <a href="#overseas">국외 처리 안내</a>를 확인하고 동의해 주세요.</p>
         <a class="action sub" href="#android">Android 사진·위젯·파일 안내</a>
       </section>
       <section>
         <h2>처리하는 정보와 목적</h2>
-        <p><strong>로그인과 가족 연결</strong>을 위해 이메일 주소, 계정 식별자, 인증 정보, 가족 공간 이름, 초대 코드와 구성원 역할을 처리합니다. 이메일 링크를 요청하면 해당 주소로 인증 메일을 보냅니다. 비밀번호 로그인 시 입력한 비밀번호는 인증 서비스에서 확인합니다.</p>
+        <p><strong>로그인과 가족 연결</strong>을 위해 이메일 주소, 계정 식별자, 인증 정보, 가족 공간 이름, 초대 코드와 구성원 역할을 처리합니다. 이메일 링크를 요청하면 해당 주소로 인증 메일을 보냅니다. 비밀번호 로그인 시 입력한 비밀번호는 인증 서비스에서 확인합니다. iPhone·iPad에서 Apple 또는 Google 로그인을 선택하면 해당 서비스가 제공하는 계정 식별자, 이메일과 인증 정보를 로그인에 사용합니다.</p>
         <p><strong>가족 기록 동기화</strong>를 위해 입력한 이름, 일정과 할 일, 날짜·시각, 메모, 육아일기, 선택한 프로필·배경·성장·일기 사진과 작성자 정보를 저장합니다.</p>
         <p><strong>돌봄과 성장 기록</strong>에는 아이 이름과 생년월일, 선택한 출생 시각·성별·출생 시 측정값, 키·몸무게·머리둘레, 수유·수면·배변, 체온과 투약 등 입력한 내용이 포함됩니다.</p>
         <p><strong>문의와 삭제 처리</strong>에 발신 주소와 문의 내용, 기능 요청과 처리 상태, 삭제 신청자의 계정 식별자와 접수 시각을 사용합니다.</p>
@@ -64,10 +67,11 @@
       </section>
       <section id="children">
         <h2>아이 정보와 건강정보</h2>
-        <p>실제 성장·돌봄 기능은 아이의 법정대리인이 신청합니다. 운영자가 가입 이메일로 안내를 보내면 같은 주소에서 법정대리인 확인, 아이 정보의 저장·가족 공유 동의, 건강정보 처리에 대한 별도 동의 의사를 회신해 주세요. 메일에는 아이의 실제 정보나 신분증을 첨부하지 마세요.</p>
+        <p>실제 성장·돌봄 기능은 아이의 법정대리인이 신청합니다. 가입 이메일로 받은 안내에서 법정대리인 확인, 아이 정보의 저장·가족 공유 동의, 건강정보 처리에 대한 별도 동의를 확인하세요.</p>
+        <p>세 항목에 모두 동의할 때만 <strong>동의 회신 작성</strong>을 누르세요. 가입한 주소에서 24시간 안에 미리 작성된 제목과 본문을 바꾸지 않고 일반 텍스트로 보내세요. 서명과 인용문은 빼 주세요. 일반 답장은 자동으로 확인되지 않습니다. 실제 아이 정보, 건강 기록, 사진이나 신분증을 첨부하지 마세요.</p>
         <p>확인이 끝나면 신청한 계정과 가족 공간에서 성장·돌봄 기능을 이용할 수 있습니다. 기다리는 동안에도 달력은 사용할 수 있습니다.</p>
-        <p><strong>Android</strong>에서는 설정 → 아이 정보 이용 설정을, <strong>iPhone·iPad</strong>에서는 오른쪽 위 프로필 → 아이 정보 이용 설정을 여세요. 신청을 취소하거나 동의를 철회할 수 있습니다. 동의 철회만으로 기존 기록이 삭제되지는 않습니다.</p>
-        <p>가입 이메일, 계정과 가족 공간의 식별자, 요청번호와 신청 시각, 회신 및 처리 상태를 이용합니다. 동의 확인 기록은 동의가 유효한 동안 보관하고, 철회 또는 탈퇴 시 확인 목적으로 보관한 이메일도 정리합니다.</p>
+        <p><strong>Android</strong>와 <strong>iPhone·iPad</strong>에서 설정 → 아이 정보 이용 설정을 여세요. 신청을 취소하거나 동의를 철회할 수 있습니다. 동의 철회만으로 기존 기록이 삭제되지는 않습니다.</p>
+        <p>가입 이메일, 계정과 가족 공간의 식별자, 요청번호와 신청 시각, 회신 및 처리 상태를 이용합니다. 확인 메일 발송과 회신 자동 확인에는 Google의 Gmail과 Apps Script를 사용합니다. 발신 주소, 메일 인증 결과와 미리 작성된 동의 문구, 요청번호 및 확인 코드를 대조합니다. 동의 확인 기록은 동의가 유효한 동안 보관하고, 철회 또는 탈퇴 시 확인 목적으로 보관한 이메일은 운영자가 별도로 정리합니다.</p>
         <p>보호자 확인이나 건강정보 처리 동의를 원하지 않으면 해당 정보를 입력하지 마세요. 해당 기록을 사용하는 기능은 제한되며, 가상 가족으로 둘러볼 수 있습니다.</p>
       </section>
       <section>
@@ -80,7 +84,7 @@
         <h2>처리위탁과 국외 이전</h2>
         <p><strong>수탁자</strong>는 Supabase Pte. Ltd.(싱가포르)입니다. 개인정보 관련 연락처는 <a href="mailto:privacy@supabase.com">privacy@supabase.com</a>입니다.</p>
         <p><strong>이전 항목과 목적</strong>은 위의 로그인·가족 연결 정보, 가족·돌봄 기록과 사진, 앱 내 기능 요청과 삭제 신청 정보입니다. 인증, 데이터 저장과 동기화, 파일 관리, 보안과 복구를 위해 처리합니다.</p>
-        <p><strong>이전 시점과 방법</strong>은 로그인 요청, 가족 참여, 자료 조회·저장·동기화 및 신청 시 암호화된 네트워크 전송입니다. 기본 데이터베이스, 인증 서비스와 파일 저장소는 <strong>일본 도쿄(ap-northeast-1)</strong>에 있습니다.</p>
+        <p><strong>이전 시점과 방법</strong>은 로그인 요청, 가족 참여, 자료 조회·저장·동기화 및 신청 시 암호화된 네트워크 전송입니다. Supabase의 기본 데이터베이스, 인증 서비스와 파일 저장소는 <strong>일본 도쿄(ap-northeast-1)</strong>에 있습니다.</p>
         <p>운영이나 장애 대응이 필요하면 싱가포르의 수탁자와 미국의 Supabase, Inc.가 필요한 범위에서 자료에 접근할 수 있습니다. 서비스 운영 로그는 유럽연합에서 처리될 수 있으며, 파일은 설정과 접속 지역에 따라 해외 전송망에 임시 저장될 수 있습니다.</p>
         <p><strong>보유·이용 기간</strong>은 아래의 항목별 처리 기간을 따릅니다. 복구용 백업은 수탁자의 이용 요금제에 따른 보관 주기가 끝나면 삭제됩니다.</p>
         <p><strong>이전을 거부하려면</strong> 앱의 국외 처리 안내에서 동의하지 않고 가상 가족으로 둘러보세요. 로그인과 가족 공간 동기화는 이용할 수 없습니다. 이미 동의한 경우 아래 연락처로 철회를 요청할 수 있습니다.</p>
@@ -94,6 +98,7 @@
         <h2>기기 권한과 화면 표시 <small>iOS</small></h2>
         <p>사진을 찍거나 선택할 때 카메라 또는 사진 보관함을 사용합니다. iPhone 설정에서 권한을 바꿀 수 있습니다. 이미 올린 사진은 권한을 꺼도 남습니다.</p>
         <p>앱과 위젯은 기기에서 표시 정보와 저장 대기 기록을 공유하며, 위젯 인증 토큰은 키체인에 보관합니다. 홈 화면에 아이 이름·사진·돌봄 정보가, 잠금 화면과 다이내믹 아일랜드에 이름과 수면 상태가 보일 수 있습니다. <a href="support.html#widget">위젯과 실시간 현황 관리 방법</a>을 확인하세요.</p>
+        <p>기념 영상을 만들 때 사진 속 얼굴 위치를 기기에서 분석해 사진을 고르고 자막을 배치합니다. 선택한 녹음과 동영상도 기기에서 편집합니다. 내보낸 PDF와 동영상은 저장한 곳에서 직접 관리하세요. 공유하거나 클라우드에 저장하면 선택한 상대나 서비스로 파일이 전송될 수 있습니다.</p>
       </section>
       <section id="android">
         <h2>사진·위젯·파일 <small>Android</small></h2>
@@ -105,11 +110,13 @@
       </section>
       <section id="delete">
         <h2>보유 기간과 계정 삭제</h2>
-        <p>계정 정보는 계정 이용 기간에, 입력한 기록과 사진은 해당 자료 또는 계정을 삭제할 때까지 보관합니다. 문의·신청 정보는 처리와 결과 안내에 필요한 기간 동안 보관합니다. 목적이 끝난 전자 자료는 지체 없이 삭제하며, 법령에 따라 보존할 자료는 정해진 기간 동안 분리해 보관합니다.</p>
+        <p>계정 정보는 계정 이용 기간에, 본인이 입력한 기록과 올린 사진은 해당 자료 또는 계정을 삭제할 때까지 보관합니다. 문의·신청 정보는 처리와 결과 안내에 필요한 기간 동안 보관합니다. 목적이 끝난 전자 자료는 지체 없이 삭제하며, 법령에 따라 보존할 자료는 정해진 기간 동안 분리해 보관합니다.</p>
         <p><strong>Android</strong>에서 로그인한 뒤 설정 → 계정 관리 → 계정 삭제 신청 및 접수 확인 → 계속을 선택하세요. 같은 메뉴에서 접수 여부를 확인할 수 있습니다.</p>
-        <p><strong>iPhone·iPad</strong>에서 로그인한 뒤 오른쪽 위 프로필 → 계정 삭제 신청 → 확인을 선택하세요.</p>
-        <p>운영자가 본인 확인 후 접수일로부터 <strong>7일 이내</strong>에 처리하고 이메일로 결과를 안내합니다. 앱을 지우거나 로그아웃해도 계정은 삭제되지 않습니다.</p>
-        <p>우리 가족 계정과 본인 식별정보, 본인이 만든 자료의 삭제를 요청할 수 있습니다. 가족이 함께 사용하는 기록은 계정을 삭제해도 남을 수 있습니다. 다른 구성원이 만든 기록과 인증을 함께 쓰는 다른 서비스의 계정 및 자료는 보호합니다.</p>
+        <p><strong>iPhone·iPad</strong>에서 로그인한 뒤 설정 → 계정 관리 → 계정 삭제 신청 → 삭제 신청을 선택하세요.</p>
+        <p>신청하면 먼저 접수 내역이 생성됩니다. 본인 확인 메일을 받으면 직접 신청한 경우에만 가입 주소에서 요청번호와 함께 본인이 신청했다는 답장을 보내세요. 직접 신청하지 않았다면 고객지원에 알려 주세요.</p>
+        <p>운영자가 본인을 확인하고 별도로 삭제를 진행한 뒤 이메일로 결과를 안내합니다. 안내된 처리 기한은 <strong>접수일로부터 7일 이내</strong>입니다. 앱 삭제나 로그아웃만으로 계정이 삭제되지는 않습니다.</p>
+        <p>앱 계정과 본인 식별정보, 본인이 만든 자료의 삭제를 요청할 수 있습니다. 가족과 공유한 본인 작성 기록도 삭제 요청 대상입니다. 계정 삭제 후에도 가족이 함께 사용하는 기록은 남을 수 있습니다. 다른 구성원이 만든 기록과 같은 로그인 정보를 쓰는 다른 서비스의 계정 및 자료는 보호합니다.</p>
+        <p>처리 완료 후에도 신청 내역에 계정 식별자, 요청번호, 접수·처리 시각이 남을 수 있습니다. 완료된 신청의 관리 목록에는 이메일 주소가 표시되지 않습니다. 위 처리 기한은 <a href="#overseas">복구용 백업의 보관 주기</a>와 별개입니다.</p>
         <p>로그인할 수 없거나 앱을 지웠다면 고객지원에서 이메일로 삭제를 요청할 수 있습니다.</p>
         <a class="action" href="support.html#delete">앱 없이 계정 삭제 요청하기</a>
       </section>
@@ -121,7 +128,123 @@
         <p><a href="https://www.law.go.kr/lsInfoP.do?ancYnChk=0&amp;lsId=011357">국가법령정보센터 개인정보 보호법</a></p>
       </section>
     </div>
-    <footer>우리 가족 · Android 및 iOS<br><a href="support.html">고객지원</a></footer>
+    <footer>Baby Dots · iOS &amp; 우리 가족 · Android<br><a href="support.html">고객지원</a></footer>
+  </article>
+  <article id="en" lang="en">
+    <nav><a href="support.html?lang=en"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m10 3-5 5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Support</a><a href="#en-delete">Delete account</a><a lang="ko" hreflang="ko" href="?lang=ko#ko">한국어</a></nav>
+    <header>
+      <img src="assets/family-icon-apricot-180.png" width="60" height="60" alt="">
+      <div><p>Baby Dots</p><h1>Privacy policy</h1></div>
+    </header>
+    <div class="choices">
+      <section>
+        <h2>Scope of this policy</h2>
+        <p>This policy covers Baby Dots (formerly <span lang="ko">도유니</span>) on iPhone and iPad, the Android app <span lang="ko">우리 가족</span> and both apps’ widgets. Yongseok Won operates these services. The policy takes effect on publication.</p>
+        <p>When you explore the demo family without signing in, records stay on your device. To use a real family space, review and agree to the <a href="#en-overseas">international data transfer notice</a>.</p>
+        <a class="action sub" href="#en-android">Android photos, widgets and files</a>
+      </section>
+      <section>
+        <h2>What we process and why</h2>
+        <p><strong>Sign-in and family membership.</strong> We process your email address, account ID, authentication information, family space name, invitation code and member role. If you request a sign-in link, we email it to you. For password sign-in, the authentication service checks the password you enter. If you sign in with Apple or Google on iPhone or iPad, we use the account identifier, email address and authentication details provided by that service.</p>
+        <p><strong>Family sync.</strong> We store names, events, tasks, dates, times, notes, parenting journal entries, author information and the profile, background, growth and journal photos you select.</p>
+        <p><strong>Care and growth.</strong> Records include your child’s name and birth date, optional birth time, sex and measurements at birth, and any height, weight, head circumference, feeding, sleep, bowel movement, body temperature and medication details you enter.</p>
+        <p><strong>Support and deletion.</strong> We use the sender’s address, inquiry contents, feature requests and their status, the account ID of the person requesting deletion and the time we received the request.</p>
+        <p>The iOS app does not analyze usage activity or send data to the parenting AI feature. Servers may process technical information, including connection time, IP address and access environment, for authentication, security and troubleshooting.</p>
+      </section>
+      <section id="en-children">
+        <h2>Children’s information and health data</h2>
+        <p>A child’s legal guardian requests access to growth and care records. The verification email asks you to confirm that you are the legal guardian, consent to storing and sharing the child’s information within the family, and separately consent to processing health data.</p>
+        <details>
+          <summary>What does the prefilled Korean message say?</summary>
+          <ol>
+            <li>I am the child’s legal guardian.</li>
+            <li>I consent to storing the child’s name, date and time of birth, sex and photos for growth tracking and care, and sharing them with members of the same family group.</li>
+            <li>I separately consent to storing and sharing the child’s health data with that family group for the same purposes. This covers measurements at birth and during growth, milk feeds, solid foods, sleep, bowel movements, temperature and medication.</li>
+          </ol>
+          <p>The final two lines identify the request and contain its verification code. Keep them private.</p>
+        </details>
+        <p>Only if you agree to all three statements, select <strong>Compose consent email</strong> (<span lang="ko">동의 회신 작성</span>) in the verification email. Review the prefilled Korean text. Send the subject and body unchanged from your registered address within 24 hours. Use plain text and remove any signature or quoted text. Regular replies cannot be verified automatically.</p>
+        <p>Do not include details about your child, health records, photos or ID documents.</p>
+        <p>Once verified, you can use growth and care features in the account and family space that requested access. You can use the calendar while waiting.</p>
+        <p>On <strong>Android</strong> (<span lang="ko">설정 → 아이 정보 이용 설정</span>), <strong>iPhone and iPad</strong>, open Settings → Child information settings to cancel your request or withdraw consent. Withdrawing consent leaves existing records in place. Request deletion separately.</p>
+        <p>We use the registered email address, account and family space IDs, request ID and time, your response and its processing status. We use Google’s Gmail and Apps Script to send verification emails and automatically check responses. Checks cover the sender’s address, email authentication results, prefilled consent statements, request ID and verification code. We retain verification records while consent remains valid. When you withdraw consent or close your account, the operator separately removes emails kept for verification.</p>
+        <p>If you decline guardian verification or health data processing, leave that information out. Features that use those records will be limited. You can still explore the demo family.</p>
+      </section>
+      <section>
+        <h2>Who can see family records</h2>
+        <p><strong>Members of the same family space</strong> can see shared events, family tasks, growth and health records and photos. New members can also see earlier shared records. Share invitation codes carefully. My Tasks is private to you.</p>
+        <p>If a family member enables web notifications, a child’s feeding amounts or temperature may appear on that device’s lock screen. Turn off web notifications or hide notification previews on the device to prevent this.</p>
+        <p>The operator manages accounts, family membership, consent verification, feature requests and deletion requests. An admin-only backup tool gives the operator access to family records, including events, growth and health information. The app connects to the server over an encrypted connection.</p>
+      </section>
+      <section id="en-overseas">
+        <h2>Service providers and international transfers</h2>
+        <p><strong>Data processor.</strong> Supabase Pte. Ltd. (Singapore). For privacy inquiries, contact <a href="mailto:privacy@supabase.com">privacy@supabase.com</a>.</p>
+        <p><strong>Data and purposes.</strong> We transfer the sign-in and family membership information described above, family and care records, photos, in-app feature requests and deletion requests for authentication, storage, sync, file management, security and recovery.</p>
+        <p><strong>When and how.</strong> Transfers use encrypted network connections when you request sign-in, join a family, view, save or sync data or submit a request. Supabase’s primary database, authentication service and file storage are in <strong>Tokyo, Japan (ap-northeast-1)</strong>.</p>
+        <p>The processor in Singapore and Supabase, Inc. in the United States may access data as needed for operations or incident response. Service logs may be processed in the European Union. Depending on settings and access location, files may be temporarily cached on international delivery networks.</p>
+        <p><strong>Retention.</strong> The periods below apply to each type of data. Recovery backups are deleted at the end of the retention cycle for the processor’s service plan.</p>
+        <p><strong>Declining transfers.</strong> You can decline in the app’s international processing notice and explore the demo family. Sign-in and family sync will be unavailable. If you already agreed, use the contact details below to request withdrawal.</p>
+        <details>
+          <summary>Supabase documentation</summary>
+          <p><a href="https://supabase.com/terms">Contracting entity and terms</a> · <a href="https://supabase.com/privacy">Privacy contact</a> · <a href="https://supabase.com/docs/guides/platform/regions">Server regions</a></p>
+          <p><a href="https://supabase.com/legal/privacy-resources/data-residency-and-transfers-faq">Data residency and retention</a> · <a href="https://supabase.com/legal/customer-resources/subprocessor-list">Subprocessors</a></p>
+        </details>
+      </section>
+      <section>
+        <h2>Device permissions and displays <small>iOS</small></h2>
+        <p>The app uses the camera or photo library when you take or select photos. You can change permissions in Settings. Turning off access leaves previously uploaded photos in place.</p>
+        <p>The app and widget share display data and pending records on your device. Widget authentication tokens are stored in Keychain. The Home Screen may show your child’s name, photo and care details. The Lock Screen and Dynamic Island may show their name and sleep status. <a href="support.html?lang=en#en-widget">Manage widgets and Live Activities</a>.</p>
+        <p>When you make a keepsake video, the device analyzes face positions to help select photos and place captions. Selected recordings and video clips are edited on the device. Manage exported PDFs and videos where you save them. Sharing or saving to cloud storage may send files to the recipient or service you choose.</p>
+      </section>
+      <section id="en-android">
+        <h2>Photos, widgets and files <small>Android</small></h2>
+        <p><strong>Photo sharing.</strong> We upload growth and journal photos you select to the server. Family members can view photos you upload to the family space.</p>
+        <p><strong>Care widgets.</strong> Widgets use the sign-in state and pending records on the same device as the app. The Home screen may show a child’s name, photo, feeding, sleep and bowel movements. Authentication data and pending save requests are encrypted at rest. Signing out or withdrawing consent clears widget credentials and displayed content. Unsent requests may remain encrypted on your device. <a href="support.html?lang=en#en-widget">Manage widgets</a>.</p>
+        <p><strong>Growth book drafts.</strong> When you edit while signed in, drafts are stored encrypted on the device. In the editor, select Start over → Create from scratch to remove that draft. Original journal entries and photos remain. Drafts may remain on your device after you sign out or withdraw consent. Demo mode does not save drafts.</p>
+        <p><strong>Keepsake videos.</strong> The device analyzes face positions in photos to suggest images and place captions. Selected audio and video files are also edited on the device. Video creation can continue on another screen. You can check progress or cancel on the video creation screen.</p>
+        <p><strong>PDF and MP4 files.</strong> You choose where to save exports. Selecting cloud storage may transfer files to that service. Exported files may remain after account deletion. Manage them where you saved them.</p>
+      </section>
+      <section id="en-delete">
+        <h2>Retention and account deletion</h2>
+        <p>We retain your account details while your account is active. We keep the records and photos you add until you delete them or your account is deleted. We keep inquiries and requests as long as needed to process them and notify you. We delete electronic data promptly when its purpose ends. We keep records required by law separately for the required period.</p>
+        <p><strong>Android</strong> — Sign in and open Settings → Account management → Request account deletion and check status → Continue. Return to the same menu to check receipt.</p>
+        <p><strong>iPhone and iPad</strong> — Sign in and open Settings → Account management → Request account deletion → Request deletion.</p>
+        <p>Submitting a request creates a receipt. If you receive a verification email for a deletion you requested, reply from your registered address with the request ID and confirmation that you requested deletion. If you didn’t request it, contact support.</p>
+        <p>The operator verifies your identity, handles deletion separately and emails you the result. The stated processing time is <strong>within 7 days of receipt</strong>. Signing out or uninstalling the app leaves your account in place.</p>
+        <p>You can request deletion of your account, personal identifiers and the content you created. Your request can include records you shared with your family. Some shared records may remain after account deletion. Other members’ records and your accounts and data on other services that share the sign-in system are protected.</p>
+        <p>The request history may retain your account ID, request ID and the times of receipt and completion. The admin list hides email addresses for completed requests. The processing time above is separate from the <a href="#en-overseas">backup retention cycle</a>.</p>
+        <p>If you can’t sign in or have uninstalled the app, you can request deletion by email through Support.</p>
+        <a class="action" href="support.html?lang=en#en-delete">Request deletion without the app</a>
+      </section>
+      <section id="en-contact">
+        <h2>Your rights and privacy contact</h2>
+        <p>You or your legal representative can request access, corrections, deletion, suspension of processing or withdrawal of consent. We verify identity or authority to act and tell you the result.</p>
+        <p>Operator and privacy contact — Yongseok Won<br><a href="mailto:wys1110+family@gmail.com">wys1110+family@gmail.com</a></p>
+        <p>Briefly state the type of request. Leave out family records, photos, health information, passwords and sign-in links.</p>
+        <p><a href="https://www.law.go.kr/lsInfoP.do?ancYnChk=0&amp;lsId=011357">Korean National Law Information Center · Personal Information Protection Act</a></p>
+      </section>
+    </div>
+    <footer>Baby Dots · iOS &amp; <span lang="ko">우리 가족</span> · Android<br><a href="support.html?lang=en">Support</a></footer>
+  </article>
   </main>
+  <script>
+    // Both translations and their anchors remain usable without JavaScript.
+    const language = new URLSearchParams(location.search).get("lang");
+    const english = language === "en" || (language !== "ko" &&
+      (location.hash.startsWith("#en") || !navigator.language.toLowerCase().startsWith("ko")));
+    const article = document.getElementById(english ? "en" : "ko");
+    document.getElementById(english ? "ko" : "en").hidden = true;
+    document.documentElement.lang = article.lang;
+    document.title = article.querySelector("h1").textContent + " · Baby Dots · 우리 가족";
+    // Existing app links use the same fragment IDs in every locale.
+    if (english && location.hash && !location.hash.startsWith("#en")) {
+      document.getElementById("en-" + location.hash.slice(1))?.scrollIntoView();
+    }
+    if (!english && language === "ko") {
+      article.querySelectorAll('a[href^="privacy.html"],a[href^="support.html"]').forEach(link => {
+        link.search = "?lang=ko";
+      });
+    }
+  </script>
 </body>
 </html>
