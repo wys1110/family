@@ -69,7 +69,7 @@ test('the install page has one signed APK matching the published hash and no fak
 
 test('the shipped Android shell keeps native status bar space after startup', () => {
   const { file } = JSON.parse(readFileSync('install/android.json', 'utf8'));
-  if (file === 'Family-1.0-15.apk') {
+  if (JSON.parse(readFileSync('install/android.json','utf8')).versionCode >= 15) {
     const apk = join('install', file);
     const entries = execFileSync('unzip', ['-Z1', apk], { encoding: 'utf8' }).split('\n');
     expect(entries).toContain('classes.dex');
@@ -81,6 +81,11 @@ test('the shipped Android shell keeps native status bar space after startup', ()
       expect(code.includes('Lcom/wys1110/family/' + name + ';')).toBe(true);
     }
     expect(code.includes('android.json')).toBe(true);
+    for (const asset of ['labels-en.json', 'care-en.json']) {
+      expect(entries).toContain('assets/' + asset);
+      const labels = JSON.parse(execFileSync('unzip', ['-p', apk, 'assets/' + asset], { encoding: 'utf8' }));
+      expect(Object.keys(labels).length).toBeGreaterThan(0);
+    }
     return;
   }
   const asset = name => execFileSync('unzip', ['-p', 'install/' + file, 'assets/public/' + name], { encoding: 'utf8' });
