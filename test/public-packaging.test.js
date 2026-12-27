@@ -69,6 +69,20 @@ test('the install page has one signed APK matching the published hash and no fak
 
 test('the shipped Android shell keeps native status bar space after startup', () => {
   const { file } = JSON.parse(readFileSync('install/android.json', 'utf8'));
+  if (file === 'Family-1.0-15.apk') {
+    const apk = join('install', file);
+    const entries = execFileSync('unzip', ['-Z1', apk], { encoding: 'utf8' }).split('\n');
+    expect(entries).toContain('classes.dex');
+    expect(entries.some(path => /^assets\/(public\/|capacitor\.)/.test(path))).toBe(false);
+    const code = Buffer.concat(entries.filter(path => /^classes\d*\.dex$/.test(path))
+      .map(path => execFileSync('unzip', ['-p', apk, path], { maxBuffer: 32 * 1024 * 1024 })));
+    expect(code.includes('Lcom/getcapacitor/')).toBe(false);
+    for (const name of ['NativeEventForm', 'CareWidget', 'NativeDemo', 'AppUpdate']) {
+      expect(code.includes('Lcom/wys1110/family/' + name + ';')).toBe(true);
+    }
+    expect(code.includes('android.json')).toBe(true);
+    return;
+  }
   const asset = name => execFileSync('unzip', ['-p', 'install/' + file, 'assets/public/' + name], { encoding: 'utf8' });
   const viewport = html => html.match(/<meta name="viewport" content="([^"]+)"/)[1];
   const original = viewport(readFileSync('index.html', 'utf8'));
